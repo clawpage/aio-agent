@@ -141,6 +141,41 @@ describe("running schedules", () => {
     expect(told).toEqual([found.id]);
   });
 
+  it("tells the person when a watch cannot see the site: on the first blind run, the third, then once a week", async () => {
+    const id = schedules()[0]!.id;
+    const told: string[] = [];
+    tasks.setNotifier((task) => told.push(task.id));
+    const run = async (text: string) => {
+      due(id); fire(); await tick();
+      const turn = codex.startedTurns.at(-1)!;
+      codex.emitNotification("item/completed", { threadId: turn.threadId, turnId: turn.turnId, item: { id: "a", type: "agentMessage", phase: "final_answer", text } });
+      codex.completeTurn(turn.turnId);
+      await tick();
+      return { view: tasks.view(tasks.get(schedules()[0]!.last_task_id!)!), prompt: turn.text };
+    };
+    const blind = "官网拒绝访问，没能查到价格；可以换一家店的链接。\n<!--could-not-check-->";
+    const quiet: boolean[] = [];
+    const first = await run(blind);
+    expect(first.prompt).toContain("<!--could-not-check-->");
+    expect(first.prompt).not.toContain("could not do the check either");
+    expect(first.view).toMatchObject({ quiet: false, result: "官网拒绝访问，没能查到价格；可以换一家店的链接。" });
+    quiet.push(first.view.quiet);
+    const second = await run(blind);
+    expect(second.prompt).toContain("The previous run could not do the check either.");
+    quiet.push(second.view.quiet);
+    for (let n = 3; n <= 10; n++) {
+      const r = await run(blind);
+      if (n === 3) expect(r.prompt).toContain("The previous 2 runs in a row could not do the check either.");
+      quiet.push(r.view.quiet);
+    }
+    // Runs 1, 3 and 10 tell; the others stay in the history.
+    expect(quiet).toEqual([false, true, false, true, true, true, true, true, true, false]);
+    // Seeing the site again ends the streak: the next blind run tells at once.
+    await run("三家都是 $79.99，没有达标。\n<!--nothing-to-report-->");
+    expect((await run(blind)).view.quiet).toBe(false);
+    expect(told.length).toBe(4);
+  });
+
   it("does not stack runs while the previous one is still going, and gives the next run the previous result", async () => {
     const id = schedules()[0]!.id;
     due(id); fire(); await tick();

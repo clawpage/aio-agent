@@ -131,6 +131,16 @@ const FEED_TOPICS = /<!--\s*feed-topics:\s*(\[[\s\S]*?\])\s*-->/;
 const FEED_EMPTY = /<!--\s*feed-empty\s*-->/;
 /** A scheduled run that found nothing the person asked to be told ends its answer with this: no notification, no card in the feed. */
 const NOTHING_TO_REPORT = /\s*<!--\s*nothing-to-report\s*-->\s*/g;
+/** A scheduled run that could not do its check at all (the site refused access, the page never loaded). */
+const COULD_NOT_CHECK = /\s*<!--\s*could-not-check\s*-->\s*/g;
+/**
+ * Which run of a blind streak tells the person: the first, the third (it is not a passing hiccup),
+ * then once a week of daily runs. Silence on every one made a watch that never saw the site look like
+ * one finding nothing (2026-11: a lululemon watch was refused for five weeks); telling on every one is
+ * what the person had asked to stop.
+ */
+const isBlind = (result: string | null) => { COULD_NOT_CHECK.lastIndex = 0; return COULD_NOT_CHECK.test(result ?? ""); };
+const tellsBlindRun = (streak: number) => streak === 1 || streak === 3 || (streak > 3 && (streak - 3) % 7 === 0);
 const FEED_MARKERS = /\s*<!--\s*feed-(?:topics:[\s\S]*?|empty\s*)-->\s*/g;
 /** An account nobody opened for this long has all its schedules paused when the next one is due. */
 const SCHEDULES_IDLE_PAUSE_MS = 14 * 86_400_000;
@@ -1385,7 +1395,7 @@ export class TaskService {
     /** A feed run's machine lines (topics, nothing-today) stay out of what the person reads. */
     private shownResult(row: TaskRow): string | null {
         if (!row.result || !row.schedule_id) return row.result;
-        if (this.scheduleRow(row.schedule_id)?.builtin !== DAILY_FEED) return row.result.replace(NOTHING_TO_REPORT, "\n").trim() || null;
+        if (this.scheduleRow(row.schedule_id)?.builtin !== DAILY_FEED) return row.result.replace(NOTHING_TO_REPORT, "\n").replace(COULD_NOT_CHECK, "\n").trim() || null;
         return row.result.replace(FEED_MARKERS, "\n").trim();
     }
     /**
@@ -1394,8 +1404,16 @@ export class TaskService {
      */
     private quietRun(row: TaskRow): boolean {
         if (!row.schedule_id || row.status !== "completed" || this.scheduleRow(row.schedule_id)?.builtin === DAILY_FEED) return false;
+        if (isBlind(row.result)) return !tellsBlindRun(this.blindStreak(row.schedule_id, row.created_at));
         NOTHING_TO_REPORT.lastIndex = 0;
         return NOTHING_TO_REPORT.test(row.result ?? "");
+    }
+    /** How many of the schedule's runs up to this time in a row could not do their check. */
+    private blindStreak(scheduleId: string, until: number): number {
+        const runs = this.db.prepare("SELECT status,result FROM tasks WHERE schedule_id=? AND created_at<=? AND merged_into IS NULL ORDER BY created_at DESC LIMIT 60")
+            .all(scheduleId, until) as Array<{ status: string; result: string | null }>;
+        const seen = runs.findIndex(r => r.status !== "completed" || !isBlind(r.result));
+        return seen < 0 ? runs.length : seen;
     }
     /** Every account gets the daily feed once; afterwards it is the person's to pause or resume. */
     private ensureDailyFeed(): void {
@@ -1838,13 +1856,14 @@ export class TaskService {
         return id;
     }
     private scheduledRunNote(row: TaskRow): string {
+        const blind = row.schedule_id ? this.blindStreak(row.schedule_id, row.created_at - 1) : 0;
         const s = row.schedule_id ? this.scheduleRow(row.schedule_id) : null;
         if (s?.builtin === DAILY_FEED) return this.feedBrief(row);
         const n = (this.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE schedule_id=? AND created_at<=?").get(row.schedule_id, row.created_at) as { n: number }).n;
         const rule = s ? ` (${describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec)})` : "";
         const plan = JSON.parse(row.plan_json!) as TaskPlan;
         const condition = plan.conditionOutput === undefined ? "" : ` It started because its condition check (a script run in the sandbox before each due time) was met${plan.conditionOutput ? `; the check printed:\n\`\`\`\n${plan.conditionOutput}\n\`\`\`\nUse this as the reason it fired.` : " (the check printed nothing)."}`;
-        return `This is run ${n} of the scheduled task "${row.title}"${rule}, started automatically at ${formatWhen(row.created_at, s?.timezone ?? this.cfg.browser.timezone)}. The user is not in the conversation right now: finish the work and report the result directly, write anything that needs the user's decision or confirmation into the result, do not ask a question and wait, and do not create another schedule. When the task or the user's standing agreements say to stay quiet unless something is found (a threshold not reached, nothing new), and this run found nothing to tell: do the whole check all the same, then make the final answer one or two lines on what you checked and found, ending with a line that is exactly <!--nothing-to-report-->. The user is then not notified and the run is kept in the schedule's history only. Never end with an empty final answer.${plan.related.length ? " The background includes the previous run's result, so you can say what changed since then." : ""}${condition}`;
+        return `This is run ${n} of the scheduled task "${row.title}"${rule}, started automatically at ${formatWhen(row.created_at, s?.timezone ?? this.cfg.browser.timezone)}. The user is not in the conversation right now: finish the work and report the result directly, write anything that needs the user's decision or confirmation into the result, do not ask a question and wait, and do not create another schedule. When the task or the user's standing agreements say to stay quiet unless something is found (a threshold not reached, nothing new), and this run found nothing to tell: do the whole check all the same, then make the final answer one or two lines on what you checked and found, ending with a line that is exactly <!--nothing-to-report-->. The user is then not notified and the run is kept in the schedule's history only. A check you could not do is not nothing found: when the site refused access, the page would not load or the figure could not be read even after the other sources the task allows, say in one or two lines what could not be checked and what the user could do about it (another store or link, opening the site once themselves), and end with a line that is exactly <!--could-not-check--> instead; the system decides whether this run notifies the user.${blind ? ` The previous ${blind === 1 ? "run" : `${blind} runs in a row`} could not do the check either.` : ""} Never end with an empty final answer.${plan.related.length ? " The background includes the previous run's result, so you can say what changed since then." : ""}${condition}`;
     }
     private viewSchedule(s: ScheduleRow) {
         const last = s.last_task_id ? this.get(s.last_task_id) : null;
