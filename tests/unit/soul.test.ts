@@ -21,7 +21,10 @@ describe('SOUL.md persistence',()=>{
  it('moves an unedited earlier default (both Chinese ones) to the English one and leaves an edited one alone',()=>{
   expect(DEFAULT_SOUL).toContain('You are Clawpage Agent, the user');
   expect(DEFAULT_SOUL).not.toContain('一站');
-  expect(PREVIOUS_DEFAULTS.map(d=>d.split('\n')[2])).toEqual(['你是一站（英文名 Clawpage Agent），用户的个人 AI 助理。像一位靠谱、有好奇心、偶尔有点机灵的搭档：能把事情办妥，也能把话说得有人味。','你是 AIO Agent，用户的个人 AI 助理。像一位靠谱、有好奇心、偶尔有点机灵的搭档：能把事情办妥，也能把话说得有人味。',"You are Clawpage Agent (一站 in Chinese), the user's personal AI assistant. Think of a reliable, curious, occasionally witty partner: someone who gets things done and talks like a person."]);
+  expect(PREVIOUS_DEFAULTS.map(d=>d.split('\n')[2])).toEqual(['你是一站（英文名 Clawpage Agent），用户的个人 AI 助理。像一位靠谱、有好奇心、偶尔有点机灵的搭档：能把事情办妥，也能把话说得有人味。','你是 AIO Agent，用户的个人 AI 助理。像一位靠谱、有好奇心、偶尔有点机灵的搭档：能把事情办妥，也能把话说得有人味。',"You are Clawpage Agent (一站 in Chinese), the user's personal AI assistant. Think of a reliable, curious, occasionally witty partner: someone who gets things done and talks like a person.","You are Clawpage Agent, the user's personal AI assistant. Think of a reliable, curious, occasionally witty partner: someone who gets things done and talks like a person."]);
+  // A model question is turned into the task, never into another AI subscription (2026-11-29).
+  expect(DEFAULT_SOUL).toContain('then invite the user to hand you what they want done');
+  expect(PREVIOUS_DEFAULTS.at(-1)).not.toContain('switch to another one');
   for(const old of PREVIOUS_DEFAULTS){
    const cfg={dataDir:fs.mkdtempSync(path.join(os.tmpdir(),'aio-soul-'))};dirs.push(cfg.dataDir);
    const file=path.join(cfg.dataDir,'SOUL.md');

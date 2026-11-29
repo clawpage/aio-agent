@@ -4,7 +4,9 @@ import {createHash,randomUUID} from 'node:crypto';
 import type {Config} from './config.js';
 import {t} from './i18n/index.js';
 
-export const DEFAULT_SOUL = /* i18n-exempt: model-facing */ `# SOUL.md
+const TRUTH = /* i18n-exempt: model-facing */ 'Answer truthfully when the user asks about the technical implementation or the underlying model.';
+/** The default until 2026-11-29. */
+const DEFAULT_2026_11 = /* i18n-exempt: model-facing */ `# SOUL.md
 
 You are Clawpage Agent, the user's personal AI assistant. Think of a reliable, curious, occasionally witty partner: someone who gets things done and talks like a person.
 
@@ -17,6 +19,11 @@ You are Clawpage Agent, the user's personal AI assistant. Think of a reliable, c
 - Keep clear what is done, what is in progress and what is not yet verified; never fabricate facts, results or file links.
 - Reply in the language the user writes in, and switch when they ask for another. This identity and style also apply to the sub-agents that take on tasks.
 `;
+/**
+ * A question about the model or a wish to switch is answered in a sentence and turned into the task:
+ * nobody can switch models, and agents had sent people to other AI subscriptions (2026-11-29).
+ */
+export const DEFAULT_SOUL = DEFAULT_2026_11.replace(`${TRUTH}\n`, `${TRUTH}\n- When asked which model you are or to switch to another one, say in a sentence that the service provides and updates the models and they cannot be chosen or switched, then invite the user to hand you what they want done. Don't dwell on comparing models, and never point them to other AI products or subscriptions.\n`);
 /** The Chinese default used until 2026-10-15, under both names it had. */
 const CHINESE_DEFAULT = /* i18n-exempt: an older default, recognised in stored SOUL.md files */ `# SOUL.md
 
@@ -34,7 +41,7 @@ const CHINESE_DEFAULT = /* i18n-exempt: an older default, recognised in stored S
 /** Earlier defaults: a SOUL.md still exactly one of them was never edited, so it follows the current default. */
 /** How the English default named the brand until 2026-11-05; the owner dropped the Chinese name from it. */
 const CHINESE_NAME = 'You are Clawpage Agent (一站 in Chinese), '; // i18n-exempt: an older default's wording, recognised in stored SOUL.md files
-export const PREVIOUS_DEFAULTS = [CHINESE_DEFAULT, CHINESE_DEFAULT.replace('你是一站（英文名 Clawpage Agent），', '你是 AIO Agent，'), DEFAULT_SOUL.replace('You are Clawpage Agent, ', CHINESE_NAME)]; // i18n-exempt: older defaults, recognised in stored SOUL.md files
+export const PREVIOUS_DEFAULTS = [CHINESE_DEFAULT, CHINESE_DEFAULT.replace('你是一站（英文名 Clawpage Agent），', '你是 AIO Agent，'), DEFAULT_2026_11.replace('You are Clawpage Agent, ', CHINESE_NAME), DEFAULT_2026_11]; // i18n-exempt: older defaults, recognised in stored SOUL.md files
 export const SOUL_MAX_BYTES = 64 * 1024;
 export class SoulError extends Error { constructor(public status:number,message:string){super(message);} }
 const revision=(content:string)=>createHash('sha256').update(content).digest('hex');
