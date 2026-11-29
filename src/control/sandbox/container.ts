@@ -701,9 +701,21 @@ if attached python-server; then
   busy=$(curl -s -m 5 http://127.0.0.1:8091/v1/shell/sessions | python3 -c 'import json,sys; s=json.load(sys.stdin)["data"]["sessions"].values(); print(sum(1 for v in s if v.get("status") in ("running", "no_change_timeout")))' 2>/dev/null || echo unknown)
   clients=$(ss -tnH state established "( sport = :8091 )" | wc -l)
   # A signal, not restart: a client-side stop-then-start cut off mid-stop leaves it stopped; autorestart brings it back.
-  if [ "$busy" = 0 ] && [ "$clients" = 0 ]; then supervisorctl signal TERM python-server >/dev/null 2>&1 && echo python-server; fi
+  # Return once the new one answers, as restart did: the caller goes on to use it.
+  if [ "$busy" = 0 ] && [ "$clients" = 0 ]; then
+    old=$(supervisorctl pid python-server 2>/dev/null || true)
+    if supervisorctl signal TERM python-server >/dev/null 2>&1; then
+      i=0
+      while [ $i -lt 60 ]; do
+        new=$(supervisorctl pid python-server 2>/dev/null || true)
+        case "$new" in ""|0|"$old"|*[!0-9]*) ;; *) curl -s -m 2 -o /dev/null http://127.0.0.1:8091/v1/shell/sessions >/dev/null 2>&1 && break ;; esac
+        sleep 1; i=$((i + 1))
+      done
+      echo python-server
+    fi
+  fi
 fi`;
-    const res = await this.execInSandbox(["sh", "-c", script, "sh", this.#cfg.sandbox.containerUser], { timeoutMs: 60_000, user: "root" });
+    const res = await this.execInSandbox(["sh", "-c", script, "sh", this.#cfg.sandbox.containerUser], { timeoutMs: 120_000, user: "root" });
     return res.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
   }
 
