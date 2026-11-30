@@ -237,6 +237,66 @@ describe("gateway relay on a remote sandbox node", () => {
     }
   });
 
+  it("cuts a stream off at once when the gateway goes away mid-answer, so the caller retries instead of waiting out its idle timeout", async () => {
+    const { createGatewayRelay } = await import("../../src/sandbox/relay.js");
+    const gateway = http.createServer((req, res) => {
+      req.resume();
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: one\n\n");
+      // The control plane restarts: its socket goes away without ending the stream.
+      setTimeout(() => res.socket?.destroy(), 50);
+    });
+    await new Promise<void>((resolve) => gateway.listen(0, "127.0.0.1", resolve));
+    const relay = createGatewayRelay(`http://127.0.0.1:${(gateway.address() as AddressInfo).port}`, new Logger("error", undefined, false));
+    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+    try {
+      const res = await fetch(`http://127.0.0.1:${(relay.address() as AddressInfo).port}/u/user_x/v1/responses`, { method: "POST", body: "{}" });
+      expect(res.status).toBe(200);
+      const reader = res.body!.getReader();
+      const outcome = (async () => { for (;;) { const { done } = await reader.read(); if (done) return "ended"; } })().catch(() => "cut off");
+      const hung = new Promise((resolve) => setTimeout(() => resolve("still open"), 3_000));
+      // Ending cleanly would read as a finished answer; the caller must see the stream broke.
+      expect(await Promise.race([outcome, hung])).toBe("cut off");
+    } finally {
+      relay.close();
+      gateway.close();
+    }
+  });
+
+  it("holds a model call a proxy answers 502 for while the control plane is down, but passes the gateway's own 502 and a tool call's", async () => {
+    const { createGatewayRelay } = await import("../../src/sandbox/relay.js");
+    const { GATEWAY_MARK_HEADER: GATEWAY_MARK } = await import("../../src/common/protocol.js");
+    let down = true;
+    const calls: string[] = [];
+    const proxy = http.createServer((req, res) => {
+      req.resume();
+      calls.push(req.url!);
+      if (down) { res.writeHead(502).end(); return; }
+      if (req.url === "/u/user_x/v1/broken") { res.writeHead(502, { [GATEWAY_MARK]: "1" }).end("upstream"); return; }
+      res.writeHead(200, { [GATEWAY_MARK]: "1" }).end("answer");
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const relay = createGatewayRelay(`http://127.0.0.1:${(proxy.address() as AddressInfo).port}`, new Logger("error", undefined, false), 5_000);
+    await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
+    const at = (p: string) => fetch(`http://127.0.0.1:${(relay.address() as AddressInfo).port}${p}`, { method: "POST", body: "{}" });
+    try {
+      // A tool call is not sent again: the proxy's 502 may mean the gateway had it.
+      expect((await at("/schedule/t/mcp")).status).toBe(502);
+      const back = setTimeout(() => { down = false; }, 1_200);
+      const res = await at("/u/user_x/v1/responses");
+      clearTimeout(back);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("answer");
+      expect(calls.filter((c) => c === "/u/user_x/v1/responses").length).toBeGreaterThan(1);
+      const own = await at("/u/user_x/v1/broken");
+      expect(own.status).toBe(502);
+      expect(await own.text()).toBe("upstream");
+    } finally {
+      relay.close();
+      proxy.close();
+    }
+  });
+
   it("gives up with 502 when the gateway stays away", async () => {
     const { createGatewayRelay } = await import("../../src/sandbox/relay.js");
     const relay = createGatewayRelay("http://127.0.0.1:1", new Logger("error", undefined, false), 1_000);

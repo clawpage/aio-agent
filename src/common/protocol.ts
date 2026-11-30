@@ -14,6 +14,8 @@ export const NODE_TOKEN_HEADER = "x-aio-node-token";
 export const PROTOCOL_HEADER = "x-aio-protocol";
 /** Present on a request that is to be proxied to this sandbox's web port. */
 export const SANDBOX_HEADER = "x-aio-sandbox";
+/** Set on every answer the control plane's gateway gives; a 502-504 without it comes from a proxy in front of it. */
+export const GATEWAY_MARK_HEADER = "x-aio-gateway";
 
 /** Everything a node needs to create (or adopt) one account's sandbox container. */
 export interface SandboxSpec {

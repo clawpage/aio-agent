@@ -5,6 +5,7 @@ import {randomBytes,timingSafeEqual} from 'node:crypto';
 import {Readable} from 'node:stream';
 import type {Config} from './config.js';
 import type {Logger} from '../common/logger.js';
+import {GATEWAY_MARK_HEADER} from '../common/protocol.js';
 import {ClaudeCodeHarness,MEMBER_GATEWAY_TOKEN_KEY} from './claudeCode.js';
 import {MEMBER_CLAUDE_MODEL,MEMBER_EFFORT,MEMBER_EFFORTS,MEMBER_GPT_MODEL,SCHEDULE_MODEL} from './auth/policy.js';
 import type {ShareStore} from './share.js';
@@ -154,6 +155,8 @@ export class MemberModelGateway {
     const claude=new ClaudeCodeHarness(this.cfg,this.log);
     let loading=loaded?.then(()=>{loading=undefined;},()=>{loading=undefined;});
     this.server=http.createServer(async(req,res)=>{
+      // Tells the node's relay this answer is the gateway's own, not a proxy's while the control plane is down.
+      res.setHeader(GATEWAY_MARK_HEADER,'1');
       if(loading)await loading;
       // The same sandbox-to-host channel carries share publishing, under its own per-runtime token.
       if(this.share&&(req.url??'').startsWith('/share/')){await this.share.handleApi(req,res);return;}
