@@ -44,7 +44,7 @@ import { TicketStore } from "./auth/tickets.js";
 import { LoginRateLimiter } from "./auth/ratelimit.js";
 import { ensureOwner } from "./auth/owner.js";
 import { activeMembers, pageAccount } from "./auth/suspension.js";
-import { SandboxContainer } from "./sandbox/container.js";
+import { SandboxContainer, type ContainerState } from "./sandbox/container.js";
 import type { SandboxNode } from "./sandbox/node.js";
 import { SandboxNodes } from "./sandbox/nodes.js";
 import { DocumentService } from "./documents/service.js";
@@ -326,7 +326,7 @@ async function prepareSandboxBrowser(ctx: AppContext): Promise<void> {
 }
 
 /** Bring the sandbox container and Codex session up in the background. */
-export async function startSandboxRuntime(ctx: AppContext, containerUp?: () => void): Promise<void> {
+export async function startSandboxRuntime(ctx: AppContext, containerUp?: () => void, ready?: ContainerState): Promise<void> {
   const { cfg, log, container, agent } = ctx;
   if (!cfg.sandbox.autostart) {
     log.info("sandbox autostart disabled by configuration");
@@ -336,7 +336,9 @@ export async function startSandboxRuntime(ctx: AppContext, containerUp?: () => v
     // A node this control plane cannot drive is refused before anything is asked of it.
     const compat = await container.node.check(0);
     if (!compat.ok) throw new Error(compat.error ?? t().http.common.nodeUnavailable);
-    const state = await container.ensureRunning();
+    // A caller that has just brought the container up passes its state: provisioning it twice
+    // doubled a new account's first start (32 s on a busy node).
+    const state = ready ?? (await container.ensureRunning());
     log.info("sandbox container ready", { name: state.image, healthy: state.healthy });
     containerUp?.();
   } catch (err) {

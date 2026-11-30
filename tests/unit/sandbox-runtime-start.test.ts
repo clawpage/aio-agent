@@ -89,3 +89,19 @@ it("leaves the browser alone when the configured build could not be checked", as
   await startSandboxRuntime(ctx);
   expect(align).toHaveBeenCalledWith(cfg.browser.timezone, { binary: "/opt/aio-browser/chromium-x/root/usr/lib/chromium/chromium", libraryPath: "/lib" });
 });
+
+it("does not provision a container its caller has just brought up again", async () => {
+  const cfg = testConfig("/tmp/pa-runtime-start", 1, { PA_SANDBOX_AUTOSTART: "1" });
+  const ensureRunning = vi.fn(async () => ({ image: "img", healthy: true }));
+  const ensureSession = vi.fn(async () => undefined);
+  const ctx = {
+    cfg, log: new Logger("error", undefined, false), sandboxSetupError: null, sandboxSurfaces: null,
+    container: { node: { check: async () => ({ ok: true }) }, ensureRunning, alignBrowserIdentity: async () => false, surfaces: async () => ({}) },
+    agent: { ensureSession },
+    documents: { ensureProvisioned: async () => undefined },
+  } as unknown as AppContext;
+  await startSandboxRuntime(ctx, undefined, { image: "img", healthy: true } as never);
+  expect(ensureRunning).not.toHaveBeenCalled();
+  expect(ensureSession).toHaveBeenCalledTimes(1);
+  expect(ctx.sandboxSetupError).toBeNull();
+});

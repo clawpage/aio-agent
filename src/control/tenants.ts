@@ -15,6 +15,7 @@ import {SPARE_ACCOUNT_KEY} from './auth/invites.js';
 import {randomId} from './auth/passwords.js';
 import {MEMBER_EFFORTS,MEMBER_GPT_MODEL,MEMBER_MODEL,MEMBER_MODELS,SCHEDULE_MODEL} from './auth/policy.js';
 import type {SandboxNodes} from './sandbox/nodes.js';
+import type {ContainerState} from './sandbox/container.js';
 import {feedTimeFor} from './tasks/service.js';
 import {syncProfileMemory} from './profile.js';
 
@@ -110,8 +111,8 @@ export class UserRuntimes {
     const dbPath=path.join(this.root.cfg.dataDir,'users',userNamespace(spare.id),'agent.sqlite');
     for(const file of [dbPath,`${dbPath}-wal`,`${dbPath}-shm`])rmSync(file,{force:true});
     this.root.log.info('spare sandbox taken by a new account');
-    this.prepareSpare();
-    return await this.create(user);
+    // The next spare's cold start waits for the account's first: on the same node it tripled it.
+    try{return await this.create(user);}finally{this.prepareSpare();}
   }
   private stopRecoveries(id:string):void{
     for(const recovery of this.recoveries.get(id)??[])recovery.stop();
@@ -182,11 +183,12 @@ export class UserRuntimes {
     // service start no longer wakes every account. Only where idle stopping is on;
     // without it nothing would start the container later.
     let asleep=false;
+    let running:ContainerState|undefined;
     if(runtime.ctx.cfg.sandbox.autostart){
       try{
         const state=runtime.ctx.cfg.sandbox.releaseWhenIdle?await runtime.ctx.container.inspect():null;
         asleep=Boolean(state?.exists&&!state.running);
-        if(!asleep)await runtime.ctx.container.ensureRunning();
+        if(!asleep)running=await runtime.ctx.container.ensureRunning();
       }catch(err){await runtime.shutdown();throw err;}
     }
     if(runtime.ctx.cfg.sandbox.autostart){
@@ -205,7 +207,7 @@ export class UserRuntimes {
     if(runtime.ctx.cfg.sandbox.autostart){
       if(asleep)runtime.ctx.log.info('sandbox left stopped at start');
       else{
-        await startSandboxRuntime(runtime.ctx);
+        await startSandboxRuntime(runtime.ctx,undefined,running);
         if(runtime.ctx.sandboxSetupError){
           // Timers already started would tick on the closed database and crash the process.
           for(const recovery of recoveries)recovery.stop();idle?.stop();

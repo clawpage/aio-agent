@@ -140,13 +140,13 @@ it('creates a runtime without starting a container found stopped; a running or m
   // Running (someone may be using it) and missing (a new account) are brought up at creation.
   for(const state of [{exists:true,running:true},{exists:false,running:false}]){
    const up=await create(state);
-   expect(up.calls).toEqual(['ensureRunning','agent.init','tasks.init','ensureRunning','session','gate']);
+   expect(up.calls).toEqual(['ensureRunning','agent.init','tasks.init','session','gate']);
    expect(up.ctx.idle?.state).toBe('running');
    await up.registry.shutdown();
   }
   // With idle stopping switched off nothing would wake it later, so it starts now.
   const resident=await create({exists:true,running:false},false);
-  expect(resident.calls).toEqual(['ensureRunning','agent.init','tasks.init','ensureRunning','session']);
+  expect(resident.calls).toEqual(['ensureRunning','agent.init','tasks.init','session']);
   expect(resident.ctx.idle).toBeUndefined();
   await resident.registry.shutdown();
  }finally{await h.shutdown();}

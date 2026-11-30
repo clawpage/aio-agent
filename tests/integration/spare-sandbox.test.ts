@@ -63,6 +63,8 @@ it('keeps one sandbox provisioned for the next registration, which takes it over
   const next=spareId(h.ctx)!;
   expect(next).not.toBe(first);
   expect(made.find(m=>m.identity.id===next)?.identity.username).toBe('spare');
+  // ...begun only after the account's own start, which it would otherwise slow down on the same node.
+  expect(made.map(m=>m.identity.username)).toEqual(['spare','newcomer','spare']);
 
   // A failed registration leaves the spare where it was.
   await expect(registerWithInvite(h.ctx.db,{email:'newcomer@example.com',password:'newcomer-secret-123',code:''})).rejects.toThrow();
