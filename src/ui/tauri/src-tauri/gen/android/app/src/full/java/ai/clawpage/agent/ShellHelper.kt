@@ -1,5 +1,6 @@
 package ai.clawpage.agent
 
+import android.os.Looper
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -26,7 +27,8 @@ import kotlin.system.exitProcess
 //
 //   AIO_HELPER_TOKEN=<hex> CLASSPATH=<base.apk> setsid app_process /system/bin ai.clawpage.agent.ShellHelper <port> <app uid>
 //
-// It listens on 127.0.0.1:<port> and runs the commands the app sends (each an argv, never a shell line it builds).
+// It listens on 127.0.0.1:<port> and runs the commands the app sends (each an argv, never a shell line it builds),
+// and holds the hidden display the agent's apps open on (HiddenScreen.kt).
 // Only the app may use it: a connection from any other uid is closed before a byte is read (the kernel's
 // /proc/net/tcp says whose socket it is), and both sides then prove they hold the token from the command line's
 // environment without sending it (HMAC over each other's nonce), so a program that took the port first cannot pass
@@ -45,13 +47,21 @@ object ShellHelper {
     val token = System.getenv("AIO_HELPER_TOKEN")?.takeIf { it.length >= 32 } ?: exitProcess(2)
     val server = try { ServerSocket(port, 8, InetAddress.getByName("127.0.0.1")) } catch (_: Exception) { exitProcess(3) }
     server.soTimeout = 60_000
+    // Android's services want a main looper (HiddenScreen.kt); connections are taken beside it.
+    @Suppress("DEPRECATION")
+    Looper.prepareMainLooper()
+    thread { accept(server, port, appUid, token.toByteArray()) }
+    Looper.loop()
+  }
+
+  private fun accept(server: ServerSocket, port: Int, appUid: Int, token: ByteArray) {
     while (true) {
       val socket = try { server.accept() } catch (_: SocketTimeoutException) {
         if (sessions.get() == 0 && System.currentTimeMillis() - lastSeen.get() > IDLE_MS) exitProcess(0)
         continue
       }
       // Whatever goes wrong with one connection ends that connection, never the helper.
-      thread(isDaemon = true) { try { serve(socket, port, appUid, token.toByteArray()) } catch (_: Exception) { } }
+      thread(isDaemon = true) { try { serve(socket, port, appUid, token) } catch (_: Exception) { } }
     }
   }
 
@@ -68,12 +78,15 @@ object ShellHelper {
       line(output, "ok")
       sessions.incrementAndGet()
       try {
+        // An answer is a header line (exit code, standard error, size) and then the output as it is.
         while (true) {
           val request = JSONObject(readLine(input) ?: return)
           lastSeen.set(System.currentTimeMillis())
           if (request.optBoolean("exit")) { line(output, "{}"); exitProcess(0) }
-          val argv = request.optJSONArray("argv") ?: return
-          run(argv, output)
+          val (exit, out, err) = if (request.has("do")) HiddenScreen.answer(request) else run(request.optJSONArray("argv") ?: return)
+          line(output, JSONObject().put("exit", exit).put("err", err.take(4000)).put("size", out.size).toString())
+          output.write(out)
+          output.flush()
         }
       } finally {
         sessions.decrementAndGet()
@@ -82,10 +95,10 @@ object ShellHelper {
     }
   }
 
-  /** One command: a header line (exit code, standard error, size) and then its standard output as it is. */
-  private fun run(argv: JSONArray, output: OutputStream) {
+  /** One command's exit code, standard output and standard error. */
+  private fun run(argv: JSONArray): Triple<Int, ByteArray, String> {
     val command = (0 until argv.length()).map { argv.getString(it) }
-    val (exit, out, err) = try {
+    return try {
       val process = ProcessBuilder(command).start()
       process.outputStream.close()
       // A command that hangs is ended, which closes its output and so the reads below.
@@ -102,9 +115,6 @@ object ShellHelper {
     } catch (e: Exception) {
       Triple(127, ByteArray(0), e.message ?: e.javaClass.simpleName)
     }
-    line(output, JSONObject().put("exit", exit).put("err", err.take(4000)).put("size", out.size).toString())
-    output.write(out)
-    output.flush()
   }
 
   /**

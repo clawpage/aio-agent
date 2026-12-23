@@ -3,11 +3,15 @@
 <resources>
     <string name="control_channel">Phone control</string>
     <string name="control_running_title">AI can use this phone</string>
-    <string name="control_running_text">It opens and operates apps when you ask. Stop ends it and turns wireless debugging off.</string>
+    <string name="control_running_text">It opens and operates apps on a screen of its own when you ask; yours stays free. Stop ends it and turns wireless debugging off.</string>
     <string name="control_stop">Stop</string>
     <string name="control_pair_title">Pair Clawpage Agent with this phone</string>
     <string name="control_pair_text">In Wireless debugging, tap \"Pair device with pairing code\", then tap \"Enter code\" here and type the six-digit code.</string>
     <string name="control_pair_again">That did not pair. Open \"Pair device with pairing code\" again and type the new code.</string>
     <string name="control_pair_label">Six-digit pairing code</string>
     <string name="control_pair_action">Enter code</string>
+    <string name="screen_title">AI screen</string>
+    <string name="screen_take_over">Take over</string>
+    <string name="screen_taken">Moved to your screen. Tell the AI when you are done.</string>
+    <string name="screen_nothing">Nothing to take over yet.</string>
 </resources>

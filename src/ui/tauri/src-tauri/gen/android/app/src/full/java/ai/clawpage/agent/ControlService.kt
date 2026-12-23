@@ -10,17 +10,20 @@ import android.util.Log
 
 /**
  * While the shell helper runs (PhoneControl.kt): keeps this app running in the background, so the agent can use the
- * phone's other apps, and shows that it does, with Stop. Started only while the person is using the app or its
- * notification (the moments Android lets an app start one).
+ * phone's other apps, and shows that it does, with Stop. Started while the person is using the app or its notification, or
+ * after the phone or the app restarted (the moments Android lets an app start one).
  */
 class ControlService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    // Android may have ended the app and brought back only this service.
+    DeviceTools.start(this)
+    if (intent == null && !PhoneControl.wanted) { stopSelf(); return START_NOT_STICKY }
     val notification = PhoneControl.controlNotification()
     if (Build.VERSION.SDK_INT >= 34) startForeground(CONTROL_NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     else startForeground(CONTROL_NOTIFICATION, notification)
-    return START_NOT_STICKY
+    return START_STICKY
   }
 
   companion object {

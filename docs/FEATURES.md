@@ -1133,7 +1133,7 @@ iOS App 可以把那台 iPhone 的相册、提醒事项和日历交给**在这�
 
 ### Android App 的浏览器、文件夹、日历与相册
 
-Android App（Google Play 版，0.1.6 起含日历与相册）是一个执行环境（`docs/EXEC-ENVS.md`，种类 `android`，设备协议 1），给**在这台手机上登录的账号**的执行器：App 自己的浏览器（`browser`）和 App 自己的文件夹（`files`），以及用户在配置页逐项打开的日历（`calendar`）和用户亲手挑给 AI 的照片（`photos`），经 `aio_env`（`PA_EXEC_ENVS=1` 时）。
+Android App（Google Play 版，0.1.6 起含日历与相册）是一个执行环境（`docs/EXEC-ENVS.md`，种类 `android`，设备协议 1），给**在这台手机上登录的账号**的执行器：App 自己的浏览器（`browser`）和 App 自己的文件夹（`files`），以及用户在配置页逐项打开的日历（`calendar`）和用户亲手挑给 AI 的照片（`photos`），经 `aio_env`（`PA_EXEC_ENVS=1` 时；`owner` 时，连着 Android 手机的其他账号同样有，移除最后一台后收回）。
 App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/agent/`：`DeviceTools.kt`（连接、清单、调用、配置页消息）、`AIBrowser.kt`、`DeviceFiles.kt`、`AIFilesProvider.kt`（系统「文件」App 里的文件夹）、`DeviceCalendar.kt`、`DevicePhotos.kt`。没有无障碍服务；危险权限只有日历（`READ_CALENDAR` / `WRITE_CALENDAR`，用户在配置页打开日历时才弹系统授权）；不申请 `READ_MEDIA_IMAGES` / `READ_MEDIA_VIDEO`，不读整个相册。
 
 - **连接**：与 iPhone 相同的规则。App 自己（OkHttp WebSocket）连 `wss://<主站>/api/device-link/connect`（连接种类 `android`），回答 `GET /env/manifest`（`deviceId` 是 `ANDROID_ID` 的哈希，名称取系统设备名）和 `POST /env/call`，回到前台时推送 `manifest` 事件；退到后台时（等手头的调用答完，最多 5 秒）断开，回到前台立即重连。
@@ -1165,9 +1165,12 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
 - **配对一次**（Android 11+）：配置页「Android 手机」最下面「其他 App 和屏幕」→「配对」：App 申请通知权限、发出一条带输入框的通知，并打开开发者选项。用户打开「无线调试」、点「使用配对码配对设备」，在通知里点「输入配对码」填六位数字（对话框保持打开）。App 用 mDNS 找到本机的配对端口，以自己的 adb 客户端经 127.0.0.1 配对，再连上本机 adbd，确认是 shell 用户（uid 2000）后给自己授予 `WRITE_SECURE_SETTINGS`（之后无线调试由 App 自己开关），读出 adb 序列号，从自己的 APK 以 shell 身份启动控制程序（`ShellHelper`），然后断开 adb。
 - **运行中**：前台服务的通知「AI 可以使用这台手机」常驻，带「停止」；App 退到后台连接也不断，清单里 `foreground` 为 false、不再列出 `browser`（浏览器是控制台上的小窗），`apps` / `screen` 只在控制程序应答时列出；清单的 `aliases` 带 adb 序列号，同一台手机同时接在 Mac 的 USB 上时仍是一个环境，优先经 App，App 不在时经 Mac。
 - **控制程序**只监听 `127.0.0.1`，只接受 App 自己的 uid（按内核的 `/proc/net/tcp` 判断，别的 uid 连上即断开，带对令牌也不行），再双向用 HMAC 证明持有启动时给的令牌；每次只执行一条参数列表，不拼 shell 命令；收到「停止」或 30 分钟没有 App 连接时退出。
-- **不代输密码**：焦点在密码框时 `screen_type` 拒绝，请用户自己输入（`PhoneTools.refusal` 是唯一的拦截点，以后在手机上确认付款、发送等也放在这里）。中文经剪贴板粘贴输入（会覆盖剪贴板内容）。
+- **不代输密码**：焦点在密码框时 `screen_type` 拒绝，请用户自己输入（`PhoneTools.refusal` 是唯一的拦截点，以后在手机上确认付款、发送等也放在这里）。中文经剪贴板粘贴输入（在 AI 自己的屏幕上输入后，剪贴板恢复成用户原来的内容）。
 - **停止**：通知或配置页的「停止」结束控制程序并关闭无线调试；之后配置页「开始」由 App 自己打开无线调试、重新连接并启动，不需要再配对。**解除连接**（关掉第一个开关、手机被移除、换账号登录）时还删除 adb 密钥，并在 3 秒后经控制程序撤回 `WRITE_SECURE_SETTINGS`。
-- **还没有**：隐藏的虚拟屏幕（App 现在在手机自己的屏幕上运行，用户看得到）、实时画面、重启后自动恢复、正式签名与下载渠道。
+- **AI 自己的屏幕**（Android 13+）：`app_open` 把 App 开在一块隐藏的虚拟屏幕上，之后读屏、点按、输入、截图都在那里进行；用户手里的屏幕不被读取也不受影响，手机息屏后照样继续。用户正开着的 App 不会被抢走，AI 会被告知请用户先离开；这块屏幕没有主屏幕键；最后一个 App 关闭或 10 分钟没有操作后释放。App 标记为安全的窗口截图是黑的。更早的 Android 或建不了虚拟屏幕的手机，用手机本身的屏幕。
+- **实时画面与接手**：AI 开着 App 且控制台在屏幕上时，浮着一个实时小窗；点开看整屏，有「接手」「最小化」「关闭」。接手后这个 App 原样移到手机屏幕上由用户操作，交还之前 AI 的调用会被告知用户正在操作。
+- **自动恢复**：App 更新或控制程序意外退出后自动重新启动控制程序；手机重启后，只要连着配对时允许过无线调试的 Wi-Fi，也会自动恢复，不需要重新配对。用户点过「停止」的不自动启动。
+- **下载**：clawpage.ai 提供正式签名的 APK（与 Google Play 上传使用同一把密钥）。应用 id 与旧的下载版（0.1.2 及更早，`ai.clawpage.agent`）不同，装上后是另一个 App，旧的可以卸载。
 
 ### Clawpages（可分享、可存数据的页面）
 

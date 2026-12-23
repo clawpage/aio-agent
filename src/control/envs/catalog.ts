@@ -62,15 +62,15 @@ export const ENV_TOOLS: readonly Tool[] = [
   tool("calendar_create_event", "Create an event", "calendar", "Add an event. Only when the user asked for it or confirmed it.", { title: { type: "string" }, start: DATE, end: DATE, all_day: { type: "boolean" }, location: { type: "string" }, notes: { type: "string" }, calendar_id: { type: "string" } }, ["title", "start"]),
 
   tool("apps_list", "List apps", "apps", "The apps installed on the phone (names and package names).", {}, [], READ),
-  tool("app_open", "Open an app", "apps", "Start an app on the phone by its package name from apps_list. It opens on the phone's screen, where the user sees it.", { app: { type: "string", description: "Package name" } }, ["app"]),
+  tool("app_open", "Open an app", "apps", "Start an app on the phone by its package name from apps_list. Where the phone allows it (Android 13 or later, the side-loaded app) it opens on a screen of your own that the user can watch and take over, and their own screen is left alone; otherwise it opens on the phone's screen. The answer says which, and the screen tools then act there.", { app: { type: "string", description: "Package name" } }, ["app"]),
   tool("app_close", "Close an app", "apps", "Stop an app on the phone.", { app: { type: "string" } }, ["app"]),
 
-  tool("screen_read", "Read the screen", "screen", "The elements on the phone's screen (text, labels, coordinates). Prefer it to screen_shot.", {}, [], READ),
+  tool("screen_read", "Read the screen", "screen", "The elements on the screen you are using: your own where app_open put the app there, else the phone's (text, labels, coordinates). Prefer it to screen_shot.", {}, [], READ),
   tool("screen_tap", "Tap", "screen", "Tap at a point of the screen (mode double or long for a double tap or a long press).", { x: { type: "number" }, y: { type: "number" }, mode: { type: "string", enum: ["tap", "double", "long"] } }, ["x", "y"]),
   tool("screen_type", "Type", "screen", "Type text into the focused field; submit presses Enter.", { text: { type: "string" }, submit: { type: "boolean" } }, ["text"]),
   tool("screen_swipe", "Swipe", "screen", "Swipe on the screen.", { direction: { type: "string", enum: ["up", "down", "left", "right"] }, x: { type: "number" }, y: { type: "number" }, distance: { type: "number" } }, ["direction"]),
-  tool("screen_key", "Press a key", "screen", "Press a button: BACK, HOME, ENTER, VOLUME_UP, VOLUME_DOWN.", { key: { type: "string", enum: ["BACK", "HOME", "ENTER", "VOLUME_UP", "VOLUME_DOWN"] } }, ["key"]),
-  tool("screen_shot", "Screenshot", "screen", "A picture of the phone's screen, saved in the workspace and shown to you.", {}, [], READ),
+  tool("screen_key", "Press a key", "screen", "Press a button: BACK, HOME, ENTER, VOLUME_UP, VOLUME_DOWN. Your own screen has no HOME: open another app or close this one instead.", { key: { type: "string", enum: ["BACK", "HOME", "ENTER", "VOLUME_UP", "VOLUME_DOWN"] } }, ["key"]),
+  tool("screen_shot", "Screenshot", "screen", "A picture of the screen you are using, saved in the workspace and shown to you.", {}, [], READ),
 
   tool("shell_bash", "Run a command", "shell", "Run a shell command on the user's Mac (its terminal, which the user turned on in the Mac app). Only for work about that Mac or its files.", { command: { type: "string" }, timeout_sec: { type: "number" } }, ["command"]),
   tool("shell_read", "Read a file", "shell", "Read a text file on the user's Mac.", { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, ["path"], READ),

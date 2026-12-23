@@ -10,9 +10,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -45,6 +48,8 @@ import java.util.concurrent.atomic.AtomicInteger
 // tools (PhoneTools.kt) run through the helper; the adb connection is closed once it runs. While it runs a
 // foreground service (ControlService.kt) keeps the device link up in the background and shows Stop, which ends the
 // helper and turns wireless debugging off. Unlinking the phone also deletes the adb key and gives the permission back.
+// Until Stop it comes back by itself after a restart of the phone or an update of the app (ControlReceiver.kt).
+// What the agent does is on the hidden display (HiddenScreen.kt), which the person watches in the app (PhoneScreen.kt).
 
 private const val TAG = "aio-control"
 private const val CHANNEL = "control"
@@ -56,6 +61,8 @@ const val PAIR_CODE = "code"
 private const val PAIRING_TYPE = "_adb-tls-pairing._tcp"
 private const val CONNECT_TYPE = "_adb-tls-connect._tcp"
 private const val SHELL_UID = 2000
+private const val AWAKE_MS = 3 * 60 * 1000L
+private const val RESUME_MS = 10 * 60 * 1000L
 
 private fun trace(message: String) { Log.i(TAG, message) }
 
@@ -68,6 +75,8 @@ object PhoneControl {
   @Volatile private var shellUid: Int? = null
   @Volatile private var helper: HelperClient? = null
   @Volatile private var tools: PhoneTools? = null
+  @Volatile private var resuming = false
+  private val awake by lazy { app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "clawpage:control").apply { setReferenceCounted(false) } }
 
   // What survives a restart of the app: whether it was paired, and the running helper's port, token and the phone's serial.
 
@@ -77,6 +86,8 @@ object PhoneControl {
     private fun write(next: JSONObject) { val part = File(file.path + ".part"); part.writeText(next.toString()); part.renameTo(file) }
     var paired: Boolean get() = read().optBoolean("paired"); set(v) = write(read().put("paired", v))
     var serial: String? get() = read().optString("serial", "").ifEmpty { null }; set(v) = write(read().put("serial", v ?: ""))
+    /** The person turned the control on and has not stopped it. */
+    var wanted: Boolean get() = read().optBoolean("wanted"); set(v) = write(read().put("wanted", v))
     fun helper(): Pair<Int, String>? = read().let { if (it.optInt("port") > 0 && it.optString("token").isNotEmpty()) it.getInt("port") to it.getString("token") else null }
     fun setHelper(port: Int, token: String?) = write(read().put("port", port).put("token", token ?: ""))
     fun clear() { file.delete() }
@@ -91,15 +102,22 @@ object PhoneControl {
     // Kadb keeps this app's adb key here (no backup: a key restored on another phone would be paired with nothing).
     KadbCert.configure(OkioFilePrivateKeyStore(keyFile.toOkioPath()))
     state = if (Store.paired) "stopped" else "off"
-    // A helper started before the app was last closed is used again if it still runs.
-    if (Store.helper() != null) work.execute { attach() }
+    // A helper started before the app was last closed is used again if it still runs, and started again if not.
+    if (Store.wanted) { state = "connecting"; work.execute { resume() } } else if (Store.helper() != null) work.execute { attach() }
     if (BuildConfig.DEBUG) debugPairing()
   }
 
-  /** For the notification's receiver in a process the activity has not started. */
-  fun ensure(context: Context) { if (!::app.isInitialized) init(context.applicationContext) { } }
+  val wanted: Boolean get() = Store.wanted
 
-  fun stopSoon() = work.execute { stop() }
+  fun stopSoon() { Store.wanted = false; work.execute { stop() } }
+
+  /** The small live window over the console, for the activity on screen now. */
+  fun attach(activity: Activity) = PhoneScreen.attach(activity)
+
+  /** A connection of its own for that window, so it never waits for the agent's calls; null while the helper is off. */
+  fun watcher(): HelperClient? = if (helper == null) null else Store.helper()?.let { (port, token) -> try { HelperClient(port, token.toByteArray()) } catch (_: Exception) { null } }
+
+  fun takeOver(): Boolean = try { tools?.takeOver() ?: false } catch (_: Exception) { false }
 
   val keepsLink: Boolean get() = helper != null
 
@@ -109,16 +127,19 @@ object PhoneControl {
   fun aliases(): List<String> = Store.serial?.let { listOf(it) } ?: emptyList()
 
   fun call(tool: String, args: JSONObject): JSONObject {
+    // A phone in a pocket stays awake for the work, and a little after it.
+    if (helper != null) awake.acquire(AWAKE_MS)
     val tools = tools ?: return failure("off", "this phone's apps and screen are off: ask the user to start them in the 一站 app (Settings → Android phone)")
     return try {
       JSONObject().put("ok", true).put("result", tools.call(tool, args))
     } catch (e: PhoneToolError) {
       failure("failed", e.message ?: "")
     } catch (e: Exception) {
-      // The helper is gone (Stop, a reboot): say so, and stop offering the tools.
+      // The helper is gone (Stop, or Android ended it): say so, and start it again unless it was Stop.
       trace("helper failed: ${e.javaClass.simpleName}")
-      work.execute { if (helper != null && !alive()) detach("stopped") }
-      failure("failed", e.message ?: e.javaClass.simpleName)
+      work.execute { if (helper != null && !alive()) { drop(); if (Store.wanted) resume() else detach("stopped") } }
+      if (Store.wanted && !alive()) failure("failed", "This phone's screen control stopped and is starting again; apps on your screen were closed. Wait 20 seconds, then open the app again with app_open.")
+      else failure("failed", e.message ?: e.javaClass.simpleName)
     }
   }
 
@@ -143,8 +164,8 @@ object PhoneControl {
         pairingNotification()
         openWirelessDebugging(activity)
       }
-      "start" -> { ControlService.start(app); set("connecting"); work.execute { start(null) } }
-      "stop" -> work.execute { stop() }
+      "start" -> { Store.wanted = true; ControlService.start(app); set("connecting"); work.execute { start(null) } }
+      "stop" -> stopSoon()
       "settings" -> openWirelessDebugging(activity)
       else -> return false
     }
@@ -165,6 +186,7 @@ object PhoneControl {
   }
 
   fun forget() {
+    Store.wanted = false
     work.execute {
       // Wireless debugging off first, while the app may still change that setting.
       wirelessDebugging(false)
@@ -197,6 +219,7 @@ object PhoneControl {
         val port = pairing.second ?: Discovery.port(PAIRING_TYPE, 10_000) ?: return fail("pairing_port")
         try { runBlocking { Kadb.pair("127.0.0.1", port, pairing.first) } } catch (e: Exception) { trace("pairing failed: $e"); return fail("pairing") }
         Store.paired = true
+        Store.wanted = true
         notifications().cancel(PAIRING_NOTIFICATION)
         trace("paired")
       }
@@ -219,6 +242,27 @@ object PhoneControl {
       try { adb?.close() } catch (_: Exception) { }
       Discovery.stop()
     }
+  }
+
+  /**
+   * The control as the person left it, after the phone or the app restarted: the helper that still runs, or a new one
+   * once the phone is on Wi-Fi (Android turns wireless debugging off at a restart, and allows it only there). Not
+   * more than a few tries: on a network Android does not know, each one asks the person whether to allow it.
+   */
+  private fun resume() {
+    if (!Store.wanted || attach()) return
+    ControlService.start(app)
+    resuming = true
+    set("connecting")
+    val connectivity = app.getSystemService(ConnectivityManager::class.java)
+    val end = System.currentTimeMillis() + RESUME_MS
+    var tries = 0
+    while (helper == null && Store.wanted && tries < 3 && System.currentTimeMillis() < end) {
+      if (connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) { tries++; start(null) }
+      for (second in 0 until 10) if (helper == null && Store.wanted) Thread.sleep(1000)
+    }
+    resuming = false
+    if (helper == null && Store.wanted) fail(error ?: "no_adb")
   }
 
   /**
@@ -264,7 +308,7 @@ object PhoneControl {
     val client = try { HelperClient(port, token.toByteArray()) } catch (_: Exception) { return false }
     if (client.exec(listOf("id", "-u")).text.trim() != SHELL_UID.toString()) { client.close(); return false }
     helper = client
-    tools = PhoneTools(app) { argv -> client.exec(argv) }
+    tools = PhoneTools(app, client)
     shellUid = SHELL_UID
     trace("helper running on $port")
     ControlService.start(app)
@@ -274,11 +318,16 @@ object PhoneControl {
 
   private fun alive(): Boolean = try { helper?.exec(listOf("true"))?.exit == 0 } catch (_: Exception) { false }
 
-  private fun detach(next: String) {
+  private fun drop() {
     try { helper?.close() } catch (_: Exception) { }
     helper = null
     tools = null
     Store.setHelper(0, null)
+    if (awake.isHeld) awake.release()
+  }
+
+  private fun detach(next: String) {
+    drop()
     ControlService.stop(app)
     set(next)
   }
@@ -303,6 +352,7 @@ object PhoneControl {
 
   private fun fail(code: String) {
     error = code
+    if (resuming) { trace("not yet: $code"); return }
     if (helper == null) ControlService.stop(app)
     trace("failed: $code")
     set(if (Store.paired) "stopped" else "off")

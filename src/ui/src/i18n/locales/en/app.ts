@@ -130,7 +130,7 @@ export const app: typeof zh = {
     foreground: "Works only while the app is on screen; in the background or closed, the AI can't reach this phone.",
     control: {
       title: "Other apps and the screen",
-      description: "Once paired, the AI can open this phone's other apps, read the screen, tap and type when you ask, also while the app is in the background. While it runs a notification says so; Stop there ends it any time. You type passwords yourself. Needs Android 11 or later.",
+      description: "Once paired, the AI can open this phone's other apps, read the screen, tap and type when you ask, also while the app is in the background. On Android 13 or later apps open on a screen of the AI's own, so yours stays free; watch it live or take over any time. Earlier versions use the phone's screen. While it runs a notification says so; Stop there ends it any time. You type passwords yourself. Needs Android 11 or later.",
       steps: "First turn on Developer options: tap Build number 7 times in Settings → About phone. Pair opens Developer options: turn on Wireless debugging, tap \"Pair device with pairing code\", then tap \"Enter code\" in the notification and type the six digits.",
       pair: "Pair",
       start: "Start",

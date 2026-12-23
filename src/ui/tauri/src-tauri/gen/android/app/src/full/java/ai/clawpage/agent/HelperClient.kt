@@ -34,9 +34,12 @@ class HelperClient(port: Int, private val token: ByteArray) : Closeable {
     }
   }
 
+  fun exec(argv: List<String>): Out = ask(JSONObject().put("argv", JSONArray(argv)))
+
+  /** A request the helper answers itself (HiddenScreen.kt), or a command. */
   @Synchronized
-  fun exec(argv: List<String>): Out {
-    ShellHelper.line(output, JSONObject().put("argv", JSONArray(argv)).toString())
+  fun ask(request: JSONObject): Out {
+    ShellHelper.line(output, request.toString())
     val head = JSONObject(ShellHelper.readLine(input) ?: throw IOException("the helper is gone"))
     val size = head.getInt("size")
     val bytes = ByteArray(size)

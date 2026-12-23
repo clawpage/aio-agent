@@ -568,6 +568,33 @@ describe("rollout without breaking anything", () => {
     expect(ownerOnly.ios?.url).toBeTruthy();
   });
 
+  it("gives a member the environments with PA_EXEC_ENVS=owner while an Android phone is linked, and only then", async () => {
+    const alice = await signIn("alice"), bob = await signIn("bob");
+    await link(alice, "ios", "iPhone");
+    await link(bob, "ios", "iPhone");
+    const before = { execEnvs: h.ctx.cfg.execEnvs, execEnvsOwnerOnly: h.ctx.cfg.execEnvsOwnerOnly };
+    try {
+      Object.assign(h.ctx.cfg, { execEnvs: true, execEnvsOwnerOnly: true });
+      await link(alice, "android", "Pixel");
+      const runtime = memberConfig(h.ctx.cfg, alice.id, 18115), other = memberConfig(h.ctx.cfg, bob.id, 18116);
+      gateway.provision(runtime);
+      gateway.provision(other);
+      expect(Object.keys(envThreadServers(runtime))).toEqual(["aio_env"]);
+      expect(runtime.ios).toBeUndefined();
+      expect(envThreadServers(other)).toEqual({});
+      expect(other.ios?.url).toBeTruthy();
+      const says = async (who: typeof alice) => ((await (await h.request("/api/device-links?kind=android", { headers: who.headers })).json()) as { envs: boolean }).envs;
+      expect(await says(alice)).toBe(true);
+      expect(await says(bob)).toBe(false);
+      // The phone unlinked: back to what the account had.
+      h.ctx.db.prepare("DELETE FROM device_links WHERE owner_id=? AND kind='android'").run(alice.id);
+      const after = memberConfig(h.ctx.cfg, alice.id, 18115);
+      gateway.provision(after);
+      expect(envThreadServers(after)).toEqual({});
+      expect(after.ios?.url).toBeTruthy();
+    } finally { Object.assign(h.ctx.cfg, before); }
+  });
+
   it("tells the console whether the account's agent has the environments, for the phone pages' browser switch", async () => {
     const alice = await signIn("alice");
     const envs = async () => ((await (await h.request("/api/device-links?kind=ios", { headers: alice.headers })).json()) as { envs: boolean }).envs;

@@ -95,6 +95,8 @@ object DeviceTools {
     var token: String? get() = value("token"); set(v) = keep("token", v)
     var linkId: String? get() = value("linkId"); set(v) = keep("linkId", v)
     var account: String? get() = value("account"); set(v) = keep("account", v)
+    /** Debug builds: the test's control plane, for a restart in the middle of a test. */
+    var testURL: String? get() = value("testURL"); set(v) = keep("testURL", v)
     fun enabled(ability: Ability): Boolean = read().optBoolean("enabled.${ability.key}")
     fun setEnabled(ability: Ability, on: Boolean) = write(JSONObject(read().toString()).put("enabled.${ability.key}", on))
     /** Whether Android was asked for the calendar once (after that, a refusal can be for good). */
@@ -135,19 +137,26 @@ object DeviceTools {
   fun install(activity: Activity) {
     AIBrowser.attach(activity)
     this.activity = WeakReference(activity)
+    if (!installed) foreground = true
+    start(activity)
+    PhoneControl.attach(activity)
+  }
+
+  /** The part that needs no activity: Android may start the app only for its control of this phone (PhoneControl.kt). */
+  fun start(context: Context) {
     if (installed) return
     installed = true
-    app = activity.applicationContext
+    app = context.applicationContext
     DeviceFiles.init(app)
     DeviceCalendar.init(app)
     DevicePhotos.init(app)
     PhoneControl.init(app) { main.post { link.controlChanged() } }
-    foreground = true
     ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
       override fun onStart(owner: LifecycleOwner) { foreground = true; link.cameToFront() }
       override fun onStop(owner: LifecycleOwner) { foreground = false; link.wentToBack() }
     })
     // A link made earlier connects for its account again; the console's next `account` confirms or forgets it.
+    if (BuildConfig.DEBUG && Store.testURL != null) { testURL = Store.testURL; testLink = true }
     if (Store.token != null) link.wanted = true
   }
 
@@ -161,6 +170,7 @@ object DeviceTools {
     intent.getStringExtra("AIOConfirmSeconds")?.toDoubleOrNull()?.let { AIBrowser.confirmSeconds = it }
     val token = intent.getStringExtra("AIODeviceToolsLinkToken") ?: return
     testURL = intent.getStringExtra("AIODeviceToolsLinkURL")
+    Store.testURL = testURL
     testLink = true
     link.wanted = false
     Store.token = token

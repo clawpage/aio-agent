@@ -603,8 +603,10 @@ async function main(): Promise<void> {
   if(ctx.cfg.execEnvs){envs.provision(ctx.cfg);ctx.tasks.setEnvs(id=>envRegistry.snapshot(id));}
   else{macNative.provision(ctx.cfg);ios.provision(ctx.cfg);}
   // A first link gives the account's runtime the Mac (or iPhone) tools; removing the last one takes them away.
-  // (aio_env is always there, so with the environments on nothing changes.)
-  deviceLinks.onAccountChange=id=>void (id===ctx.cfg.runtimeUserId?Promise.resolve(ctx):ctx.runtimeForUser!(id)).then(rt=>{if(rt.cfg.execEnvs)return;macNative.refresh(rt.cfg);ios.refresh(rt.cfg);
+  // (Where aio_env is always there nothing changes; with PA_EXEC_ENVS=owner an Android phone brings it to a member and takes it away.)
+  deviceLinks.onAccountChange=id=>void (id===ctx.cfg.runtimeUserId?Promise.resolve(ctx):ctx.runtimeForUser!(id)).then(rt=>{const had=rt.cfg.execEnvs;envs.refresh(rt.cfg);
+    if(rt.cfg.execEnvs){if(had)return;delete rt.cfg.macNative;delete rt.cfg.ios;}
+    else{macNative.refresh(rt.cfg);ios.refresh(rt.cfg);}
     // Its sandbox Codex allows only the tool servers its policy listed when it started: list them anew, then restart it once idle.
     void rt.container.enforceCodexIsolation().catch(err=>ctx.log.warn("sandbox tool policy not rewritten",{error:err instanceof Error?err.message:String(err)})).finally(()=>rt.agent.reloadTools());},
     err=>ctx.log.warn("Mac tools not refreshed",{error:err instanceof Error?err.message:String(err)}));

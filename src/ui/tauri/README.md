@@ -252,10 +252,11 @@ in Settings → General → VPN & Device Management.
 
 `AIO_ANDROID_DIST=full` builds the side-loaded app (docs/EXEC-ENVS.md, "The side-loaded Android app"): application
 id `ai.clawpage.agent.full`, so it installs beside the Play app, plus `src/full` (its manifest, `PhoneControl.kt`,
-`ShellHelper.kt`, `HelperClient.kt`, `PhoneTools.kt`, `ControlService.kt`, `ControlReceiver.kt`, notification strings
+`ShellHelper.kt`, `HelperClient.kt`, `HiddenScreen.kt`, `PhoneTools.kt`, `PhoneScreen.kt`, `ControlService.kt`, `ControlReceiver.kt`, notification strings
 in five languages, `full-rules.txt` for R8) and the Kadb dependency. Without it Gradle compiles `src/play`'s
-`PhoneControl.kt`, a stand-in that offers nothing, so `DeviceTools.kt` is the same file in both. Debug signing only for
-now; the full build shares the Play build's version (0.1.6 / 1006) and its output path, so build one, then the other.
+`PhoneControl.kt`, a stand-in that offers nothing, so `DeviceTools.kt` is the same file in both. A release
+build is signed with the same key as the Play build's upload (see "Android release signing") and offered on
+clawpage.ai; the full build shares the Play build's version (0.1.7 / 1007) and its output path, so build one, then the other.
 
 ```bash
 AIO_ANDROID_DIST=full env -u NODE_ENV npm run -- tauri android build --debug --target aarch64 --apk

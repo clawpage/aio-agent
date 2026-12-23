@@ -78,6 +78,8 @@ type ToolResult = { content: Content[]; isError?: true };
 
 export class EnvGateway extends McpGateway {
   #log: Logger;
+  #base: Config;
+  #links: DeviceLinks;
   #registry: EnvRegistry;
   #userIdOf: (username: string) => string | null;
   #workspace: string;
@@ -97,6 +99,8 @@ export class EnvGateway extends McpGateway {
       timeoutMs: TIMEOUT_SEC * 1000,
     });
     this.#log = opts.log.child("envs");
+    this.#base = opts.cfg;
+    this.#links = opts.links;
     this.#registry = opts.registry;
     this.#userIdOf = opts.userIdOf;
     this.#workspace = opts.workspace.replace(/\/+$/, "");
@@ -105,6 +109,27 @@ export class EnvGateway extends McpGateway {
 
   override get enabled(): boolean {
     return true;
+  }
+
+  /**
+   * With PA_EXEC_ENVS=owner a member's runtime has the environments exactly while the account has an
+   * Android phone linked, since nothing else reaches one; every other account keeps its tools as they were.
+   */
+  decide(runtime: Config): void {
+    if (runtime.memberRuntime && runtime.execEnvsOwnerOnly) runtime.execEnvs = this.accountHas(runtime.runtimeUserId ?? "");
+  }
+
+  /** Whether the account's agent runs with the environments. */
+  accountHas(userId: string): boolean {
+    if (!this.#base.execEnvs) return false;
+    return !this.#base.execEnvsOwnerOnly || userId === (this.#base.runtimeUserId ?? "owner_1") || this.#links.hasLink(userId, "android");
+  }
+
+  /** Give or take away a member's environments after its account linked its first Android phone or unlinked the last. */
+  refresh(runtime: Config): void {
+    this.decide(runtime);
+    if (runtime.execEnvs) this.provision(runtime);
+    else delete runtime.env;
   }
 
   protected override async local(message: unknown, username: string, headers: http.IncomingHttpHeaders): Promise<unknown> {

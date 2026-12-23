@@ -225,7 +225,8 @@ so the agent cannot tell the two apart.
 - **Tools** (`PhoneTools.kt`): the shell commands mobile-mcp runs over USB, through the helper. `screen_read`
   lists the other windows as `uiautomator dump --windows` has them and the window in use as a plain dump has it
   (mobilecli's reading, line for line); `screen_shot` is a JPEG at most 1024 px long (quality 75) with the same
-  coordinate sentence; Chinese is typed through the clipboard and a paste. `apps_list` names the same apps;
+  coordinate sentence; Chinese is typed through the clipboard and a paste (on the hidden display the helper keeps
+  what the person had on it). `apps_list` names the same apps;
   mobilecli's order is its own, so the order differs.
 - **The one place a step is held back** is `PhoneTools.refusal`: today typing into a focused password field is
   refused (the person types passwords). An on-device confirmation for paying or sending would go there.
@@ -236,31 +237,42 @@ so the agent cannot tell the two apart.
 - **Stop** (the notification, or the console) ends the helper and turns wireless debugging off. **Unlinking**
   the phone (or another account signing in) also deletes the adb key and gives `WRITE_SECURE_SETTINGS` back
   (`pm revoke` from the helper, 3 s later, after everything else).
-- Not yet: the hidden virtual display (Android 13+), the live preview, restarting after a reboot, the release
-  signing and where the APK is offered.
+- **The agent's own screen** (Android 13+, `HiddenScreen.kt`, in the helper). `app_open` puts the app on a hidden
+  virtual display: shaped as the phone's, in a display group of its own, always unlocked, so it goes on while the
+  person uses another app or the phone sleeps. The other tools then act there; the person's own screen is neither
+  read nor touched, and HOME is refused. An app the person has open on their own screen is not pulled away: the
+  call says so. The display goes away with its last app or after 10 minutes without a call. Windows an app marks
+  secure come out black. On an older Android, or where the display cannot be made, the tools use the phone's screen.
+- **Watching and taking over** (`PhoneScreen.kt`). While an app is open there and the console is on screen, a small
+  live picture floats over it; tapping it shows the whole screen with Take over, Minimize and Close. Take over moves
+  the app, as it is, to the phone's screen; until it is handed back the agent's calls are answered with "the user
+  took over".
+- **Coming back.** The helper dies with a reboot or an update of the app; the service pairs nothing anew but turns
+  wireless debugging on again (allowed on a Wi-Fi the person once ticked "Always allow" for) and starts it, unless
+  the person stopped it.
 
 ## Distribution
 
 - **App Store iOS app** and **Google Play Android app**: `browser`, `files`, `photos`, `calendar` (and
   `reminders` on iOS). No accessibility service, no shell helper, no virtual display in the Play build.
 - **Side-loaded Android APK**: the same app plus wireless-debugging pairing and the shell helper (`apps`,
-  `screen`; see "The side-loaded Android app"). Planned: apps on a hidden virtual display, with a live preview the
-  person can take over.
+  `screen`, on the agent's own screen; see "The side-loaded Android app"). Offered on clawpage.ai, signed with the
+  same key as the Play upload; its own application id keeps it beside the Play app.
 
 ## Rollout
 
 `PA_EXEC_ENVS=1` gives executors `aio_env` and the environment brief instead of `aio_ios` and
 `aio_mac_native`. Off by default until the work below is done and verified end to end; then on.
 `PA_EXEC_ENVS=owner` turns it on for the owner's account alone, to try it on real devices first; every
-other account keeps its tools as they were.
+other account keeps its tools as they were, except one with an Android phone linked: nothing else reaches such a
+phone, so its agent has the environments while a phone is linked (`EnvGateway.decide`) and its older devices through them.
 
 1. Control plane: environment registry, `aio_env`, adapters for old devices, the brief. (iOS first.)
 2. iPhone app: `/env/manifest`, `/env/call`, the in-app browser and files, foreground events.
 3. Android app (Play build): device link, browser, files, the console's settings, calendar, the photos the
    person picks, the folder in the Files app, 20 MB pulls (done; 0.1.6).
-4. Android APK: pairing, shell helper, `apps` / `screen` on the phone's own screen (built, emulator-tested, debug
-   signing only); next the hidden virtual display, the live preview, a restart after reboot, release signing and
-   where it is offered.
+4. Android APK: pairing, shell helper, `apps` / `screen` on the agent's own screen, watched live and taken over,
+   back after an update (done, emulator-tested; 0.1.7).
 
 ## Retiring the old servers
 
@@ -285,7 +297,8 @@ speaking protocol 1 are live and the device-link log shows no old-protocol devic
   pairing with the emulator's own wireless debugging (the code handed in by a debug-only broadcast while the dialog
   stays open), the shell helper, every `apps` / `screen` tool compared with mobile-mcp's answer for the same
   emulator (through an adb that reaches only that serial), Chinese typing and the password refusal, the helper
-  refusing the shell user even with the token, Stop from the notification, starting again and unlinking.
+  refusing the shell user even with the token, the hidden display (the person's screen untouched, the phone asleep,
+  the live picture, taking over and handing back), coming back after the helper dies, Stop from the notification, starting again and unlinking.
 - `src/ui/tauri/check-android-builds.sh`: both release builds, checking the Play one has nothing of the side-loaded
   one and the side-loaded one none of its debug-only paths. The SPAKE2 port has JVM tests
   (`gradlew :app:testUniversalDebugUnitTest` with `AIO_ANDROID_DIST=full`).

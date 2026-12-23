@@ -10,6 +10,8 @@ import org.json.JSONObject
 object PhoneControl {
   fun init(app: Context, changed: () -> Unit) {}
 
+  fun attach(activity: Activity) {}
+
   /** What it adds to this phone's environment now. */
   fun capabilities(): List<String> = emptyList()
 

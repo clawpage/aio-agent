@@ -19,7 +19,9 @@ import { startEnvWorld, waitFor } from "../helpers/envs.js";
  * talks to that serial. The emulator's Wi-Fi must be one it has allowed wireless debugging on before ("Always allow on
  * this network", once by hand). Each apps and screen tool is also asked of mobile-mcp (what a Mac's USB phone answers
  * with, bin/mac-env.mjs) for the same emulator, through an adb that reaches only that serial, and the two answers are
- * compared; that part needs the Mac app's phone runtime (`AIO_MOBILE_MCP`, default the installed one).
+ * compared; that part needs the Mac app's phone runtime (`AIO_MOBILE_MCP`, default the installed one). mobile-mcp knows
+ * only the phone's own screen, so for it (and for typing into the app's own form) the app is told to use that one, as
+ * it does below Android 13; the tests after it use the hidden display.
  */
 const RUN = process.env.AIO_ANDROID_FULL_E2E === "1";
 const APK = process.env.AIO_ANDROID_FULL_APK ?? path.resolve("src/ui/tauri/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk");
@@ -152,6 +154,18 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     if (!state.control) throw new Error(`no control in ${JSON.stringify(state)}`);
     return state.control as { state: string; paired: boolean; error: string | null; shellUid: number | null; wirelessDebugging: boolean };
   };
+  /** The phone's own screen (as below Android 13), or the hidden display. */
+  const ownScreen = (on: boolean) => adb("shell", "run-as", PACKAGE, on ? "touch" : "rm", ...(on ? [] : ["-f"]), "no_backup/own-screen");
+  /** What the person has in front on the phone's own screen. */
+  const inFront = () => /^ {2}Display #0[\s\S]*?topResumedActivity=ActivityRecord\{\S+ \S+ (\S+)/m.exec(sh("dumpsys activity activities").replace(/^Display #/gm, "  Display #"))?.[1];
+  /** The middle of the element of a screen_read whose line matches. */
+  const at = (screenText: string, match: RegExp) => {
+    const line = screenText.split("\n").find((l) => match.test(l));
+    if (!line) throw new Error(`no ${match} on:\n${screenText}`);
+    const [x, y, w, h] = / at=(\d+),(\d+) size=(\d+)x(\d+)/.exec(line)!.slice(1).map(Number);
+    return { x: x! + Math.round(w! / 2), y: y! + Math.round(h! / 2) };
+  };
+  const read = async () => text(await agent.call("screen_read", { env }));
   const helperRunning = () => sh("ps -A -o ARGS").includes("ai.clawpage.agent.ShellHelper");
 
   beforeAll(async () => {
@@ -221,6 +235,7 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
   }, 90_000);
 
   it.skipIf(!fs.existsSync(MOBILE_MCP))("answers every apps and screen tool in the words the Mac's adapter passes on for the same phone", async () => {
+    ownScreen(true);
     mac = macAdapter();
     const both = async (tool: string, args: Record<string, unknown>, mobile: string, mobileArgs: Record<string, unknown> = args) => {
       const mine = await agent.call(tool, { env, ...args });
@@ -245,8 +260,8 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     sh("am force-stop com.android.settings");
     await same("app_open", { app: "com.android.settings" }, "mobile_launch_app", { packageName: "com.android.settings" });
     await waitFor(() => screen().some((n) => /text="Network &amp; internet"/.test(n)), 15_000);
-    // The same screen read both ways (the status bar's clock may tick in between).
-    const clockless = (s: string) => s.replace(/^@e\d+ TextView text="[^"]*" label="[^"]*" id="com\.android\.systemui:id\/clock".*$/m, "");
+    // The same screen read both ways (the status bar's clock may tick in between, and its notification icons change places).
+    const clockless = (s: string) => s.replace(/^@e\d+ TextView text="[^"]*" label="[^"]*" id="com\.android\.systemui:id\/clock".*$/m, "").replace(/^@e\d+ ImageView label="[^"]* notification: .*$/gm, "");
     const read = await both("screen_read", {}, "mobile_list_elements_on_screen");
     expect(clockless(read.mine)).toBe(clockless(read.theirs));
     expect(read.mine).toContain('text="Network & internet"');
@@ -273,7 +288,6 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     // The console's own sign-in form (a fresh install is signed out): an email field, then a password field.
     launch();
     await waitFor(async () => (await agent.list()).envs.find((e) => e.id === env && e.foreground), 30_000);
-    const read = async () => text(await agent.call("screen_read", { env }));
     /** The middle of the first field listed after the line with `label`. */
     const fieldAfter = (screenText: string, label: string) => {
       const lines = screenText.split("\n");
@@ -285,15 +299,128 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     let last = "";
     const form = await waitFor(async () => { last = await read(); return /TextView text="Password"/.test(last) && last; }, 60_000)
       .catch(() => { throw new Error(`no sign-in form on screen:\n${last}`); });
-    text(await agent.call("screen_tap", { env, ...fieldAfter(form, 'TextView text="Email"') }));
+    // The page may still be settling: the first tap can come too early.
+    await waitFor(async () => {
+      text(await agent.call("screen_tap", { env, ...fieldAfter(form, 'TextView text="Email"') }));
+      last = await read();
+      return / EditText .* focused/.test(last);
+    }, 30_000).catch(() => { shot("no-focus.png"); throw new Error(`the field does not take the tap:\n${last}`); });
     expect(text(await agent.call("screen_type", { env, text: "爱丽丝 Alice" }))).toBe("Typed text: 爱丽丝 Alice");
-    await waitFor(async () => (await read()).includes('EditText text="爱丽丝 Alice"'), 15_000);
+    await waitFor(async () => (last = await read()).includes('EditText text="爱丽丝 Alice"'), 15_000).catch(() => { shot("no-text.png"); throw new Error(`the text is not there:\n${last.split("\n").filter((l) => /EditText/.test(l)).join("\n")}`); });
     text(await agent.call("screen_tap", { env, ...fieldAfter(await read(), 'TextView text="Password"') }));
     const refused = await agent.call("screen_type", { env, text: "hunter2" });
     expect(refused.isError).toBe(true);
     expect(agent.text(refused)).toMatch(/password field/i);
     shot("password-refused.png");
   }, 120_000);
+
+  it("opens apps on a hidden display and works there, while the phone's own screen stays the person's", async () => {
+    ownScreen(false);
+    sh("am force-stop com.android.settings");
+    launch();
+    const front = await waitFor(() => inFront(), 15_000);
+    expect(front).toContain(PACKAGE);
+    const early = await agent.call("screen_read", { env });
+    expect(early.isError).toBe(true);
+    expect(agent.text(early)).toContain("app_open");
+    expect(text(await agent.call("app_open", { env, app: "com.android.settings" }))).toMatch(/^Launched app com\.android\.settings on your own screen of this phone \(\d+x\d+\)/);
+    const start = await read();
+    expect(start).toContain('text="Network & internet"');
+    text(await agent.call("screen_tap", { env, ...at(start, /text="Network & internet"/) }));
+    await waitFor(async () => (await read()).includes('text="Airplane mode"'), 15_000);
+    text(await agent.call("screen_key", { env, key: "BACK" }));
+    const back = await waitFor(async () => { const t = await read(); return t.includes('text="Network & internet"') && t; }, 15_000);
+    const picture = await agent.call("screen_shot", { env });
+    fs.writeFileSync(path.join(OUT, "hidden.jpg"), Buffer.from(picture.content.find((c) => c.type === "image")!.data!, "base64"));
+    // Chinese is pasted there; what the person had copied is theirs still.
+    text(await agent.call("screen_tap", { env, ...at(back, /text="Search [Ss]ettings"/) }));
+    const field = await waitFor(async () => { const t = await read(); return / EditText /.test(t) && t; }, 20_000);
+    text(await agent.call("screen_tap", { env, ...at(field, / EditText /) }));
+    text(await agent.call("screen_type", { env, text: "蓝牙 wifi" }));
+    await waitFor(async () => (await read()).includes('text="蓝牙 wifi"'), 15_000);
+    text(await agent.call("screen_swipe", { env, direction: "up" }));
+    expect(inFront()).toBe(front);
+    // Watching: the small live window over the console.
+    await waitFor(() => screen().some((n) => /text="AI screen"/.test(n)), 15_000);
+    shot("watching.png");
+  }, 180_000);
+
+  it("keeps working with the phone asleep", async () => {
+    // Asleep by itself, and long enough that the hidden display would have timed out too.
+    const dark = () => /"Built-in Screen"[^\n]*state OFF/.test(sh("dumpsys display"));
+    const timeout = sh("settings get system screen_off_timeout").trim();
+    try {
+      sh("settings put system screen_off_timeout 15000; input keyevent KEYCODE_SLEEP");
+      await waitFor(dark, 15_000);
+      await new Promise((r) => setTimeout(r, 25_000));
+      await read();
+      text(await agent.call("app_close", { env, app: "com.android.settings" }));
+      text(await agent.call("app_open", { env, app: "com.android.settings" }));
+      const start = await read();
+      text(await agent.call("screen_tap", { env, ...at(start, /text="Network & internet"/) }));
+      await waitFor(async () => (await read()).includes('text="Airplane mode"'), 15_000);
+      const picture = await agent.call("screen_shot", { env });
+      fs.writeFileSync(path.join(OUT, "asleep.jpg"), Buffer.from(picture.content.find((c) => c.type === "image")!.data!, "base64"));
+      expect(dark()).toBe(true);
+    } finally { sh(`settings put system screen_off_timeout ${timeout}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard`); }
+  }, 120_000);
+
+  it("lets the person take the app over, and leaves an app they are using alone", async () => {
+    launch();
+    await waitFor(() => inFront()?.includes(PACKAGE), 15_000);
+    // The small window opens; its button moves the app to the phone's own screen as it is.
+    const small = await waitFor(() => screen().find((n) => /text="AI screen"/.test(n)), 20_000);
+    const [x, y] = center(small);
+    sh(`input tap ${x} ${y + 60}`);
+    await new Promise((r) => setTimeout(r, 1500));
+    shot("expanded.png");
+    await tapOn(/text="Take over"/);
+    await waitFor(() => inFront()?.startsWith("com.android.settings"), 15_000);
+    expect(screen().some((n) => /text="Airplane mode"/.test(n))).toBe(true);
+    const waiting = await agent.call("screen_read", { env });
+    expect(waiting.isError).toBe(true);
+    expect(agent.text(waiting)).toContain("took over");
+    const busy = await agent.call("app_open", { env, app: "com.android.settings" });
+    expect(busy.isError).toBe(true);
+    expect(agent.text(busy)).toContain("open on the phone's own screen");
+    // They are done: the app comes back as they left it.
+    launch();
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    expect(await read()).toMatch(/com\.android\.settings/);
+    expect(inFront()).toContain(PACKAGE);
+  }, 120_000);
+
+  it("comes back by itself when its helper dies, and after the app is updated", async () => {
+    sh("pkill -f '[a]i.clawpage.agent.ShellHelper'");
+    await waitFor(() => !helperRunning(), 5_000);
+    // The next call finds it gone; the control starts it again.
+    expect(agent.text(await agent.call("app_open", { env, app: "com.android.settings" }))).toContain("starting again");
+    await waitFor(async () => helperRunning() && (await capabilities()).includes("screen"), 90_000);
+    devtools?.close();
+    devtools = null;
+    adb("install", "-r", APK);
+    await waitFor(async () => helperRunning() && (await agent.list()).envs.some((e) => e.id === env && e.online && !e.foreground && e.capabilities.includes("screen")), 120_000);
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    expect(await read()).toMatch(/com\.android\.settings/);
+    launch();
+  }, 300_000);
+
+  it("comes back by itself after the phone restarts, without the app opened, and its notification opens it", async () => {
+    devtools?.close();
+    devtools = null;
+    adb("reboot");
+    await new Promise((done) => setTimeout(done, 5_000));
+    adb("wait-for-device");
+    await waitFor(() => { try { return sh("getprop sys.boot_completed").trim() === "1"; } catch { return false; } }, 180_000);
+    sh("wm dismiss-keyguard");
+    await waitFor(async () => helperRunning() && (await agent.list()).envs.some((e) => e.id === env && e.online && !e.foreground && e.capabilities.includes("screen")), 180_000);
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    expect(await read()).toMatch(/com\.android\.settings/);
+    expect(inFront()).not.toContain(PACKAGE);
+    sh("cmd statusbar expand-notifications");
+    await tapOn(/text="AI can use this phone"/);
+    await waitFor(() => inFront()?.includes(PACKAGE), 30_000);
+  }, 420_000);
 
   it("lets no other user of the phone use its helper, not even with the token", async () => {
     const { port, token } = JSON.parse(adb("shell", "run-as", PACKAGE, "cat", "no_backup/control.json")) as { port: number; token: string };

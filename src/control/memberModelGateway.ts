@@ -127,6 +127,7 @@ export class MemberModelGateway {
     this.image?.provision(cfg);
     this.tts?.provision(cfg);
     this.browser?.provision(cfg);
+    this.envs?.decide(cfg);
     if(cfg.execEnvs){
       // Every device of the account through aio_env (docs/EXEC-ENVS.md), in place of the per-device servers.
       delete cfg.macNative;delete cfg.ios;

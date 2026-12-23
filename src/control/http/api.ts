@@ -2259,7 +2259,7 @@ export function createApiRouter(context: AppContext): Router {
     if (!kind) { res.status(400).json({ error: "bad_request" }); return; }
     const ownerId = ctxOf(req).session!.ownerId;
     // `envs`: this account's agent has the execution environments (docs/EXEC-ENVS.md), so a phone's own browser is worth a switch.
-    const envs = context.cfg.execEnvs === true && (!context.cfg.execEnvsOwnerOnly || ownerId === (context.cfg.runtimeUserId ?? "owner_1"));
+    const envs = context.cfg.execEnvs === true && (!context.cfg.execEnvsOwnerOnly || ownerId === (context.cfg.runtimeUserId ?? "owner_1") || context.deviceLinks?.hasLink(ownerId, "android") === true);
     res.json({ links: context.deviceLinks?.list(ownerId, kind) ?? [], envs });
   });
   router.post("/device-links", requireKind("primary"), requireSession, (req, res) => {
