@@ -99,6 +99,9 @@ export const tasks = {
     limitRestart: (active: number, max: number) => `已有 ${active} 个进行中的定时任务（上限 ${max} 个），这个已结束的不能再开始。请先暂停或删除不需要的。`,
     created: (title: string, rule: string, timezone: string, next: string) => `已创建定时任务「${title}」：${rule}（按 ${timezone} 时间），下次运行 ${next}。`,
     eachRun: (instruction: string) => `每次会做：${instruction}`,
+    /** A rule kept in another zone than the person's present one. */
+    inZone: (rule: string, timezone: string) => `${rule}（${timezone} 时间）`,
+    unreachable: "这个账号还没有设备开启通知，到点后结果只会出现在主会话里。想在设备上收到提醒，请在那台设备的「设置」里开启「手机通知」。",
     manageHint: "可以在「定时任务」页暂停、立即运行或删除，也可以直接告诉我。",
     createdRunningNow: (rule: string, next: string) => `已创建定时任务（${rule}，下次 ${next}），现在先运行一次。`,
     /** `when` is one of updatedPaused, updatedDone, updatedNext. */

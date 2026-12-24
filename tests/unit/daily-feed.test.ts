@@ -365,7 +365,7 @@ describe("what the daily feed keeps in mind", () => {
     expect(moved.timezone).toBe("Asia/Shanghai");
     expect([nextRun(twice, before, "Asia/Shanghai"), nextRun(twice, after, "Asia/Shanghai")]).toContain(moved.next_run_at);
     expect(["08:00", "14:00"]).toContain(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Shanghai", hour: "2-digit", minute: "2-digit" }).format(moved.next_run_at!));
-    expect(tasks.listSchedules("owner_1")[0]).toMatchObject({ timezone: "Asia/Shanghai", rule: "Every day at 08:00, 14:00" });
+    expect(tasks.listSchedules("owner_1")[0]).toMatchObject({ timezone: "Asia/Shanghai", rule: "Every day at 08:00, 14:00 (Asia/Shanghai time)" });
     // Signing in again from the same place changes nothing; a paused feed stays without a next run.
     expect(tasks.followFeedTimezone("owner_1", "Asia/Shanghai")).toBe(false);
     db.prepare("UPDATE schedules SET status='paused',next_run_at=NULL WHERE builtin='daily_feed'").run();

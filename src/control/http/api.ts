@@ -345,7 +345,10 @@ export function createApiRouter(context: AppContext): Router {
     const bucket = reported.get(key) ?? { since: now, count: 0 };
     if (bucket.count >= limit || (reported.size >= 5000 && !reported.has(key))) { res.status(429).json({ error: 'rate_limited' }); return; }
     bucket.count++; reported.set(key, bucket);
-    track(req, name, req.body?.props);
+    // The zone an opened console reports moves the account's clock, as at sign-in, and stays out of the event.
+    const { timeZone, ...props } = (req.body?.props ?? {}) as Record<string, unknown>;
+    if (name === "app_open" && ctx.session) followLoginTimezone(context, ctx.session.ownerId, timeZone);
+    track(req, name, props);
     res.status(204).end();
   });
   router.get('/analytics/report', requireKind('primary'), requireSession, (req, res) => {

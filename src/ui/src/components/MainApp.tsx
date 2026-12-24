@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { forgetImages, setImageAccount } from "../imageStore";
 import { forgetCachedImages } from "../imageCache";
 import { forgetCovers } from "../clawpageCover";
-import { api, ApiError } from "../api";
+import { api, ApiError, browserTimeZone } from "../api";
 import type { Conversation, Profile, StatusResponse, Task, TaskTab } from "../types";
 import { personConsoleTarget, TaskConsole } from "./TaskConsole";
 import { homePath, pathUser } from "../userPath";
@@ -129,9 +129,9 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     // Opening the console (again after half an hour away) and each page shown, once signed in.
     useEffect(() => {
         if (!auth) return;
-        trackOpen(locale);
+        trackOpen(locale, browserTimeZone());
         reportCampaign();
-        const back = () => { if (document.visibilityState === "visible") trackOpen(locale); };
+        const back = () => { if (document.visibilityState === "visible") trackOpen(locale, browserTimeZone()); };
         document.addEventListener("visibilitychange", back);
         return () => document.removeEventListener("visibilitychange", back);
     }, [auth]);

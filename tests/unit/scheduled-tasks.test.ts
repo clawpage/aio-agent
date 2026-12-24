@@ -358,3 +358,72 @@ describe("warming up ahead of a scheduled run", () => {
     expect(schedules()[0]!.run_count).toBe(1);
   });
 });
+
+describe("a member living in another time zone than the deployment", () => {
+  const SHANGHAI = "Asia/Shanghai", LA = "America/Los_Angeles";
+  const inZone = (ts: number, tz: string) => new Date(ts).toLocaleString("sv-SE", { timeZone: tz }).slice(0, 16);
+  const tomorrow = () => inZone(Date.now() + 86_400_000, SHANGHAI).slice(0, 10);
+  const own = () => schedules().find((s) => !s.builtin)!;
+  let member: TaskService;
+  const start = async (memberRuntime: boolean) => {
+    db.prepare("INSERT INTO owners (id,username,role,password_hash,password_salt,password_params,created_at) VALUES ('owner_1','u','owner','h','s','{}',1)").run();
+    tasks.close();
+    const cfg = testConfig("/tmp/aio-scheduled", 1);
+    cfg.browser.timezone = LA; cfg.agent.dailyFeed = true; cfg.memberRuntime = memberRuntime;
+    member = tasks = new TaskService(db, cfg, agent, codex);
+    member.init();
+    member.followFeedTimezone("owner_1", SHANGHAI);
+  };
+
+  it("runs a reminder at the hour they said on their own clock, and says so in that zone", async () => {
+    await start(true);
+    const date = tomorrow();
+    const made = member.createScheduleFor("owner_1", { title: "Report", instruction: "Remind the user to hand in the report", schedule: { kind: "once", date, at: "09:00" } });
+    expect(made).toMatchObject({ ok: true, message: expect.stringContaining(`(${SHANGHAI} time)`) });
+    expect(inZone(own().next_run_at!, SHANGHAI)).toBe(`${date} 09:00`);
+    expect(own().timezone).toBe(SHANGHAI);
+    // Nothing to explain on the page: the rule is in the zone they are in.
+    expect(member.listSchedules("owner_1").find((s) => !s.builtin)!.rule).not.toContain("time)");
+  });
+
+  it("gives the dispatcher and the executor their time, not the deployment's", async () => {
+    await start(true);
+    submit("What day is it?");
+    await tick();
+    expect(JSON.parse(codex.prompts.at(-1)!.split("\n").findLast((l) => l.startsWith("{"))!).timezone).toBe(SHANGHAI);
+    const prompt = codex.startedTurns.at(-1)!.text;
+    expect(prompt).toContain(`(${SHANGHAI}).`);
+    expect(prompt).not.toContain(LA);
+  });
+
+  it("names the zone of a schedule kept in another one, and moves it only when its rule changes", async () => {
+    await start(true);
+    const at = (ts: number) => inZone(ts, LA).split(" ")[1];
+    db.prepare("INSERT INTO schedules (id,owner_id,title,instruction,spec_json,timezone,resources_json,status,next_run_at,created_at,updated_at) VALUES ('old','owner_1','Old','x',?,?,'[]','active',?,1,1)")
+      .run(JSON.stringify({ kind: "daily", at: "18:00" }), LA, Date.now() + 3_600_000);
+    expect(member.listSchedules("owner_1").find((s) => s.id === "old")!.rule).toBe(`Every day at 18:00 (${LA} time)`);
+    // The page sends the whole rule back with a new name.
+    expect(member.updateScheduleFor("owner_1", { id: "old", title: "Renamed", schedule: { kind: "daily", times: ["18:00"], maxRuns: null, until: null } }).ok).toBe(true);
+    expect(own()).toMatchObject({ title: "Renamed", timezone: LA });
+    expect(at(own().next_run_at!)).toBe("18:00");
+    expect(member.updateScheduleFor("owner_1", { id: "old", schedule: { kind: "daily", at: "19:00" } })).toMatchObject({ ok: true, message: expect.stringContaining(`(${SHANGHAI} time)`) });
+    expect(own().timezone).toBe(SHANGHAI);
+    expect(inZone(own().next_run_at!, SHANGHAI).split(" ")[1]).toBe("19:00");
+  });
+
+  it("keeps the owner on the deployment's zone, which the owner set", async () => {
+    await start(false);
+    member.createScheduleFor("owner_1", { title: "Weather", instruction: "Check the weather", schedule: { kind: "daily", at: "08:00" } });
+    expect(own().timezone).toBe(LA);
+  });
+
+  it("says when no device would be notified, so a reminder is not promised as an alert", async () => {
+    await start(true);
+    const create = () => (member.createScheduleFor("owner_1", { title: "r", instruction: "i", schedule: { kind: "daily", at: "08:00" } }) as { message: string }).message;
+    let devices = false;
+    member.setNotifier(() => undefined, () => devices);
+    expect(create()).toContain("No device of this account has notifications on");
+    devices = true;
+    expect(create()).not.toContain("notifications on");
+  });
+});

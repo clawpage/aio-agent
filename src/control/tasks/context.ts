@@ -81,10 +81,10 @@ export function timeline(tasks: ContextTask[], current: ContextTask, max = 10): 
     });
 }
 
-const time = (ts: number, now: number) => {
-  const d = new Date(ts);
-  const hm = d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
-  return new Date(now).toDateString() === d.toDateString() ? hm : `${d.toLocaleDateString("sv-SE")} ${hm}`;
+const time = (ts: number, now: number, timeZone?: string) => {
+  const day = (at: number) => new Date(at).toLocaleDateString("sv-SE", { timeZone });
+  const hm = new Date(ts).toLocaleTimeString("sv-SE", { timeZone, hour: "2-digit", minute: "2-digit" });
+  return day(now) === day(ts) ? hm : `${day(ts)} ${hm}`;
 };
 
 const percent = (p: number) => `${Math.round(p * 100)}%`;
@@ -94,12 +94,12 @@ const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["
  * The timeline as lines an executor can read: when, what the user said, which task, what it last asked,
  * and, given Jev's reading of this message, how likely it continues that task.
  */
-export function formatTimeline(entries: TimelineEntry[], now = Date.now(), relevance?: JevRelevance | null): string {
+export function formatTimeline(entries: TimelineEntry[], now = Date.now(), relevance?: JevRelevance | null, timeZone?: string): string {
   const likely = new Map(relevance?.ranked.map((r) => [r.id, r.p]));
   return entries
     .map((e) => {
       // A scheduled run's instruction is labelled as such: the user did not type it.
-      const head = `${e.current ? "▶ " : "  "}[${time(e.at, now)}] ${e.scheduled ? "Scheduled run" : "User"}: "${e.text}"`;
+      const head = `${e.current ? "▶ " : "  "}[${time(e.at, now, timeZone)}] ${e.scheduled ? "Scheduled run" : "User"}: "${e.text}"`;
       if (e.current) return `${head}  ← this ${e.scheduled ? "run" : "message"}`;
       const where = e.session ? `an earlier turn of the session task ${e.taskId} "${clip(e.title, 30)}" (${e.status}) continues`
         : e.taskId === e.id ? `task ${e.taskId} "${clip(e.title, 30)}" (${e.status})` : `supplement to task ${e.taskId} "${clip(e.title, 30)}" (${e.status})`;

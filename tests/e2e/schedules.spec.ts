@@ -57,6 +57,30 @@ test("a long schedule rule stays inside the screen", async ({ page }, info) => {
   await page.screenshot({ path: info.outputPath("schedule-long-rule.png") });
 });
 
+test("a schedule kept in another time zone says so on the page, and opening the console reports the browser's zone", async ({ page }, info) => {
+  const opened: Array<Record<string, unknown>> = [];
+  await setup(page);
+  await page.route("**/api/analytics", (r) => {
+    const body = r.request().postDataJSON() as { name: string; props?: Record<string, unknown> };
+    if (body.name === "app_open") opened.push(body.props ?? {});
+    return r.fulfill({ status: 204, body: "" });
+  });
+  await page.route("**/api/schedules", (r) => r.fulfill({ json: { schedules: [
+    schedule({ title: "周四交报告", instruction: "提醒我今天交报告", rule: "12月24日 18:00（一次）（America/Los_Angeles 时间）", nextRunText: "12月25日 周五 10:00" }),
+    schedule({ id: "sched-long", rule: "每周一、二、三、四、五 08:00、12:30、18:00（America/Argentina/Buenos_Aires 时间）" })] } }));
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 780]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/schedules");
+    const rule = page.locator('[data-schedule-id="sched-1"] .schedule-rule');
+    await expect(rule).toContainText("America/Los_Angeles 时间");
+    await expect(rule).toContainText("12月25日 周五 10:00");
+    await expect(page.locator(".boot-cover")).toHaveCount(0, { timeout: 60_000 });
+    for (const row of await page.locator(".schedule-rule").all()) expect(await row.evaluate((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`zone-${width}.png`) });
+  }
+  expect(opened[0]?.timeZone).toBe(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+});
+
 test("the schedules page lists rules and pauses, resumes, runs and deletes them", async ({ page }, info) => {
   const { actions } = await setup(page);
   if (info.project.name.startsWith("mobile")) await page.getByRole("button", { name: "打开导航" }).click();

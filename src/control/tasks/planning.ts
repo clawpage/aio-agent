@@ -98,8 +98,8 @@ export function applyTaskReference(plan: TaskPlan, target: PlanningTask): void {
     plan.decision = { kind: plan.appendTo ? "steer" : plan.resume ? "resume" : "new", taskId: plan.appendTo ?? plan.resume };
 }
 export function planningPrompt(text: string, previous: PlanningTask[], explicit: string | null, context: { timeline?: string; jev?: JevRelevance | null; now?: string; timezone?: string; schedules?: PlanningSchedule[]; /** Why the previous answer could not be used, when asking again. */ correction?: string; /** The account's console language: the title and other user-visible fields follow the message's own language, and this one only when it has none. */ locale?: Locale } = {}): string {
-    const day = (ts?: number) => (ts ? new Date(ts).toLocaleDateString("sv-SE") : undefined);
-    const clock = (ts: number) => new Date(ts).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+    const day = (ts?: number) => (ts ? new Date(ts).toLocaleDateString("sv-SE", { timeZone: context.timezone }) : undefined);
+    const clock = (ts: number) => new Date(ts).toLocaleTimeString("sv-SE", { timeZone: context.timezone, hour: "2-digit", minute: "2-digit" });
     // Newest first, numbered: a same-day date alone cannot tell the dispatcher which task the user just talked about.
     const ordered = [...previous].sort((a, b) => (b.created_at ?? -Infinity) - (a.created_at ?? -Infinity));
     return [
