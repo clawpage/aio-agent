@@ -146,8 +146,9 @@ object HiddenScreen {
    */
   private fun wake(on: Screen): Boolean {
     val power = Shell.context.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val asleep = { try { PowerManager::class.java.getMethod("isInteractive", Int::class.java).invoke(power, on.id) == false } catch (_: Exception) { false } }
-    if (on.awake?.isHeld == true && !asleep()) return true
+    // Null where Android cannot tell for one display: then the lock is taken anew each time, which wakes it.
+    val asleep = { try { PowerManager::class.java.getMethod("isInteractive", Int::class.java).invoke(power, on.id) == false } catch (_: Exception) { null } }
+    if (on.awake?.isHeld == true && asleep() == false) return true
     val before = on.awake
     on.awake = try {
       (PowerManager::class.java.getMethod("newWakeLock", Int::class.java, String::class.java, Int::class.java).invoke(power, AWAKE, "clawpage:screen", on.id) as PowerManager.WakeLock)
@@ -155,12 +156,12 @@ object HiddenScreen {
     } catch (_: Exception) { null }
     try { if (before?.isHeld == true) before.release() } catch (_: RuntimeException) { }
     val end = now() + 1000
-    while (asleep()) { if (now() > end) return false; Thread.sleep(50) }
+    while (asleep() == true) { if (now() > end) return false; Thread.sleep(50) }
     return true
   }
 
   private fun holdsApp(display: Int): Boolean = try {
-    tasks().let { list -> (0 until list.length()).any { list.getJSONObject(it).getInt("display") == display } }
+    tasks().let { list -> (0 until list.length()).any { list.getJSONObject(it).run { getInt("display") == display && getBoolean("visible") } } }
   } catch (_: Exception) { true }
 
   private fun hideKeyboard(display: Int) {
@@ -334,7 +335,7 @@ object HiddenScreen {
     override fun getSystemService(name: String): Any? {
       val service = super.getSystemService(name) ?: return null
       // These say who is asking by the context they were made with.
-      if (name == Context.CLIPBOARD_SERVICE || name == Context.ACTIVITY_SERVICE) {
+      if (name == Context.CLIPBOARD_SERVICE || name == Context.ACTIVITY_SERVICE || name == Context.POWER_SERVICE) {
         service.javaClass.getDeclaredField("mContext").apply { isAccessible = true }.set(service, this)
       }
       return service

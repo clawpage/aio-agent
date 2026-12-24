@@ -298,11 +298,13 @@ so the agent cannot tell the two apart.
 - **A black picture** has two causes, told apart for the agent (`PhoneTools.blackness`). A display group sleeps by
   itself: on battery it dozed off after the phone's screen timeout, its picture black and touches lost while
   `screen_read` still listed the page. The helper now holds a screen lock for that display alone (`HiddenScreen.wake`,
-  released with it), wakes it before each call, and refuses to act on one that stays asleep. A page its app marks
+  released with it), wakes it before each call, and refuses to act on one that stays asleep; `app_open` then makes a
+  new one. A page its app marks
   secure stays black by Android's design, and is left so: `screen_shot` answers without a picture, says the page is
   protected and offers taking over. The live window says the same over a black picture.
 - **After an action** the answer adds a line when nothing on the display changed within a second, or when the app has
-  closed; otherwise it is worded as before.
+  closed; otherwise it is worded as before. If looking afterwards fails, or the person took the app over meanwhile, it
+  says so and that the action was done: a "Send" that went through must not be pressed twice.
 - **Where the time goes**: a device's answer carries `ms`, the time it took itself, and the control plane logs it as
   `deviceMs` beside the whole call's `ms`.
 - **Watching and taking over** (`PhoneScreen.kt`). While an app is open there and the console is on screen, a small

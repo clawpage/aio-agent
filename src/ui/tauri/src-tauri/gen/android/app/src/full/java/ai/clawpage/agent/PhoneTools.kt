@@ -57,15 +57,20 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
   fun call(tool: String, args: JSONObject): JSONObject {
     if (tool.startsWith("screen_")) {
       taken?.let { throw PhoneToolError("The user took over $it on the phone's own screen. Wait until they say they are done, then open it again with app_open.") }
-      screen = if (hides) hiddenScreen()?.takeIf { holdsApp(it) } ?: throw PhoneToolError("No app is open on your screen of this phone: open one with app_open first. (You cannot see the user's own screen.)") else null
+      val there = if (hides) hiddenScreen() else null
+      // Asleep, the display shows nothing new and a touch goes nowhere; app_open makes a new one.
+      if (there?.awake == false) throw PhoneToolError("Your screen of this phone is asleep and did not wake, so nothing was done. Open the app again with app_open.")
+      screen = if (hides) there?.takeIf { holdsApp(it) } ?: throw PhoneToolError("No app is open on your screen of this phone: open one with app_open first. (You cannot see the user's own screen.)") else null
     }
     val on = screen
-    if (on == null || tool !in ACTIONS) return answer(tool, args)
-    // Asleep, the display shows nothing new and a touch goes nowhere.
-    if (!on.awake) throw PhoneToolError("Your screen of this phone is asleep and did not wake, so nothing was done. Open the app again with app_open; if that does not help, ask the user to unlock the phone.")
+    // The volume shows on no screen of the agent's.
+    if (on == null || tool !in ACTIONS || args.optString("key").startsWith("VOLUME")) return answer(tool, args)
     val before = pictures()
     val done = answer(tool, args)
-    return done.put("text", done.getString("text") + outcome(on, before, leaving = args.optString("key") == "BACK"))
+    // It is done by now: a failure to look afterwards must not read as a failed action, which the agent would repeat.
+    val after = try { outcome(on, before, leaving = args.optString("key") == "BACK") }
+      catch (_: Exception) { "\nThis was done, but your screen could not be checked afterwards: read it before you go on, and do not repeat this." }
+    return done.put("text", done.getString("text") + (taken?.let { "\nThe user has just taken over $it on the phone's own screen. Wait until they say they are done, then open it again with app_open." } ?: after))
   }
 
   /** What the agent should know after acting on the hidden display; nothing when its picture changed, as it should. */
@@ -191,10 +196,12 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
     if (inUse() && run { Thread.sleep(1500); inUse() }) {
       throw PhoneToolError("The user has $name open on the phone's own screen right now, and it can only be on one screen. Ask them to leave it (or to do this step themselves), then open it again.")
     }
-    val on = hiddenScreen() ?: try { makeScreen() } catch (e: PhoneToolError) {
+    // One that does not wake makes way for a new one.
+    val on = hiddenScreen()?.takeIf { it.awake || run { ask("release"); false } } ?: try { makeScreen() } catch (e: PhoneToolError) {
       Log.i("aio-control", "no hidden display: ${e.message}")
       throw PhoneToolError("This phone could not make a screen of your own, so $name was not opened, and the user's own screen was left alone. Try once more; if it fails again, ask the user to do this step themselves.")
     }
+    if (!on.awake) throw PhoneToolError("Your screen of this phone is asleep and does not wake, so $name was not opened. Ask the user to unlock the phone, then open it again.")
     // As the launcher starts it: a new task, or the one it already has.
     val opens = {
       val out = ok(run("am", "start", "-W", "--display", "${on.id}", "-a", Intent.ACTION_MAIN, "-c", Intent.CATEGORY_LAUNCHER, "-f", "0x10200000", "-n", entry.flattenToString()))
@@ -204,7 +211,7 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
     // Right after the app was closed, Android may take the start for done and let it go with what it is still closing.
     if (!opens() && !opens()) throw PhoneToolError("$name does not open on your screen of this phone. Ask the user to do this step themselves.")
     taken = null
-    val black = ask("frame") { put("max", 64).put("settle", true) }.let { it.exit != 0 || it.err == "black" }
+    val black = ask("frame") { put("max", SHOT_MAX.toInt()).put("settle", true) }.let { it.exit != 0 || it.err == "black" }
     return "Launched app $name on your own screen of this phone (${on.width}x${on.height}). The user's screen is not affected; they can watch yours in the Clawpage Agent app.${if (black) " ${blackness(on)}" else ""}"
   }
 
@@ -240,7 +247,7 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
       ?: throw PhoneToolError("no display")
   }
 
-  private fun screenOf(answer: String): Screen? = if (answer.isEmpty()) null else JSONObject(answer).let { Screen(it.getInt("id"), it.getInt("width"), it.getInt("height"), it.getBoolean("awake")) }
+  private fun screenOf(answer: String): Screen? = if (answer.isEmpty()) null else JSONObject(answer).let { Screen(it.getInt("id"), it.getInt("width"), it.getInt("height"), it.optBoolean("awake", true)) }
 
   private fun packageName(args: JSONObject): String {
     val app = args.optString("app")
