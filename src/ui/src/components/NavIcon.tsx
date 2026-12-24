@@ -21,6 +21,9 @@ const PATHS = {
   ticket: "M4 7h16v3.2a1.8 1.8 0 0 0 0 3.6V17H4v-3.2a1.8 1.8 0 0 0 0-3.6Z M14 7v10",
   history: "M4 12a8 8 0 1 0 2.6-5.9L4 8.5 M4 4.5v4h4 M12 8v4.3l2.8 1.7",
   back: "M15 5l-7 7 7 7",
+  reply: "M9.5 6 4 11.5 9.5 17 M4.5 11.5H14a6 6 0 0 1 6 6v1",
+  stop: "M7 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z",
+  retry: "M19.5 12a7.5 7.5 0 1 1-2.3-5.4L19.5 9 M19.5 4.5V9H15",
 } as const;
 
 export type NavIconName = keyof typeof PATHS;

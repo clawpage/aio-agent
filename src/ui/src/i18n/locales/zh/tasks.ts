@@ -7,6 +7,7 @@ export const tasks = {
     reconnectBanner: "连接恢复后自动更新任务状态。",
     emptyTitle: "还没有任务",
     emptyBody: "在主会话交代事情后，就会显示在这里。",
+    start: "交代第一件事",
     filterGroup: "按状态筛选",
     search: "搜索任务",
     noMatchTitle: "没有符合条件的任务",

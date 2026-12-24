@@ -129,7 +129,7 @@ test('main inbox and task details stay put during browser navigation; workspace 
   await expect.poll(()=>reads).toBeGreaterThan(1);
   await expect(page.locator('.workspace')).toHaveCount(0);
   await page.getByRole('button',{name:'展开任务：浏览网页',exact:true}).click();
-  await expect(page.locator('.task-detail .working')).toBeVisible();
+  await expect(page.locator('.task-detail article.working')).toBeVisible();
   await expect(page.locator('.workspace')).toHaveCount(0);
   await openWorkspace(page);
   await expect(page.locator('.workspace')).toBeVisible();
