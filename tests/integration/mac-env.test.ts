@@ -139,6 +139,9 @@ describe("the Mac app's bridge speaks protocol 1", () => {
     const needed = new Set(["phone-bridge.mjs"]);
     for (const file of needed) for (const dep of local(file)) needed.add(dep);
     for (const file of needed) expect(bundled).toContain(`phone/${file}`);
+    // The installer copies each beside its node_modules, and installs again when one of them changes.
+    const install = fs.readFileSync(path.join(ROOT, "src/ui/tauri/src-tauri/phone/install.sh"), "utf8");
+    for (const file of needed) expect(install.split(`"$RES/${file}"`).length - 1, file).toBe(2);
   });
 
   it("lists the Mac and the phone on its USB by what they can do, with the ids they had before", async () => {

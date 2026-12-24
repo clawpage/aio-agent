@@ -126,6 +126,10 @@ requests, and the wait was the check with the sandbox, which any cache has to ma
   `env -u NODE_ENV npm run -- tauri build --bundles app` and copy
   `src-tauri/target/release/bundle/macos/Clawpage.app` to `/Applications`. A copy
   left in `target/` also claims the scheme; unregister it with `lsregister -u <path>`.
+  For people outside this Mac the app is signed with a Developer ID certificate and notarized, as a universal
+  build (Apple silicon and Intel, macOS 13.5 or later because of the phone runtime's Node.js). The certificate can
+  only be made by the Apple account's holder; its key is in `var/user-secrets/developer-id/`. The hardened runtime
+  needs `src-tauri/Entitlements.macos.plist` for the microphone. The Mac version is `version` in `tauri.macos.conf.json`.
   The Mac app is named Clawpage in English, Spanish and Japanese and 一站 in Simplified and Traditional Chinese (`productName` in
   `tauri.macos.conf.json`, `src-tauri/macos/*.lproj/InfoPlist.strings`); the window title is
   read from the same localized name at start. Since 0.1.1 (versionCode 1001) Android shows Clawpage
