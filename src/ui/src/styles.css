@@ -3895,7 +3895,7 @@ legend.form-card-label { margin-bottom: 6px; }
 .library-list .file-card-hint { display:none; }
 .library-list .library-source { flex:0 1 240px; flex-direction:column; align-items:flex-end; gap:0; }
 .library-list .library-task { max-width:100%; }
-.library-list .file-card-audio { max-width:560px; margin:4px 0 0; }
+.library-list .file-card-audio { margin:4px 0 0; }
 .library-grid .file-card-media { border-radius:10px; }
 .library-source { display:flex; align-items:center; gap:6px; min-width:0; padding:0 2px; }
 .library-task { min-width:0; padding:0; border:0; background:none; color:var(--text-dim); font:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; text-decoration:underline; text-decoration-color:color-mix(in srgb, var(--text-dim) 40%, transparent); text-underline-offset:2px; }

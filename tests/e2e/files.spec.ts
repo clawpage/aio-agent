@@ -114,6 +114,12 @@ test("the files page gathers the files the AI made in the main session by type, 
   await page.getByRole("button", { name: "← 返回文件库" }).click();
   await expect(page).toHaveURL(/\/u\/owner\/files$/);
   await expect(page.getByRole("heading", { name: "文件库" })).toBeVisible();
+
+  // The player sits under the file's name, which keeps its width.
+  const sound = list.locator("li").filter({ has: page.getByTestId("file-card-audio") });
+  const name = (await sound.locator(".file-card-name").boundingBox())!, player = (await sound.getByTestId("file-card-audio").boundingBox())!;
+  expect(name.width).toBeGreaterThan(60);
+  expect(player.y).toBeGreaterThan(name.y + name.height);
 });
 
 test("an account with no files yet is told how files get here", async ({ page }) => {
