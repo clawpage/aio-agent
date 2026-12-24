@@ -115,7 +115,9 @@ for (const c of cases) {
       else await contained(page, preview, c.safe);
       await contained(page, preview.locator(".file-preview-name"), c.safe);
       await contained(page, preview.getByRole("button", { name: "关闭预览" }), c.safe);
-      await contained(page, preview.locator(".file-preview-foot"), c.safe);
+      // The foot's background reaches a phone's edge; what can be pressed or read in it stays clear.
+      if (mobile) for (const part of await preview.locator(".file-preview-foot").locator("a, button").all()) await contained(page, part, c.safe);
+      else await contained(page, preview.locator(".file-preview-foot"), c.safe);
       await preview.getByRole("button", { name: "关闭预览" }).click();
     }
 
