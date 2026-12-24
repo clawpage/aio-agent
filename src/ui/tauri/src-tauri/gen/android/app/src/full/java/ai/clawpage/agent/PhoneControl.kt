@@ -90,6 +90,8 @@ object PhoneControl {
     var wanted: Boolean get() = read().optBoolean("wanted"); set(v) = write(read().put("wanted", v))
     fun helper(): Pair<Int, String>? = read().let { if (it.optInt("port") > 0 && it.optString("token").isNotEmpty()) it.getInt("port") to it.getString("token") else null }
     fun setHelper(port: Int, token: String?, apk: String = "") = write(read().put("port", port).put("token", token ?: "").put("apk", apk))
+    /** This app put itself on Android's list of apps that keep their network while the phone sleeps. */
+    var exempt: Boolean get() = read().optBoolean("exempt"); set(v) = write(read().put("exempt", v))
     /** The APK the helper runs from. */
     val helperApk: String get() = read().optString("apk")
     fun clear() { file.delete() }
@@ -109,6 +111,9 @@ object PhoneControl {
     if (BuildConfig.DEBUG) debugPairing()
   }
 
+  /** In the link process, which has the notification and asks whether the person stopped the control, and nothing else of this. */
+  fun here(context: Context) { if (!::app.isInitialized) app = context }
+
   val wanted: Boolean get() = Store.wanted
 
   fun stopSoon() { Store.wanted = false; work.execute { stop() } }
@@ -121,7 +126,11 @@ object PhoneControl {
 
   fun takeOver(): Boolean = try { tools?.takeOver() ?: false } catch (_: Exception) { false }
 
-  val keepsLink: Boolean get() = helper != null
+  /** Also while a helper that ended is started again: the link need not go with it. */
+  val keepsLink: Boolean get() = helper != null || (state == "connecting" && Store.wanted)
+
+  /** The connection in the process of its own, while it is kept in the background. */
+  fun line(target: LineTarget, events: LineEvents): Line? = if (keepsLink) RemoteLine(app, target, events) else null
 
   fun capabilities(): List<String> = if (helper != null) listOf("apps", "screen") else emptyList()
 
@@ -326,9 +335,16 @@ object PhoneControl {
     tools = PhoneTools(app, client)
     shellUid = SHELL_UID
     trace("helper running on $port")
+    exempt(client)
     ControlService.start(app)
     set("running")
     return true
+  }
+
+  /** Without this Android cuts the link once the phone has lain still for a while, whatever runs in the foreground. Off again with Stop. */
+  private fun exempt(client: HelperClient) {
+    if (app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName)) return
+    try { if (client.exec(listOf("cmd", "deviceidle", "whitelist", "+${app.packageName}")).exit == 0) Store.exempt = true } catch (e: Exception) { trace("not exempt: $e") }
   }
 
   private fun alive(): Boolean = try { helper?.exec(listOf("true"))?.exit == 0 } catch (_: Exception) { false }
@@ -349,6 +365,7 @@ object PhoneControl {
 
   /** Stop: the helper ends and wireless debugging goes off (this app can turn it on again when it starts). */
   fun stop() {
+    if (Store.exempt) try { helper?.exec(listOf("cmd", "deviceidle", "whitelist", "-${app.packageName}")); Store.exempt = false } catch (_: Exception) { }
     try { helper?.exit() } catch (_: Exception) { }
     wirelessDebugging(false)
     notifications().cancel(PAIRING_NOTIFICATION)

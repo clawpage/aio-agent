@@ -21,6 +21,9 @@ object PhoneControl {
   /** Whether the device link stays up while the app is not on screen. */
   val keepsLink: Boolean get() = false
 
+  /** Another way to hold the link's connection; null: this app's own. */
+  fun line(target: LineTarget, events: LineEvents): Line? = null
+
   /** One `apps_*` / `app_*` / `screen_*` call; null: this build has no such tool. */
   fun call(tool: String, args: JSONObject): JSONObject? = null
 

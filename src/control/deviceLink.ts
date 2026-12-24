@@ -266,20 +266,28 @@ export class DeviceLinks {
       this.#tunnels.set(row.id, tunnel);
       const seen = () => this.db.prepare("UPDATE device_links SET last_seen_at=?" + (name ? ",name=?" : "") + " WHERE id=?").run(...(name ? [Date.now(), name, row.id] : [Date.now(), row.id]));
       seen();
-      this.#log.info("device link online", { link: row.id, kind: row.kind });
+      // Why its last connection ended, in the app's own words.
+      const why = String(req.headers["x-aio-link-why"] ?? "").replace(/[^ -~]/g, "").slice(0, 120);
+      this.#log.info("device link online", { link: row.id, kind: row.kind, ...(why ? { why } : {}) });
+      tunnel.events.on("event", (event: string, data: unknown) => {
+        if (event === "exits") this.#log.info("device app ended", { link: row.id, exits: JSON.stringify((data as { exits?: unknown })?.exits ?? null).slice(0, 1500) });
+      });
       this.#tell(tunnel, true);
       let alive = true;
+      let ended = "";
       ws.on("pong", () => { alive = true; });
+      // A pong waits behind a picture on a slow network: whatever arrives says as much.
+      socket.on("data", () => { alive = true; });
       const ping = setInterval(() => {
-        if (!alive) return ws.terminate();
+        if (!alive) { ended = "silent"; return ws.terminate(); }
         alive = false;
         ws.ping();
       }, PING_MS);
-      ws.on("close", () => {
+      ws.on("close", (code) => {
         clearInterval(ping);
         if (this.#tunnels.get(row.id) === tunnel) this.#tunnels.delete(row.id);
         try { seen(); } catch { /* link revoked meanwhile */ }
-        this.#log.info("device link offline", { link: row.id });
+        this.#log.info("device link offline", { link: row.id, code, seconds: Math.round((Date.now() - tunnel.connectedAt) / 1000), ...(ended ? { ended } : {}) });
         this.#tell(tunnel, false);
       });
       ws.on("error", () => ws.terminate());

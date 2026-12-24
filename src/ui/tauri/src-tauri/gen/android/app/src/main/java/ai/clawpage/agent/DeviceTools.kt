@@ -2,6 +2,7 @@ package ai.clawpage.agent
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.Intent
@@ -16,17 +17,11 @@ import android.webkit.WebView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
-import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -101,6 +96,8 @@ object DeviceTools {
     fun setEnabled(ability: Ability, on: Boolean) = write(JSONObject(read().toString()).put("enabled.${ability.key}", on))
     /** Whether Android was asked for the calendar once (after that, a refusal can be for good). */
     var askedCalendar: Boolean get() = read().optBoolean("asked.calendar"); set(v) { write(JSONObject(read().toString()).put("asked.calendar", v)) }
+    /** The newest end of one of this app's processes the server was told of. */
+    var exitsTold: Long get() = read().optLong("exits.told"); set(v) = write(JSONObject(read().toString()).put("exits.told", v))
     /** Everything about the link goes, every ability is off and nothing stays shared: the next account starts from nothing. */
     fun forget() {
       write(JSONObject().put("asked.calendar", askedCalendar))
@@ -286,14 +283,16 @@ object DeviceTools {
 
   // The socket to the control plane
 
-  /** One WebSocket to the device-link endpoint, answering its `req` frames (deviceLink.ts). Main thread, except where it says. */
-  class Link : WebSocketListener() {
+  /** The device link's policy (when to be connected) and answers to its `req` frames (deviceLink.ts); its Line does the connecting. Main thread, except where it says. */
+  class Link : LineEvents {
     var state = "off"
       private set
-    private val client = OkHttpClient.Builder().pingInterval(25, TimeUnit.SECONDS).build()
     private val calls = Executors.newCachedThreadPool()
-    private var socket: WebSocket? = null
-    private var retry = 1L
+    private var line: Line? = null
+    /** Whether `line` is the one PhoneControl gave. */
+    private var controls = false
+    /** The connection's number, for what is said unasked. */
+    private var on = 0
     private var inflight = 0
     /** Whether the console here is signed in as the link's account (nothing connects before it says so). */
     var wanted = false
@@ -303,13 +302,13 @@ object DeviceTools {
 
     fun connect() {
       val token = Store.token
-      if (!wanted || socket != null || token == null || !(foreground || PhoneControl.keepsLink)) return
-      val request = Request.Builder().url(url)
-        .header("Authorization", "Bearer $token")
-        .header("x-aio-device-name", URLEncoder.encode(name, "UTF-8").replace("+", "%20"))
-        .build()
-      socket = client.newWebSocket(request, this)
+      // In the background only once this phone's apps and screen are there to offer.
+      if (!wanted || line != null || token == null || !(foreground || PhoneControl.capabilities().isNotEmpty())) return
+      val target = LineTarget(url, token, name)
       set("connecting")
+      val given = PhoneControl.line(target, this)
+      controls = given != null
+      line = given ?: Dialer(app, target, this)
     }
 
     private fun set(next: String) {
@@ -322,83 +321,64 @@ object DeviceTools {
     /** Something the server should know unasked (`manifest`: what this phone offers changed). */
     fun event(name: String, data: JSONObject) {
       if (state != "online") return
-      socket?.send(JSONObject().put("t", "event").put("name", name).put("data", data).toString())
+      line?.send(on, JSONObject().put("t", "event").put("name", name).put("data", data).toString())
     }
 
     fun disconnect(next: String) {
-      socket?.close(1000, null)
-      socket = null
+      line?.close()
+      line = null
       set(next)
     }
 
     fun cameToFront() {
       if (!wanted) return
       // Back on screen while still connected: the agent's brief should say so now.
-      if (socket != null) { event("manifest", manifest()); return }
-      retry = 1
-      connect()
+      if (line != null) event("manifest", manifest()) else connect()
     }
 
     /** In the background the socket closes, after the calls in flight are answered, so the server says "open the app" at once. */
     fun wentToBack() {
-      if (socket == null) return
+      if (line == null) return
       // Unless this phone's apps and screen are the agent's (side-loaded build): then it only says it is not on screen.
       if (PhoneControl.keepsLink) { event("manifest", manifest()); return }
       if (inflight == 0) finishBackground() else main.postDelayed({ finishBackground() }, 5000)
     }
 
     private fun finishBackground() {
-      if (foreground || socket == null || PhoneControl.keepsLink) return
+      if (foreground || line == null || PhoneControl.keepsLink) return
       disconnect(if (wanted) "offline" else "off")
     }
 
-    /** The phone's control started or stopped: what it offers changed, and whether the link may stay in the background. */
+    /** The phone's control started or stopped: what it offers changed, who holds the connection, and whether it may stay in the background. */
     fun controlChanged() {
       publish()
-      if (socket == null) { if (PhoneControl.keepsLink) { retry = 1; connect() }; return }
-      if (!foreground && !PhoneControl.keepsLink) finishBackground() else event("manifest", manifest())
+      if (line == null) return connect()
+      if (!foreground && !PhoneControl.keepsLink) return finishBackground()
+      if (controls != PhoneControl.keepsLink) { disconnect("offline"); connect() } else event("manifest", manifest())
     }
 
-    private fun revoked() {
-      Store.forget()
-      disconnect("revoked")
+    // From the line.
+
+    override fun state(on: Int, next: String) {
+      this.on = on
+      when (next) {
+        "revoked" -> { Store.forget(); disconnect("revoked") }
+        "online", "resumed" -> {
+          set("online")
+          // On a new connection the server asks; this one went on while the app started again.
+          if (next == "resumed") event("manifest", manifest())
+          exits()?.let { event("exits", it) }
+        }
+        else -> set(next)
+      }
     }
 
-    private fun failed(which: WebSocket) {
-      if (which !== socket) return
-      disconnect(if (wanted) "offline" else "off")
-      if (!wanted || !(foreground || PhoneControl.keepsLink)) return
-      val wait = retry
-      retry = minOf(retry * 2, 30)
-      main.postDelayed({ connect() }, wait * 1000)
-    }
-
-    // OkHttp's thread: each goes to the main thread, for the socket it is about.
-
-    override fun onOpen(webSocket: WebSocket, response: Response) {
-      main.post { if (webSocket === socket) { retry = 1; set("online") } }
-    }
-
-    override fun onMessage(webSocket: WebSocket, text: String) {
-      main.post { if (webSocket === socket) handle(text, webSocket) }
-    }
-
-    override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-      webSocket.close(1000, null)
-      // 4001: the console removed this phone.
-      main.post { if (webSocket === socket) { if (code == 4001) revoked() else failed(webSocket) } }
-    }
-
-    override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-      // A token the server no longer knows (removed while this app was away).
-      main.post { if (webSocket === socket) { if (response?.code == 401) revoked() else failed(webSocket) } }
-    }
-
-    private fun handle(text: String, webSocket: WebSocket) {
+    override fun text(on: Int, text: String) {
+      val line = line ?: return
       val frame = try { JSONObject(text) } catch (_: JSONException) { return }
       // This app offers no channels (no live screen): any that is asked for closes at once.
       if (frame.optString("t") == "open" && frame.has("ch")) {
-        webSocket.send(JSONObject().put("t", "closed").put("ch", frame.getInt("ch")).put("code", 1011).toString())
+        line.send(on, JSONObject().put("t", "closed").put("ch", frame.getInt("ch")).put("code", 1011).toString())
         return
       }
       if (frame.optString("t") != "req" || !frame.has("id")) return
@@ -412,11 +392,25 @@ object DeviceTools {
           .put("body", Base64.encodeToString(answer.toString().toByteArray(), Base64.NO_WRAP))
         main.post {
           inflight--
-          webSocket.send(reply.toString())
+          line.send(on, reply.toString())
           if (inflight == 0 && !foreground) finishBackground()
         }
       }
     }
+  }
+
+  /** How this app's processes ended since it last said so (Android 11+), for the server's log: that is what cuts the link most. */
+  private fun exits(): JSONObject? {
+    if (Build.VERSION.SDK_INT < 30) return null
+    val told = Store.exitsTold
+    val new = try { app.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 8) } catch (_: Exception) { return null }
+      .filter { it.timestamp > told }
+    if (new.isEmpty()) return null
+    Store.exitsTold = new.maxOf { it.timestamp }
+    return JSONObject().put("exits", JSONArray(new.map {
+      JSONObject().put("process", it.processName.substringAfter(':', "app")).put("reason", it.reason).put("status", it.status)
+        .put("importance", it.importance).put("ago", (System.currentTimeMillis() - it.timestamp) / 1000).put("mb", it.pss / 1024)
+    }))
   }
 
   val link = Link()

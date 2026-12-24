@@ -84,6 +84,7 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
   let world: Awaited<ReturnType<typeof startEnvWorld>>;
   let agent: ReturnType<typeof world.executor>;
   let env: string;
+  let owner: string;
   let mac: ReturnType<typeof macAdapter> | null = null;
   const launch = (...extras: string[]) => adb("shell", "am", "start", "-W", "-n", `${PACKAGE}/ai.clawpage.agent.MainActivity`, ...extras);
   /** Every window's elements (a heads-up notification is a window of its own, and would hide the app's from a plain dump). */
@@ -175,6 +176,7 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     fs.mkdirSync(OUT, { recursive: true });
     world = await startEnvWorld();
     const alice = await world.signIn("alice");
+    owner = alice.id;
     const token = await world.link(alice, "android", "Pixel");
     agent = world.executor(world.runtimeFor(alice.id, 18311));
     adb("install", "-r", APK);
@@ -430,6 +432,47 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     expect(still).toContain("Nothing on your screen has changed");
   }, 120_000);
 
+  it("stays connected when Android ends the app's own process, and answers from the new one", async () => {
+    const pidOf = (name: string) => sh(`pidof ${name} || true`).trim();
+    const connected = () => (world.links.tunnelsFor(owner)[0]?.connectedAt);
+    adb("shell", "input", "keyevent", "KEYCODE_HOME");
+    const [app, link, since] = [pidOf(PACKAGE), pidOf(`${PACKAGE}:link`), connected()];
+    expect(app).toMatch(/^\d+$/);
+    expect(link).toMatch(/^\d+$/);
+    expect(sh("cmd deviceidle whitelist")).toContain(`,${PACKAGE},`);
+    devtools?.close();
+    devtools = null;
+    adb("shell", "run-as", PACKAGE, "kill", "-9", app);
+    await waitFor(() => pidOf(PACKAGE) !== app, 10_000);
+    // The new process is only starting: what is asked now waits for it, on the same connection.
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    expect(await read()).toMatch(/com\.android\.settings/);
+    expect(pidOf(PACKAGE)).toMatch(/^\d+$/);
+    expect(pidOf(PACKAGE)).not.toBe(app);
+    expect(pidOf(`${PACKAGE}:link`)).toBe(link);
+    expect(connected()).toBe(since);
+    // The other way round the app takes the connection up again by itself.
+    adb("shell", "run-as", PACKAGE, "kill", "-9", link);
+    await waitFor(() => { const now = connected(); return now !== undefined && now !== since; }, 30_000);
+    await waitFor(async () => (await agent.list()).envs.some((e) => e.id === env && e.online && e.capabilities.includes("screen")), 30_000);
+    await read();
+  }, 120_000);
+
+  it("is back within seconds of the phone's network, however long it was gone", async () => {
+    const online = () => Boolean(world.links.tunnelsFor(owner).length);
+    const since = world.links.tunnelsFor(owner)[0]!.connectedAt;
+    sh("cmd connectivity airplane-mode enable");
+    try {
+      // Long enough for the wait between tries to have grown past what is allowed below.
+      await waitFor(() => !online(), 60_000);
+      await new Promise((r) => setTimeout(r, 35_000));
+    } finally { sh("cmd connectivity airplane-mode disable"); }
+    await waitFor(() => sh("dumpsys connectivity | grep -m1 'Active default network'").match(/: \d+/), 60_000);
+    await waitFor(() => online() && world.links.tunnelsFor(owner)[0]!.connectedAt !== since, 8_000);
+    await waitFor(async () => (await capabilities()).includes("screen"), 15_000);
+    await read();
+  }, 240_000);
+
   it("comes back by itself when its helper dies, and after the app is updated", async () => {
     sh("pkill -f '[a]i.clawpage.agent.ShellHelper'");
     await waitFor(() => !helperRunning(), 5_000);
@@ -483,6 +526,8 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     await waitFor(async () => (await control())?.state === "stopped", 30_000);
     expect(sh("settings get global adb_wifi_enabled").trim()).toBe("0");
     await waitFor(() => !helperRunning(), 15_000);
+    expect(sh("cmd deviceidle whitelist")).not.toContain(`,${PACKAGE},`);
+    await waitFor(() => !sh(`dumpsys activity services ${PACKAGE}`).includes("ControlService"), 15_000);
     await waitFor(async () => !(await capabilities()).includes("screen"), 30_000);
   }, 90_000);
 

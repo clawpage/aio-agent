@@ -203,12 +203,15 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     }, [auth, username, role, applyRoute]);
     const expired = useCallback(() => { setAuth(false); setMenuOpen(false); setNotice(t.auth.sessionExpired); }, []);
     const primed = useRef(firstSession);
+    // Whether the server said who is signed in: a request that failed says nothing about it.
+    const [answered, setAnswered] = useState(false);
     const check = useCallback(async () => { try {
         // A stuck request falls back to the login screen, which keeps checking and restores the session.
         const first = primed.current;
         primed.current = undefined;
         const session = await (first ?? api.session(AbortSignal.timeout(10000)));
         bootStep("session");
+        setAnswered(true);
         if (session.authenticated && session.username) {
             const at = pathUser();
             // An address without an account (the root, /login, an old link) becomes your own; one naming a page keeps it.
@@ -225,6 +228,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         setAuth(session.authenticated);
     }
     catch {
+        setAnswered(false);
         setAuth(false);
     } }, []);
     const refreshStatus = useCallback(async () => {
@@ -238,7 +242,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     }, [expired]);
     useEffect(() => { void check(); }, [check]);
     // The iPhone and Android apps give their abilities only to the account signed in here (deviceTools.ts).
-    useEffect(() => { if (auth !== null) syncDeviceToolsAccount(auth ? username : null); }, [auth, username]);
+    useEffect(() => { if (auth !== null && (auth || answered)) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     useEffect(() => {
         if (!auth)

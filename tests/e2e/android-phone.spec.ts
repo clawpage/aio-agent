@@ -232,6 +232,21 @@ test("inside the Android app, the calendar and the photos the person picks are t
   expect(calls).not.toContain("GET /api/ios-device");
 });
 
+test("the app is told nobody is signed in only when the server says so, not when the network fails", async ({ page }) => {
+  await appBridge(page);
+  await mockConsole(page, { conversations: [] });
+  await page.route("**/api/main*", (r) => r.fulfill({ json: { mode: "tasks", version: "v0", tasks: [], nextBefore: null } }));
+  let down = true;
+  await page.route("**/api/auth/session", (r) => down ? r.abort() : r.fulfill({ json: { authenticated: false, username: null } }));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "现在连不上一站" })).toBeVisible();
+  const accounts = async () => (await sentBy(page)()).filter((m) => m.type === "account");
+  expect(await accounts()).toEqual([]);
+  down = false;
+  await page.reload();
+  await expect.poll(accounts).toEqual([expect.objectContaining({ type: "account", account: null })]);
+});
+
 test("inside the Android app, a calendar Android refuses says so and opens the phone's settings", async ({ page }, info) => {
   await appBridge(page, { denyCalendar: true });
   await mockConsole(page, { conversations: [] });

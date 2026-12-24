@@ -32,6 +32,7 @@ export async function startEnvWorld(more: EnvProvider[] = []) {
   const away: Array<{ userId: string; name: string; kind: string }> = [];
   const devicesOf = new DeviceEnvs({ links, log, phone: mac.phone, browser: mac.browser, shell: mac.shell, onAway: (userId, env) => { away.push({ userId, name: env.name, kind: env.kind }); } });
   devicesOf.awayWaitMs = 0;
+  devicesOf.awayTellMs = 0;
   const registry = new EnvRegistry(log, [sandboxEnv(), webEnv(), devicesOf, ...more]);
   const envs = new EnvGateway({ cfg, log, port: 0, usernameOf: names, userIdOf: ids, links, registry, workspace: "/home/gem/workspace",
     filesFor: async (userId) => ({

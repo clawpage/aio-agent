@@ -24,12 +24,15 @@
     <application>
         <service
             android:name=".ControlService"
+            android:process=":link"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Lets the person's AI assistant operate apps on a hidden display of this phone, which they can watch; Stop in the notification ends it." />
         </service>
+        <!-- What ControlService's own process holds on to, to keep the app's running (LinkProcess.kt). -->
+        <service android:name=".AppService" android:exported="false" />
         <!-- The pairing code typed into the notification, and its Stop: only this app's own notifications and Android reach it. -->
         <receiver
             android:name=".ControlReceiver"

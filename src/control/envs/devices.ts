@@ -36,6 +36,8 @@ export function callTimeoutMs(tool: string, args: Record<string, unknown>): numb
 const AWAY_WAIT_MS = 600_000;
 /** A phone's app that left longer ago than this was not left in the middle of something: nobody is told, nothing waits. */
 const AWAY_RECENT_MS = 600_000;
+/** A phone back sooner than this only changed networks or had its app started again: the person is not told. */
+const AWAY_TELL_MS = 15_000;
 /** Calls that may be sent again when the first try was cut off: they change nothing, or ask the person anew. */
 const REPEATABLE = /^(browser_(read|screenshot|request_human)|screen_(read|shot)|apps_list|files_list|photos_(albums|list)|reminders_lists?|calendar_(calendars|events))$/;
 
@@ -93,6 +95,7 @@ export class DeviceEnvs implements EnvProvider {
   #onAway?: (userId: string, env: EnvInfo) => void;
   awayWaitMs = AWAY_WAIT_MS;
   awayRecentMs = AWAY_RECENT_MS;
+  awayTellMs = AWAY_TELL_MS;
 
   constructor(opts: { links: DeviceLinks; log: Logger; phone?: PhoneGateway; browser?: UserBrowserGateway; shell?: MacShellGateway; onAway?: (userId: string, env: EnvInfo) => void }) {
     this.#onAway = opts.onAway;
@@ -156,15 +159,19 @@ export class DeviceEnvs implements EnvProvider {
   async #back(userId: string, known: Known, until: number): Promise<boolean> {
     if (known.routes.length) return true;
     if (known.leftAt === undefined || Date.now() - known.leftAt >= this.awayRecentMs) return false;
-    if (!known.told) {
+    const tell = () => {
+      if (known.told || known.routes.length) return;
       known.told = true;
       this.#log.info("environment away, person told", { userId, env: known.id });
       try { this.#onAway?.(userId, this.#info(known)); } catch (err) { this.#log.warn("away notice failed", { error: err instanceof Error ? err.message : String(err) }); }
-    }
+    };
+    const quiet = this.awayTellMs - (Date.now() - known.leftAt);
+    if (quiet <= 0) tell();
     const left = until - Date.now();
     if (left <= 0) return false;
     await new Promise<void>((resolve) => {
-      const done = () => { clearTimeout(timer); known.waiting?.delete(done); resolve(); };
+      const later = quiet > 0 ? setTimeout(tell, quiet) : undefined;
+      const done = () => { clearTimeout(timer); clearTimeout(later); known.waiting?.delete(done); resolve(); };
       const timer = setTimeout(done, left);
       (known.waiting ??= new Set()).add(done);
     });

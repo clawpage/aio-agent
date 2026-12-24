@@ -282,6 +282,20 @@ so the agent cannot tell the two apart.
   mobilecli's order is its own, so the order differs.
 - **The one place a step is held back** is `PhoneTools.refusal`: today typing into a focused password field is
   refused (the person types passwords). An on-device confirmation for paying or sending would go there.
+- **The link's own process** (`LinkProcess.kt`, `:link`). While the control is on, the WebSocket is held by a small process
+  with the foreground service and nothing else in it; Android or the phone's maker ends the app's own (web view, pictures)
+  far more often, and the link used to go with it. Frames pass between the two over a local socket on which each checks the
+  other's uid. Each process is bound to the other, so one that is ended is started again: the app's in about 1.5 s, and
+  what is asked meanwhile waits for it on the same connection. A call the ended process had taken is not answered; the
+  link process redials then, so the control plane treats it as interrupted (result unknown). After 60 s without the app it
+  hangs up. Without the control (and in the Play build) the app's own process holds the socket, as before.
+- **Reconnecting** (`Dialer.kt`, both builds): at once when the phone gets a network, and when it moves to another (a call
+  under way gets up to 10 s first); otherwise after 1, 2, 4 … 30 s. The first tries hold a wake lock, since a sleeping phone
+  counts no seconds. While the control is on the app is on Android's battery-optimisation exemption list (put there by the
+  helper, taken off by Stop), or a phone that lies still loses its network. The control plane logs why a link ended
+  (`device link online` … `why`, `offline` … `code`/`ended`) and how the app's processes ended (`device app ended`, Android's
+  own reasons), counts any data as a sign of life, and tells the person to open the app only after 15 s away. The console
+  says "nobody is signed in" only when the server said so: a failed request used to cut the link.
 - **Background.** While the helper runs the device link stays up with the app in the background; the manifest
   then says `foreground: false` and drops `browser` (a panel over the console). `apps` and `screen` are listed only
   while the helper answers; the manifest's `aliases` carries the adb serial, so a phone also on a Mac's USB is one

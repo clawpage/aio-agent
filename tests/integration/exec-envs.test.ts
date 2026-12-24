@@ -440,6 +440,22 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
     expect(world.away).toHaveLength(1);
   });
 
+  it("goes on without a word to them when the phone is back in a moment", async () => {
+    world.devicesOf.awayWaitMs = 60_000;
+    world.devicesOf.awayTellMs = 60_000;
+    const alice = await signIn("alice");
+    const agent = executor(runtimeFor(alice.id, 18123));
+    const token = await link(alice, "ios", "iPhone");
+    const first = await connect(newIphone(url, token), alice.id, 1);
+    const env = (await agent.list()).envs.find((e) => e.kind === "ios")!.id;
+    await leave(first, alice.id);
+    const reading = agent.call("browser_read", { env });
+    const back = await connect(newIphone(url, token), alice.id, 1);
+    expect((await reading).isError).toBeUndefined();
+    expect(back.calls().map((c) => c.tool)).toEqual(["browser_read"]);
+    expect(world.away).toEqual([]);
+  });
+
   it("asks the person again when they left while the agent waited for them, and takes their answer", async () => {
     world.devicesOf.awayWaitMs = 60_000;
     const alice = await signIn("alice");
