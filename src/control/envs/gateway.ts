@@ -6,9 +6,10 @@ import { McpGateway, type McpCall } from "../mcpGateway.js";
 import type { DeviceLinks } from "../deviceLink.js";
 import { requireWorkspaceFilePath } from "../documents/paths.js";
 import { TAB_TASK_HEADER, TAB_TOOL_TIMEOUT_SEC, type BrowserTask } from "../browser/tabs.js";
-import { ENV_TOOLS, LISTED_TOOLS, TOOL_CAPABILITY, type Capability, type EnvAnswer } from "./catalog.js";
+import type { EnvAnswer } from "./catalog.js";
 import { ENV_POLICY } from "./policy.js";
-import { MAX_CALL_TIMEOUT_MS, type EnvCall, type EnvRegistry } from "./registry.js";
+import { MAX_CALL_TIMEOUT_MS } from "./devices.js";
+import type { EnvRegistry } from "./registry.js";
 import type { AppContext } from "../context.js";
 import { sandboxImageFiles } from "../imageTool.js";
 
@@ -55,23 +56,6 @@ export function envThreadServers(cfg: Config, task?: BrowserTask): Record<string
 export function envMcpServers(cfg: Config, task?: BrowserTask): Record<string, unknown> {
   return cfg.env ? { aio_env: { type: "http", url: cfg.env.url, ...(task ? { headers: { [TAB_TASK_HEADER]: task.key } } : {}) } } : {};
 }
-
-const OFFLINE: Record<string, string> = {
-  ios: "The iPhone is not reachable right now: the app on it is closed or in the background (iOS pauses it there). Ask the user to open the app on their iPhone and keep it on screen, then try again.",
-  android: "The Android phone is not reachable right now: its app is closed or the phone is offline (or the Mac it is plugged into is). Ask the user to open the app, then try again.",
-  mac: "The Mac is not reachable right now: the app on it is closed, asleep or offline. Ask the user to open the app on that Mac, then try again.",
-};
-
-const UNABLE: Record<Capability, string> = {
-  browser: "cannot browse: it has no browser for you (an older app, or none on this device). Use the sandbox browser instead",
-  files: "has no files you can reach. Ask the user to update the app",
-  shell: "has no terminal for you: the user turns it on in the Mac app",
-  photos: "has no photos for you: the user turns them on in the app's settings",
-  reminders: "has no reminders for you: the user turns them on in the app's settings",
-  calendar: "has no calendar for you: the user turns it on in the app's settings",
-  apps: "cannot operate other apps: that needs the phone's debugging permission (the side-loaded Android app, or the phone on a Mac's USB). Tell the user, or do it another way",
-  screen: "cannot operate other apps: that needs the phone's debugging permission (the side-loaded Android app, or the phone on a Mac's USB). Tell the user, or do it another way",
-};
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 type ToolResult = { content: Content[]; isError?: true };
@@ -142,10 +126,10 @@ export class EnvGateway extends McpGateway {
       return reply({ protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "aio_env", version: "1" }, instructions: ENV_POLICY });
     }
     if (method === "ping") return reply({});
-    if (method === "tools/list") return reply({ tools: LISTED_TOOLS });
+    if (method === "tools/list") return reply({ tools: this.#registry.tools().map(({ capability: _capability, ...listed }) => listed) });
     if (method !== "tools/call") return { jsonrpc: "2.0", id, error: { code: -32601, message: `${method} is not supported` } };
     const tool = typeof params?.name === "string" ? params.name : "";
-    if (!TOOL_CAPABILITY.has(tool)) return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool ${tool}` } };
+    if (!this.#registry.tool(tool)) return { jsonrpc: "2.0", id, error: { code: -32602, message: `unknown tool ${tool}` } };
     const args = params?.arguments && typeof params.arguments === "object" && !Array.isArray(params.arguments) ? { ...(params.arguments as Record<string, unknown>) } : {};
     return reply(await this.#call(this.#userIdOf(username) ?? "", username, headers, tool, args));
   }
@@ -171,15 +155,9 @@ export class EnvGateway extends McpGateway {
     const prepared = await this.#prepare(userId, tool, args);
     if ("error" in prepared) { done(false, { reason: "invalid" }); return error(prepared.error); }
 
-    const out: EnvCall = await this.#registry.call(userId, { username, headers }, envId, tool, prepared.args);
-    switch (out.status) {
-      case "missing": done(false, { reason: "missing" }); return error(`There is no environment "${envId}" for this account: call env_list for the ids.`);
-      case "sandbox": done(false, { reason: "sandbox" }); return error("The sandbox is used with your own tools (the sandbox browser, shell and files), not through aio_env.");
-      case "offline": done(false, { reason: "offline", ...(out.told ? { told: true } : {}) }); return error(out.told ? `${out.env.name}'s app left the screen in the middle of this. The user was sent a notification to open it again and did not come back in time. Do not keep trying: say what is done and what is left, and that it goes on when they open the app and tell you.` : OFFLINE[out.env.kind] ?? "The device is not reachable right now.");
-      case "interrupted": done(false, { reason: "interrupted" }); return error(`${out.env.name}'s app left the screen while this was being done, and is back now; whether it was done is unknown: look (read the page or the screen) before trying again.`);
-      case "unable": done(false, { reason: "unable" }); return error(`${out.env.name} ${UNABLE[out.capability]}.`);
-      case "failed": done(false, { reason: "no answer" }); return error(`${out.env.name} did not answer in time${TOOL_CAPABILITY.get(tool) && /create|complete|push|click|type|tap|open|bash|write|edit/.test(tool) ? "; whether it was done is unknown: check before trying again" : ""}.`);
-    }
+    const out = await this.#registry.call(userId, { username, headers }, envId, tool, prepared.args);
+    if (out.status === "missing") { done(false, { reason: "missing" }); return error(`There is no environment "${envId}" for this account: call env_list for the ids.`); }
+    if (out.status === "refused") { done(false, { reason: out.reason, ...out.log }); return error(out.message); }
     let answer: EnvAnswer = out.answer;
     if (tool === "files_pull" && answer.ok) answer = await this.#rest(userId, { username, headers }, envId, prepared.args, answer.result);
     if (!answer.ok) { done(false, { reason: answer.code ?? "error" }); return error(this.#explain(out.env.name, tool, answer)); }

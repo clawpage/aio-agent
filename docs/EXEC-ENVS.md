@@ -1,8 +1,8 @@
 # Execution environments
 
 The agent always runs in the account's sandbox. What it acts on is an **execution environment**: the
-sandbox itself, the user's Mac (through the Mac app), an Android phone or an iPhone. Every environment
-is described the same way and reached through the same MCP server, `aio_env`, so the agent learns one
+sandbox itself, the web pages in its browser, the user's Mac (through the Mac app), an Android phone or
+an iPhone, and, once one is offered, a machine lent for the task. Every environment is described the same way and reached through the same MCP server, `aio_env`, so the agent learns one
 set of tools and picks the environment per task. This replaces the per-device servers `aio_mac_native`
 and `aio_ios`, which stay wired, unchanged, until the new iOS and Android apps have passed review and
 every linked device speaks the new protocol (see "Retiring the old servers").
@@ -14,6 +14,7 @@ An environment is `{ id, kind, name, online, foreground, capabilities }`:
 | kind | reached through | capabilities it can declare |
 |---|---|---|
 | `sandbox` | the account's container (always there) | `browser`, `files`, `shell` (used directly, not through `aio_env`) |
+| `web` | the pages in the sandbox's own browser, which the person sees and takes over in the console | `browser` (used directly with `aio_tabs`, not through `aio_env`) |
 | `mac` | the Mac app's device link | `browser` (the AI's own Chrome), `shell` (the Mac's terminal, off until the person turns it on there) |
 | `ios` | the iPhone app's device link | `browser` (the app's own in-app browser), `files` (the app's folder, shown in Files), `photos`, `reminders`, `calendar` |
 | `android` | the Android app's device link, or a Mac app's USB/adb | `browser`, `files`, `photos`, `calendar`; with debugging granted also `apps` and `screen` |
@@ -78,6 +79,56 @@ read through an adapter.
 - An old Mac app (before its bridge spoke protocol 1, see "The Mac"): the Mac's own environment from what its bridge offers, and one `android` environment
   per phone `/status` lists; `screen_*` / `apps_*` are translated to the bridge's whitelisted mobile-mcp
   tools, `browser_*` to its Chrome tools, `shell_*` to its terminal.
+
+## One interface
+
+Everything above the environments (the registry, `aio_env`, the brief) knows one interface, `EnvProvider`
+(`src/control/envs/provider.ts`), and no kind by name. A provider lists environments for an account
+(`snapshot`), carries a tool call to one (`call`), and may be told that a task's turn is over (`finish`):
+
+| provider | kinds | what it is |
+|---|---|---|
+| `OwnEnv` (`own.ts`) | `sandbox`, `web` | what the executor is already inside of: listed, and a call says which of its own tools to use |
+| `DeviceEnvs` (`devices.ts`) | `mac`, `ios`, `android` | the user's devices over their device links, with the adapters for old apps (`legacy.ts`) |
+| `OnDemandEnv` (`onDemand.ts`) | its own | an environment lent to one task at a time (next section); none is registered today |
+
+- **What an account may use is what its listing says at that moment.** The account comes from the capability URL,
+  never from the sandbox; an id the provider does not list for it is "no environment", at every call.
+- **A provider may bring its own capabilities and tools** (`tools`), listed after `aio_env`'s. Without one that does,
+  `tools/list` is exactly what it was. Kinds and tool names are unique, checked when the registry is built.
+- **An environment is private unless it says `shared`.** The sandbox, the web pages and the devices are the
+  account's own and never say it.
+- A provider that fails hides only its own environments.
+
+A new kind of environment is a provider in the list in `src/control/index.ts`.
+
+## Environments on demand (not offered yet)
+
+`OnDemandEnv` is the lending for environments several accounts use in turn: a strong machine for video, music or
+speech, started when a task first calls it and free again when the task is done. What makes and runs the machine is
+an `EnvDriver` (`create`, `call`, `wipe`, `destroy`, `list`); there is none in this repository but the tests' stand-in,
+so nothing of this is visible to any account today.
+
+- **Lent, not shared at once.** The first call of a task starts or takes an instance, which is that task's alone
+  (account and `X-AIO-Task`). At most `max` at once and `perAccount` (1) for each account. With none free the agent is told so
+  at once and does something else; there is no queue.
+- **Given back** when the task's turn ends (`AgentManager.onTurnEnd`, however it ended), after `idleMs` (10 min) without a
+  call, when `allowed` no longer says yes, and when the control plane stops. A task that lost it for idleness is told
+  before it starts on an empty one.
+- **Clean or gone.** An instance is lent again only after `wipe` succeeded. One with a failed, timed-out or
+  still running call is destroyed instead; so is every instance of a driver without `wipe`, and one nobody came for within
+  `keepMs` (5 min).
+- **After a crash** the first thing done is destroying whatever `list` finds; until that listing worked nothing is
+  started. An instance that would not go, or whose start has not
+  answered yet, keeps its place, so `max` holds, and is tried again every 15 s. (A start that never answers gives its
+  place up after another `startMs`; should it make an instance after all, the next sweep destroys it.)
+- **Permission** is `allowed(userId)`, asked at every use, with no default (and a failure to read it is a no): whoever offers an environment decides.
+- **Data** moves only in calls: `files_push` and `files_pull` between the account's workspace and the instance (20 MB
+  a file). The driver is given the instance's id and the arguments, never the account.
+
+What offering a real one still takes, and is not decided: the driver and where its machines run; larger files than
+20 MB; a render longer than one call (a tool that starts it and one that asks after it; the turn has to stay
+open meanwhile); who may create and share one, with its settings and page in the console; and what use of it costs an account.
 
 ## Choosing the environment
 
@@ -281,7 +332,10 @@ speaking protocol 1 are live and the device-link log shows no old-protocol devic
 
 ## Tests
 
-- `tests/integration/exec-envs.test.ts`: the control plane end to end with stand-in devices over a real
+- `tests/unit/env-on-demand.test.ts`: lending with a stand-in machine (`tests/helpers/onDemand.ts`): calls at the same moment,
+  limits, wiping, idleness, permission taken away, a crash's leftovers, and starts, wipes and destroys that fail or come late.
+- `tests/integration/exec-envs.test.ts`: every kind through the one interface; a stand-in studio lent to two accounts in turn
+  through `aio_env`, files in and out; and the control plane end to end with stand-in devices over a real
   device-link socket (new and old iPhone, old Mac with a USB phone, a Play-build and an APK Android, and the APK with
   the same phone on a protocol-1 Mac's USB as one environment).
 - `tests/integration/mac-env.test.ts`: the real Mac bridge linked to a local control plane, with fakes only at

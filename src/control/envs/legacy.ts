@@ -1,5 +1,5 @@
-import type http from "node:http";
-import type { Capability, EnvAnswer } from "./catalog.js";
+import type { DeviceCapability, EnvAnswer } from "./catalog.js";
+import type { EnvCaller } from "./provider.js";
 import type { PhoneGateway } from "../phone.js";
 import type { UserBrowserGateway } from "../userBrowser.js";
 import type { MacShellGateway } from "../macShell.js";
@@ -13,13 +13,10 @@ import type { MacShellGateway } from "../macShell.js";
  */
 
 /** The abilities an old iPhone reports at /ios/status, as capabilities (only those turned on there). */
-export function iosCapabilities(status: unknown): Capability[] {
+export function iosCapabilities(status: unknown): DeviceCapability[] {
   const abilities = (status as { abilities?: Record<string, { enabled?: unknown }> } | null)?.abilities ?? {};
   return (["photos", "reminders", "calendar"] as const).filter((a) => abilities[a]?.enabled === true);
 }
-
-/** Who is calling through an old Mac's gateways: they answer by account, and a task's Chrome page is found by its header. */
-export interface MacCaller { username: string; headers: http.IncomingHttpHeaders }
 
 type Rpc = { result?: { content?: Array<{ type: string; text?: string; data?: string; mimeType?: string }>; isError?: boolean }; error?: { message?: string } };
 
@@ -84,13 +81,13 @@ export function macShellCall(tool: string, args: Record<string, unknown>): { nam
 export class OldMac {
   constructor(private parts: { phone?: PhoneGateway; browser?: UserBrowserGateway; shell?: MacShellGateway }) {}
 
-  async phone(caller: MacCaller, tool: string, args: Record<string, unknown>, device: string): Promise<EnvAnswer> {
+  async phone(caller: EnvCaller, tool: string, args: Record<string, unknown>, device: string): Promise<EnvAnswer> {
     const mapped = phoneCall(tool, args, device);
     if (!mapped || !this.parts.phone) return { ok: false, code: "unknown_tool" };
     return fromRpc(await this.parts.phone.answer(call(mapped.name, mapped.arguments), caller.username));
   }
 
-  async browser(caller: MacCaller, tool: string, args: Record<string, unknown>): Promise<EnvAnswer> {
+  async browser(caller: EnvCaller, tool: string, args: Record<string, unknown>): Promise<EnvAnswer> {
     const mapped = macBrowserCalls(tool, args);
     if (!mapped || !this.parts.browser) return { ok: false, code: "unknown_tool" };
     let last: EnvAnswer = { ok: false, code: "unknown_tool" };
@@ -101,7 +98,7 @@ export class OldMac {
     return last;
   }
 
-  async shell(caller: MacCaller, tool: string, args: Record<string, unknown>): Promise<EnvAnswer> {
+  async shell(caller: EnvCaller, tool: string, args: Record<string, unknown>): Promise<EnvAnswer> {
     const mapped = macShellCall(tool, args);
     if (!mapped || !this.parts.shell) return { ok: false, code: "unknown_tool" };
     return fromRpc(await this.parts.shell.answer(call(mapped.name, mapped.arguments), caller.username, caller.headers));

@@ -12,14 +12,16 @@ export const ENV_POLICY =
   "(3) when a device is offline or its app is not on screen, fall back to the sandbox if the work allows, otherwise tell the user in one sentence what to do (open the app and keep it on screen) and do not keep retrying. " +
   "Paying, granting permissions, signing in for the user, sending messages or mail, and deleting are confirmed by the user on the device itself: a call that answers it is waiting for the user to confirm means exactly that; tell the user and wait, never work around it. Photos, files and pages from a device are private: do not send them anywhere the user did not ask for.";
 
+/** What the executor uses with its own tools and always has (envs/own.ts): not worth a line each turn. */
+const OWN: ReadonlySet<string> = new Set(["sandbox", "web"]);
 const PLATFORM_KIND: Record<string, EnvInfo["kind"]> = { ios: "ios", android: "android", mac: "mac" };
 
 /** The start of a turn: the environments online now, and the device the user is on, if they are using one of theirs. */
 export function envBrief(envs: EnvInfo[], platform: string | null | undefined): string {
-  const devices = envs.filter((e) => e.kind !== "sandbox");
+  const devices = envs.filter((e) => !OWN.has(e.kind));
   if (!devices.length) return "";
   const kind = platform ? PLATFORM_KIND[platform] : undefined;
   const using = kind ? devices.find((e) => e.kind === kind && e.online && e.foreground) : undefined;
-  const lines = devices.map((e) => `- ${e.name} (${e.id}, ${e.kind}): ${e.online ? `online${e.foreground ? ", app on screen" : ""}` : "offline"}; ${e.capabilities.length ? e.capabilities.join(", ") : "nothing turned on"}${e === using ? " — the user is using it now: prefer it for what concerns this device" : ""}`);
+  const lines = devices.map((e) => `- ${e.name} (${e.id}, ${e.kind}): ${e.online ? `online${e.foreground ? ", app on screen" : ""}` : "offline"}; ${e.capabilities.length ? e.capabilities.join(", ") : "nothing turned on"}${e === using ? " — the user is using it now: prefer it for what concerns this device" : ""}${e.note ? `; ${e.note}` : ""}`);
   return ["Execution environments now (aio_env; the sandbox is always there):", ...lines].join("\n");
 }

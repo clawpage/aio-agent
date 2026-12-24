@@ -21,6 +21,8 @@ import {MacShellGateway} from "./macShell.js";
 import {MacNativeGateway} from "./macNative.js";
 import {IosDeviceGateway} from "./iosDevice.js";
 import {EnvRegistry} from "./envs/registry.js";
+import {DeviceEnvs} from "./envs/devices.js";
+import {sandboxEnv, webEnv} from "./envs/own.js";
 import {EnvGateway, envFiles} from "./envs/gateway.js";
 import {DeviceLinks} from "./deviceLink.js";
 import {ScheduleGateway} from "./scheduleTool.js";
@@ -607,11 +609,13 @@ async function main(): Promise<void> {
   // With PA_EXEC_ENVS on it stands in for aio_mac_native and aio_ios, whose devices it also reads (envs/legacy.ts).
   // The person left their phone's app while the agent was using it: a notification brings them back, and the call that waited goes on.
   const envAway=async(id:string,name:string)=>{const m=t((id===ctx.cfg.runtimeUserId?ctx:await ctx.runtimeForUser!(id)).tasks.locale()).http.push;await ctx.push?.notify(id,{title:m.envAway,body:m.envAwayBody(name),tag:"env-away"},{force:true});};
-  const envRegistry=new EnvRegistry({links:deviceLinks,log:ctx.log,phone,browser:userBrowser,shell:macShell,onAway:(id,env)=>void envAway(id,env.name).catch(err=>ctx.log.warn("away notice not sent",{error:String(err)}))});
+  // An environment on demand, shared by accounts in turn (envs/onDemand.ts), would join this list; none is offered yet.
+  const envRegistry=new EnvRegistry(ctx.log,[sandboxEnv(),...(ctx.cfg.browser.enabled?[webEnv()]:[]),new DeviceEnvs({links:deviceLinks,log:ctx.log,phone,browser:userBrowser,shell:macShell,onAway:(id,env)=>void envAway(id,env.name).catch(err=>ctx.log.warn("away notice not sent",{error:String(err)}))})]);
   ctx.envs=envRegistry;
   const envs=new EnvGateway({cfg:ctx.cfg,log:ctx.log,port:ctx.cfg.memberModelPort??4902,links:deviceLinks,registry:envRegistry,
     usernameOf:id=>account("SELECT username AS v FROM owners WHERE id=?",id),userIdOf,workspace:ctx.cfg.sandbox.containerWorkspaceDir,
     filesFor:async id=>envFiles(id===ctx.cfg.runtimeUserId?ctx:await ctx.runtimeForUser!(id))});
+  ctx.agent.onTurnEnd=task=>void envRegistry.finish(ctx.cfg.runtimeUserId!,task);
   if(ctx.cfg.execEnvs){envs.provision(ctx.cfg);ctx.tasks.setEnvs(id=>envRegistry.snapshot(id));}
   else{macNative.provision(ctx.cfg);ios.provision(ctx.cfg);}
   // A first link gives the account's runtime the Mac (or iPhone) tools; removing the last one takes them away.
@@ -696,6 +700,8 @@ async function main(): Promise<void> {
     ownerVault.stop();
     server.close();
     modelGateway.close();
+    // Not waited for: what is still there when the process ends is destroyed at the next start.
+    void envRegistry.close();
     deviceLinks.close();
     sharedMaintainer.stop();
     await users.shutdown();

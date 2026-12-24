@@ -132,6 +132,25 @@ it("records every execution thread's tabs against its task and marks them finish
   releaseGate();
 });
 
+it("says a task's turn is over when it is, whether it worked or not, so what it borrowed goes back", async () => {
+  const over: string[] = [];
+  agent.onTurnEnd = (id) => over.push(id);
+  const conv = agent.createConversation({ title: "剪视频" });
+  agent.submitTurn({ conversationId: conv.id, text: "cut it", clientMessageId: "e1" });
+  await tick();
+  expect(over).toEqual([]);
+  codex.completeTurn(codex.startedTurns[0]!.turnId);
+  await tick();
+  releaseGate();
+  expect(over).toEqual([conv.id]);
+  const failing = agent.createConversation({ title: "开不了" });
+  codex.failStart = true;
+  agent.submitTurn({ conversationId: failing.id, text: "go", clientMessageId: "e2" });
+  await tick();
+  releaseGate();
+  expect(over).toEqual([conv.id, failing.id]);
+});
+
 it("wires Codex threads and Claude Code turns to the task's identity and title", () => {
   const headers = { "X-AIO-Task": "conv_1", "X-AIO-Task-Title": encodeURIComponent("任务：订机票") };
   expect(tabThreadConfig({ key: "conv_1", title: "任务：订机票" })).toEqual({

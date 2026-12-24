@@ -128,7 +128,8 @@ async function aliceWithMac() {
   return { alice, agent, token };
 }
 
-const envs = async (agent: ReturnType<typeof world.executor>) => (await agent.list()).envs;
+/** The sandbox and the devices (the web pages in the sandbox's browser are always listed too). */
+const envs = async (agent: ReturnType<typeof world.executor>) => (await agent.list()).envs.filter((e) => e.kind !== "web");
 
 describe("the Mac app's bridge speaks protocol 1", () => {
   it("ships in the Mac app with every module it imports", () => {
