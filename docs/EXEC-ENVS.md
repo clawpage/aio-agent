@@ -311,7 +311,9 @@ so the agent cannot tell the two apart.
   live picture floats over it; tapping it shows the whole screen with Take over, Minimize and Close. Take over moves
   the app, as it is, to the phone's screen; until it is handed back the agent's calls are answered with "the user
   took over".
-- **Coming back.** The helper dies with a reboot or an update of the app; the service pairs nothing anew but turns
+- **Coming back.** The helper outlives an update of the app, which then has it start its successor from the new APK and
+  end (reused, it kept the old version's code: after the update to 0.1.8 the screen still went black and no tap worked).
+  It dies with a reboot; the service pairs nothing anew but turns
   wireless debugging on again (allowed on a Wi-Fi the person once ticked "Always allow" for) and starts it, unless
   the person stopped it.
 

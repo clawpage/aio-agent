@@ -166,6 +166,7 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     return { x: x! + Math.round(w! / 2), y: y! + Math.round(h! / 2) };
   };
   const read = async () => text(await agent.call("screen_read", { env }));
+  const helperPid = () => /^\s*(\d+) .*ai\.clawpage\.agent\.ShellHelper/m.exec(sh("ps -A -o PID,ARGS"))?.[1];
   const helperRunning = () => sh("ps -A -o ARGS").includes("ai.clawpage.agent.ShellHelper");
 
   beforeAll(async () => {
@@ -429,10 +430,14 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     await waitFor(async () => helperRunning() && (await capabilities()).includes("screen"), 90_000);
     devtools?.close();
     devtools = null;
+    // The helper runs as the shell user, so the update leaves it running, from the old APK: a new one must take its place.
+    const before = helperPid();
     adb("install", "-r", APK);
-    await waitFor(async () => helperRunning() && (await agent.list()).envs.some((e) => e.id === env && e.online && !e.foreground && e.capabilities.includes("screen")), 120_000);
+    await waitFor(async () => helperRunning() && helperPid() !== before && (await agent.list()).envs.some((e) => e.id === env && e.online && !e.foreground && e.capabilities.includes("screen")), 120_000);
     text(await agent.call("app_open", { env, app: "com.android.settings" }));
     expect(await read()).toMatch(/com\.android\.settings/);
+    // Needs the new helper: one from before 0.1.8 knows no "pictures".
+    text(await agent.call("screen_swipe", { env, direction: "up" }));
     launch();
   }, 300_000);
 

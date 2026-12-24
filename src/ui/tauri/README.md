@@ -256,7 +256,7 @@ id `ai.clawpage.agent.full`, so it installs beside the Play app, plus `src/full`
 in five languages, `full-rules.txt` for R8) and the Kadb dependency. Without it Gradle compiles `src/play`'s
 `PhoneControl.kt`, a stand-in that offers nothing, so `DeviceTools.kt` is the same file in both. A release
 build is signed with the same key as the Play build's upload (see "Android release signing") and offered on
-clawpage.ai; the full build shares the Play build's version (0.1.8 / 1008) and its output path, so build one, then the other.
+clawpage.ai; the full build shares the Play build's version (0.1.9 / 1009) and its output path, so build one, then the other.
 
 ```bash
 AIO_ANDROID_DIST=full env -u NODE_ENV npm run -- tauri android build --debug --target aarch64 --apk

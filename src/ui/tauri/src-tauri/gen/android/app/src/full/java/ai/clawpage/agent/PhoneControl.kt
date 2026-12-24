@@ -89,7 +89,9 @@ object PhoneControl {
     /** The person turned the control on and has not stopped it. */
     var wanted: Boolean get() = read().optBoolean("wanted"); set(v) = write(read().put("wanted", v))
     fun helper(): Pair<Int, String>? = read().let { if (it.optInt("port") > 0 && it.optString("token").isNotEmpty()) it.getInt("port") to it.getString("token") else null }
-    fun setHelper(port: Int, token: String?) = write(read().put("port", port).put("token", token ?: ""))
+    fun setHelper(port: Int, token: String?, apk: String = "") = write(read().put("port", port).put("token", token ?: "").put("apk", apk))
+    /** The APK the helper runs from. */
+    val helperApk: String get() = read().optString("apk")
     fun clear() { file.delete() }
   }
 
@@ -234,7 +236,7 @@ object PhoneControl {
         adb.shell("pm grant ${app.packageName} ${Manifest.permission.WRITE_SECURE_SETTINGS}")
       }
       Store.serial = adb.shell("getprop ro.serialno").output.trim().ifEmpty { null }
-      launchHelper(adb)
+      if (!launch { adb.shell(it) }) fail("helper")
     } catch (e: Exception) {
       trace("start failed: $e")
       fail("adb")
@@ -287,26 +289,39 @@ object PhoneControl {
     return scanForAdb()?.let { Kadb.create("127.0.0.1", it, 5000, 30_000) }
   }
 
-  /** Starts the helper from this APK as the shell user, detached from the adb connection, and connects to it. */
-  private fun launchHelper(adb: Kadb) {
+  /** Starts the helper from this APK with a command line run as the shell user, detached from it, and connects to it. */
+  private fun launch(shell: (String) -> Unit): Boolean {
     val port = ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { it.localPort }
     val token = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     val apk = app.applicationInfo.sourceDir
     require(Regex("^[A-Za-z0-9/._=+~-]+$").matches(apk)) { "unexpected APK path" }
-    adb.shell("AIO_HELPER_TOKEN=$token CLASSPATH=$apk setsid app_process /system/bin ${ShellHelper::class.java.name} $port ${app.applicationInfo.uid} </dev/null >/dev/null 2>&1 &")
-    Store.setHelper(port, token)
+    shell("AIO_HELPER_TOKEN=$token CLASSPATH=$apk setsid app_process /system/bin ${ShellHelper::class.java.name} $port ${app.applicationInfo.uid} </dev/null >/dev/null 2>&1 &")
+    Store.setHelper(port, token, apk)
     for (attempt in 0 until 40) {
-      if (attach()) return
+      if (attach()) return true
       Thread.sleep(250)
     }
-    fail("helper")
+    return false
   }
 
-  /** Connects to the helper the store names; true when it answers as the shell user. */
+  /**
+   * The helper outlives an update of the app and would go on with the old version's code: the screen's fixes missing,
+   * and the new app's requests unknown to it (0.1.8 could not tap after an update). It starts its successor from the
+   * new APK itself, which needs no Wi-Fi as adb does, and ends; its hidden display goes with it.
+   */
+  private fun replace(old: HelperClient): Boolean {
+    trace("the helper is from another version of the app")
+    val replaced = try { launch { old.exec(listOf("sh", "-c", it)) } } catch (e: Exception) { trace("not replaced: $e"); false }
+    old.exit()
+    return replaced
+  }
+
+  /** Connects to the helper the store names, or its successor after an update; true when it answers as the shell user. */
   private fun attach(): Boolean {
     val (port, token) = Store.helper() ?: return false
     val client = try { HelperClient(port, token.toByteArray()) } catch (_: Exception) { return false }
     if (client.exec(listOf("id", "-u")).text.trim() != SHELL_UID.toString()) { client.close(); return false }
+    if (Store.helperApk != app.applicationInfo.sourceDir) return replace(client)
     helper = client
     tools = PhoneTools(app, client)
     shellUid = SHELL_UID
