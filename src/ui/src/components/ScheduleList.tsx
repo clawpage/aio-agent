@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import type { Schedule, ScheduleSpec } from "../types";
 import { ScheduleEditor } from "./ScheduleEditor";
+import { EmptyState, ListSkeleton, LoadError, PageHead } from "./Page";
 import { t } from "../i18n";
 import { messageTime } from "../messageTime";
 
@@ -22,8 +23,15 @@ function checkText(check: NonNullable<Schedule["lastCheck"]>): string {
   return t.schedules.list.lastCheck(messageTime(check.at, Date.now()) ?? "", result);
 }
 
+/** What the card's corner says: runs that keep ending unfinished show there, not only in the text. */
+function standing(s: Schedule): { label: string; tone: string } {
+  if (s.pausedFor === "failures") return { ...STATUS.paused, tone: "attention" };
+  if (s.status === "active" && s.failures) return { label: t.schedules.list.failing, tone: "error" };
+  return STATUS[s.status];
+}
+
 /** Scheduled and recurring tasks: what runs when, and editing, pausing, running or removing them. */
-export function ScheduleList({ active, onExpired, onOpenTask }: { active: boolean; onExpired: () => void; onOpenTask: (taskId: string) => void }) {
+export function ScheduleList({ active, onStart, onExpired, onOpenTask }: { active: boolean; onStart: () => void; onExpired: () => void; onOpenTask: (taskId: string) => void }) {
   const [items, setItems] = useState<Schedule[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -65,15 +73,16 @@ export function ScheduleList({ active, onExpired, onOpenTask }: { active: boolea
   };
   const live = items?.filter((s) => s.status !== "done").length ?? 0;
   return <section className="schedule-page" aria-label={t.schedules.list.title}>
-    <header className="chat-head"><div className="chat-title"><h2>{t.schedules.list.title}</h2><span className="task-list-sub muted tiny">{items ? t.schedules.list.liveCount(live) : t.schedules.list.loading}</span></div></header>
+    <PageHead title={t.schedules.list.title} note={items && items.length > 0 && t.schedules.list.liveCount(live)}/>
     <div className="task-list-scroll">
-      <details className="schedule-hint"><summary>{t.schedules.list.hint}</summary><p>{t.schedules.list.hintExamples}</p></details>
+      {items && items.length > 0 && <details className="schedule-hint"><summary>{t.schedules.list.hint}</summary><p>{t.schedules.list.hintExamples}</p></details>}
       {notice && <p className="banner ok" role="status">{notice}</p>}
-      {error && <p className="banner error" role="alert">{error}</p>}
-      {items && !items.length && <div className="empty"><h3>{t.schedules.list.emptyTitle}</h3><p>{t.schedules.list.emptyBody}</p></div>}
+      {error && (items ? <p className="banner error" role="alert">{error}</p> : <LoadError text={error} onRetry={() => void load()}/>)}
+      {!items && !error && <ListSkeleton label={t.schedules.list.loading}/>}
+      {items && !items.length && <EmptyState icon="schedule" title={t.schedules.list.emptyTitle} action={<button type="button" className="primary" onClick={onStart}>{t.common.toMain}</button>}>{t.schedules.list.emptyBody} {t.schedules.list.hintExamples}</EmptyState>}
       <ul className="task-list">{(items ?? []).map((s) => <li key={s.id} data-schedule-id={s.id}>
         <div className="task-list-item schedule-item">
-          <div className="task-list-top"><strong>{s.title}{s.builtin && <span className="schedule-builtin">{t.schedules.list.builtin}</span>}</strong><span className={`task-status-badge ${STATUS[s.status].tone}`}>{STATUS[s.status].label}</span></div>
+          <div className="task-list-top"><strong>{s.title}{s.builtin && <span className="schedule-builtin">{t.schedules.list.builtin}</span>}</strong><span className={`task-status-badge ${standing(s).tone}`}>{standing(s).label}</span></div>
           <p className="schedule-rule">{s.rule}{s.nextRunText && s.status === "active" ? <span className="muted">{t.schedules.list.nextRun(s.nextRunText)}</span> : null}</p>
           {s.condition && <div className="schedule-condition" data-check={s.lastCheck?.result ?? "none"}>
             <p className="tiny"><span className="schedule-feed-label">{t.schedules.list.conditional}</span><span className="schedule-check">{s.lastCheck ? checkText(s.lastCheck) : t.schedules.list.neverChecked}</span></p>
@@ -86,7 +95,7 @@ export function ScheduleList({ active, onExpired, onOpenTask }: { active: boolea
           </div>}
           {s.pausedFor === "failures"
             ? <p className="schedule-failing paused tiny" role="note">{t.schedules.list.autoPaused(Math.max(s.failures ?? 0, 3))}</p>
-            : s.status === "active" && !!s.failures && <p className="schedule-failing muted tiny" role="note">{t.schedules.list.failures(s.failures)}</p>}
+            : s.status === "active" && !!s.failures && <p className="schedule-failing tiny" role="note">{t.schedules.list.failures(s.failures)}</p>}
           <p className="task-list-summary">{s.feed?.customized ? <span className="schedule-feed-label">{t.schedules.list.yourRequest}</span> : null}{s.instruction}</p>
           {s.builtin === "daily_feed" && <details className="schedule-feed-more">
             <summary><span>{t.schedules.list.feedMore(s.feed?.memory.length ?? 0)}</span>{(["care", "avoid", "note"] as const).map((kind) => {
@@ -101,16 +110,16 @@ export function ScheduleList({ active, onExpired, onOpenTask }: { active: boolea
           <div className="schedule-foot">
             <div className="task-list-meta">
               <span className="muted tiny">{t.schedules.list.runCount(s.runCount)}</span>
-              {s.lastTask && <button className="link tiny" onClick={() => onOpenTask(s.lastTask!.id)}>{t.schedules.list.lastRun(RUN_LABEL[s.lastTask.status] ?? s.lastTask.status)}</button>}
+              {s.lastTask && <button className={`link tiny${s.lastTask.status === "failed" ? " danger-text" : ""}`} onClick={() => onOpenTask(s.lastTask!.id)}>{t.schedules.list.lastRun(RUN_LABEL[s.lastTask.status] ?? s.lastTask.status)}</button>}
             </div>
             {editing === s.id ? null : confirm === s.id
               ? <div className="schedule-actions" role="alert"><span className="tiny">{t.schedules.list.deleteWarning}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{t.schedules.list.cancel}</button><button className="danger tiny" disabled={busy === s.id} onClick={() => void act(s, "cancel")}>{t.schedules.list.confirmDelete}</button></div>
               : <div className="schedule-actions">
-                {s.status === "active" && <button className="ghost tiny" disabled={busy === s.id} onClick={() => void act(s, "pause")}>{t.schedules.list.pause}</button>}
                 {s.status === "paused" && <button className="ghost tiny" disabled={busy === s.id} onClick={() => void act(s, "resume")}>{t.schedules.list.resume}</button>}
                 {s.status !== "done" && <button className="ghost tiny" disabled={busy === s.id} onClick={() => void act(s, "run")}>{t.schedules.list.runNow}</button>}
-                {!s.builtin && s.spec && <button className="ghost tiny" disabled={busy === s.id} onClick={() => { setConfirm(null); setEditing(s.id); }}>{t.schedules.list.edit}</button>}
-                {!s.builtin && <button className="ghost tiny" disabled={busy === s.id} onClick={() => setConfirm(s.id)}>{t.schedules.list.delete}</button>}
+                {s.status === "active" && <button className="ghost tiny quiet" disabled={busy === s.id} onClick={() => void act(s, "pause")}>{t.schedules.list.pause}</button>}
+                {!s.builtin && s.spec && <button className="ghost tiny quiet" disabled={busy === s.id} onClick={() => { setConfirm(null); setEditing(s.id); }}>{t.schedules.list.edit}</button>}
+                {!s.builtin && <button className="ghost tiny quiet danger-text" disabled={busy === s.id} onClick={() => setConfirm(s.id)}>{t.schedules.list.delete}</button>}
               </div>}
           </div>
           {editing === s.id && <ScheduleEditor schedule={s} busy={busy === s.id} onSave={(changes) => void save(s, changes)} onCancel={() => setEditing(null)} />}

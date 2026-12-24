@@ -7,6 +7,7 @@ import { onDownloadClick } from "../saveFile";
 import { InlineLoading } from "./Brand";
 import { MessageTime, useDisplayClock } from "./MessageTime";
 import { PopupPresence, PopupSurface } from "./PopupMotion";
+import { EmptyState, ListSkeleton, LoadError, PageHead } from "./Page";
 import { useClawpageCover } from "../clawpageCover";
 import { t } from "../i18n";
 
@@ -68,7 +69,8 @@ const CLOSE = "M6 6l12 12 M18 6 6 18";
  * owner, copy or share its link, look through its data, invite other people's
  * agents to maintain it, delete it. Changing a page itself is an agent's job.
  */
-export function ClawpageList({ active, onExpired }: { active: boolean; onExpired: () => void }) {
+export function ClawpageList({ active, onStart, onExpired }: { active: boolean; onStart: () => void; onExpired: () => void }) {
+  const now = useDisplayClock();
   const [pages, setPages] = useState<Clawpage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -91,34 +93,33 @@ export function ClawpageList({ active, onExpired }: { active: boolean; onExpired
   useEffect(() => { if (active) void load(); }, [active, load]);
 
   const page = pages?.find((p) => p.name === selected) ?? null;
+  // What went wrong in the sheet is said there, and gone with it.
+  const close = () => { setSelected(null); if (page) setError(null); };
   const shelf = (list: Clawpage[]) => list.length > 0 && <section className="clawpage-shelf">
     <ul className="clawpage-grid" data-testid="clawpage-list">
       {list.map((p) => <li key={p.name} data-page={p.name}>
         <button type="button" className="clawpage-tile" aria-label={t.clawpages.pageLabel(p.title)} onClick={() => setSelected(p.name)}>
           <Cover page={p} className="clawpage-cover" marks/>
-          <span className="clawpage-tile-title">{p.title}</span>
+          <span className="clawpage-tile-text"><span className="clawpage-tile-title">{p.title}</span><span className="muted tiny"><MessageTime at={p.updatedAt} now={now}/></span></span>
         </button>
       </li>)}
     </ul>
   </section>;
 
   return <section className="library-page clawpages-page" aria-label={t.clawpages.title}>
-    <header className="chat-head"><div className="chat-title"><h2>{t.clawpages.title}</h2><span className="library-sub muted tiny">{t.clawpages.sub}</span></div></header>
+    <PageHead title={t.clawpages.title} note={t.clawpages.sub}/>
     <div className="task-list-scroll">
-      {pages && pages.length === 0 && <div className="empty clawpages-empty">
-        <span className="clawpage-glyph" aria-hidden="true">+</span>
-        <h3>{t.clawpages.emptyTitle}</h3><p>{t.clawpages.emptyBody}</p>
-      </div>}
+      {pages && pages.length === 0 && <EmptyState icon="clawpages" title={t.clawpages.emptyTitle} action={<button type="button" className="primary" onClick={onStart}>{t.common.toMain}</button>}>{t.clawpages.emptyBody}</EmptyState>}
+      {error && !page && <LoadError text={error} busy={loading} onRetry={() => void load()}/>}
       {shelf(pages ?? [])}
-      {error && <p className="error clawpages-error" role="alert">{error}{!loading && <> <button type="button" className="ghost" onClick={() => void load()}>{t.clawpages.retry}</button></>}</p>}
-      {loading && !pages && <div className="task-list-end"><span className="muted tiny"><InlineLoading label={t.clawpages.loading}/></span></div>}
+      {!pages && !error && <ListSkeleton label={t.clawpages.loading}/>}
     </div>
-    <PopupPresence>{page && <ClawpageSheet page={page} onClose={() => setSelected(null)} onChanged={load}
+    <PopupPresence>{page && <ClawpageSheet page={page} error={error} onClose={close} onChanged={load}
       onRemoved={() => { setSelected(null); setPages((old) => old?.filter((p) => p.name !== page.name) ?? null); }} onError={fail}/>}</PopupPresence>
   </section>;
 }
 
-function ClawpageSheet({ page, onClose, onChanged, onRemoved, onError }: { page: Clawpage; onClose: () => void; onChanged: () => Promise<void>; onRemoved: () => void; onError: (err: unknown) => void }) {
+function ClawpageSheet({ page, error, onClose, onChanged, onRemoved, onError }: { page: Clawpage; error: string | null; onClose: () => void; onChanged: () => Promise<void>; onRemoved: () => void; onError: (err: unknown) => void }) {
   const now = useDisplayClock();
   const [copied, setCopied] = useState<"ok" | "failed" | null>(null);
   const [opening, setOpening] = useState(false);
@@ -195,7 +196,7 @@ function ClawpageSheet({ page, onClose, onChanged, onRemoved, onError }: { page:
   return createPortal(
     <PopupSurface className="file-preview-overlay" role="presentation" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="file-preview clawpage-sheet" role="dialog" aria-modal="true" aria-labelledby="clawpage-sheet-title" data-page={page.name}>
-        <Cover page={page} className="clawpage-sheet-cover"/>
+        <Cover page={page} className={`clawpage-sheet-cover${page.cover ? "" : " no-cover"}`}/>
         <header className="clawpage-sheet-head">
           <div className="clawpage-sheet-name">
             <h2 id="clawpage-sheet-title">{page.title}</h2>
@@ -221,10 +222,11 @@ function ClawpageSheet({ page, onClose, onChanged, onRemoved, onError }: { page:
           <span className="tiny">{t.clawpages.deleteHint(page.title, page.tables.length, records(page))}{!offline && <> {t.clawpages.deleteOfflineTip}</>}</span>
           <span className="clawpage-confirm-actions"><button type="button" className="ghost tiny" disabled={deleting} onClick={() => setConfirming(false)}>{t.clawpages.cancel}</button><button type="button" className="danger tiny" disabled={deleting} onClick={() => void remove()}>{deleting ? t.clawpages.deleting : t.clawpages.confirmDelete}</button></span>
         </div>}
+        {error && <p className="banner error clawpage-sheet-error" role="alert">{error}</p>}
         <div className="clawpage-sheet-body">
           {offline && <p className="clawpage-offline-note tiny">{t.clawpages.offlineNote}</p>}
+          <p className="clawpage-tip muted">{t.clawpages.tip}</p>
           {hasData && <ClawpageData page={page} onChanged={onChanged} onError={onError}/>}
-          <p className="clawpage-tip muted tiny">{t.clawpages.tip}</p>
           <ClawpageCollaborators page={page} onChanged={onChanged} onError={onError}/>
           <ClawpageVersions page={page} onChanged={onChanged} onError={onError}/>
         </div>
@@ -290,7 +292,7 @@ function ClawpageCollaborators({ page, onChanged, onError }: { page: Clawpage; o
 
   return <section className="clawpage-collab" aria-labelledby="clawpage-collab-title" data-testid="clawpage-collab">
     <h3 id="clawpage-collab-title">{t.clawpages.collabTitle}</h3>
-    <p className="muted tiny">{t.clawpages.collabIntro}</p>
+    <details className="fold-hint"><summary>{t.clawpages.collabShort}</summary><p>{t.clawpages.collabIntro}</p></details>
     {invitation && <div className="clawpage-invitation" data-testid="clawpage-invitation">
       <p className="tiny">{t.clawpages.invitationHint}</p>
       <textarea readOnly value={invitation} rows={7} aria-label={t.clawpages.copyInvitation} onFocus={(event) => event.currentTarget.select()}/>
@@ -465,19 +467,13 @@ function ClawpageData({ page, onChanged, onError }: { page: Clawpage; onChanged:
     {page.tables.length > 1 && <div className="clawpage-tabs" role="tablist" aria-label={t.clawpages.summaryData(page.tables.length, records(page))}>
       {page.tables.map((x) => <button key={x.name} type="button" role="tab" aria-selected={x.name === table.name} className="clawpage-tab" onClick={() => setSelected(x.name)}>{x.name}<span>{x.records}</span></button>)}
     </div>}
-    <div className="clawpage-table-tools">
+    <div className="clawpage-access">
+      <h3 aria-hidden="true">{t.clawpages.permission}</h3>
       <div className="clawpage-segments" role="radiogroup" aria-label={t.clawpages.permission}>
         {PERMISSIONS.map((p) => <button key={p} type="button" role="radio" aria-checked={p === table.permission} className={`clawpage-segment ${p}`} title={t.clawpages.permissionHints[p]} onClick={() => void permission(p)}>{t.clawpages.permissions[p]}</button>)}
       </div>
-      <span className="spacer"/>
-      <a className="tiny share-card-open clawpage-export" href={api.clawpageExportUrl(page.name, table.name)} download={`${page.name}-${table.name}.json`} onClick={onDownloadClick}>{t.clawpages.exportJson}</a>
-      {dropping === null && <button type="button" className="ghost tiny" onClick={() => setDropping("ask")}>{t.clawpages.dropTable}</button>}
+      <p className="clawpage-permission-hint muted tiny">{t.clawpages.permissionHints[table.permission]}</p>
     </div>
-    <p className="clawpage-permission-hint muted tiny">{t.clawpages.permissionHints[table.permission]}</p>
-    {dropping !== null && <div className="clawpage-confirm" role="alertdialog" aria-label={t.clawpages.dropHint(table.name)}>
-      <span className="tiny">{t.clawpages.dropHint(table.name)}</span>
-      <span className="clawpage-confirm-actions"><button type="button" className="ghost tiny" disabled={dropping === "busy"} onClick={() => setDropping(null)}>{t.clawpages.cancel}</button><button type="button" className="danger tiny" disabled={dropping === "busy"} onClick={() => void drop()}>{t.clawpages.confirmDrop}</button></span>
-    </div>}
     {rows.length === 0 && !loading && <p className="clawpage-no-rows muted tiny">{t.clawpages.noRecords}</p>}
     {rows.length > 0 && <div className="clawpage-table-wrap">
       <table className="clawpage-table">
@@ -505,5 +501,15 @@ function ClawpageData({ page, onChanged, onError }: { page: Clawpage; onChanged:
       </table>
     </div>}
     {loading ? <span className="muted tiny"><InlineLoading label={t.clawpages.loading}/></span> : next && <button type="button" className="ghost tiny clawpage-more" onClick={() => void fetchRows(next)}>{t.clawpages.more}</button>}
+    {/* The whole table: taking a copy, and apart from it, deleting it. */}
+    <div className="clawpage-table-tools">
+      <a className="tiny share-card-open clawpage-export" href={api.clawpageExportUrl(page.name, table.name)} download={`${page.name}-${table.name}.json`} onClick={onDownloadClick}>{t.clawpages.exportJson}</a>
+      <span className="spacer"/>
+      {dropping === null && <button type="button" className="ghost tiny quiet danger-text" onClick={() => setDropping("ask")}>{t.clawpages.dropTable}</button>}
+    </div>
+    {dropping !== null && <div className="clawpage-confirm" role="alertdialog" aria-label={t.clawpages.dropHint(table.name)}>
+      <span className="tiny">{t.clawpages.dropHint(table.name)}</span>
+      <span className="clawpage-confirm-actions"><button type="button" className="ghost tiny" disabled={dropping === "busy"} onClick={() => setDropping(null)}>{t.clawpages.cancel}</button><button type="button" className="danger tiny" disabled={dropping === "busy"} onClick={() => void drop()}>{t.clawpages.confirmDrop}</button></span>
+    </div>}
   </div>;
 }

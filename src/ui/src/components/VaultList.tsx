@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import type { VaultEntry, VaultScript } from "../types";
+import { EmptyState, ListSkeleton, LoadError, PageHead } from "./Page";
 import { locale, t } from "../i18n";
 
 interface Draft { id: string | null; site: string; method: "password" | "google"; username: string; password: string; wasGoogle: boolean }
@@ -43,6 +44,10 @@ export function VaultList({ active, onExpired }: { active: boolean; onExpired: (
     try { const { password } = await api.vaultReveal(e.id); setShown((s) => ({ ...s, [e.id]: password })); setError(null); }
     catch (err) { fail(err, t.vault.list.loadFailed); }
   };
+  const add = () => {
+    setDraft({ id: null, site: "", method: "password", username: "", password: "", wasGoogle: false });
+    document.querySelector(".vault-page .task-list-scroll")?.scrollTo(0, 0);
+  };
   const submit = async () => {
     if (!draft) return;
     setBusy(true);
@@ -82,31 +87,37 @@ export function VaultList({ active, onExpired }: { active: boolean; onExpired: (
     </form>;
 
   return <section className="schedule-page vault-page" aria-label={t.vault.list.title}>
-    <header className="chat-head"><div className="chat-title"><h2>{t.vault.list.title}</h2><span className="task-list-sub muted tiny">{items ? t.vault.list.count(items.length) : t.vault.list.loading}</span></div></header>
+    <PageHead title={t.vault.list.title} note={items && items.length > 0 && t.vault.list.count(items.length)}>
+      {items && items.length > 0 && <button type="button" className="primary" disabled={draft !== null && !draft.id} onClick={add}>{t.vault.list.add}</button>}
+    </PageHead>
     <div className="task-list-scroll">
-      <p className="schedule-hint muted tiny">{t.vault.list.hint}</p>
-      {error && <p className="banner error" role="alert">{error}</p>}
-      {!draft && <div className="schedule-actions vault-add"><button type="button" className="ghost tiny" onClick={() => setDraft({ id: null, site: "", method: "password", username: "", password: "", wasGoogle: false })}>{t.vault.list.add}</button></div>}
+      <details className="schedule-hint"><summary>{t.vault.list.hintShort}</summary><p>{t.vault.list.hint}</p></details>
+      {error && (items ? <p className="banner error" role="alert">{error}</p> : <LoadError text={error} onRetry={() => void load()}/>)}
+      {!items && !error && <ListSkeleton label={t.vault.list.loading}/>}
       {draft && !draft.id && form}
-      {items && !items.length && !draft && <div className="empty"><h3>{t.vault.list.emptyTitle}</h3><p>{t.vault.list.emptyBody}</p></div>}
+      {items && !items.length && !draft && <EmptyState icon="vault" title={t.vault.list.emptyTitle} action={<button type="button" className="primary" onClick={add}>{t.vault.list.add}</button>}>{t.vault.list.emptyBody}</EmptyState>}
       <ul className="task-list">{(items ?? []).map((e) => <li key={e.id} data-vault-id={e.id}>
         {draft?.id === e.id ? form : <div className="task-list-item schedule-item">
           <div className="task-list-top"><strong>{e.site}</strong><span className="muted tiny">{e.lastUsedAt ? t.vault.list.lastUsed(new Date(e.lastUsedAt).toLocaleDateString(locale)) : t.vault.list.neverUsed}</span></div>
           {e.method === "google"
-            ? <p className="vault-row"><span className="muted tiny">{t.vault.list.method}</span><span className="vault-value vault-google">{t.vault.form.methodGoogle}{e.username ? t.vault.list.googleWith(e.username) : t.vault.list.googleBrowserAccount}</span></p>
-            : <>
-              <p className="vault-row"><span className="muted tiny">{t.vault.form.account}</span><span className="vault-value">{e.username || t.vault.list.notFilled}</span></p>
-              <p className="vault-row"><span className="muted tiny">{t.vault.form.password}</span><span className="vault-value" data-testid="vault-password">{shown[e.id] ?? "••••••••"}</span></p>
-              {(() => { const s = scriptFor(e.site); return <p className="vault-row" data-testid="vault-script"><span className="muted tiny">{t.vault.list.steps}</span><span className="vault-script">{s
-                ? <>{t.vault.list.scriptKept(s.steps, s.successes, s.failures, s.lastNote)}<button type="button" className="link tiny" onClick={() => void forget(s.site)}>{t.vault.list.clear}</button></>
-                : <span className="muted">{t.vault.list.noScript}</span>}</span></p>; })()}
-            </>}
+            ? <p className="vault-row"><span className="vault-value vault-google">{t.vault.form.methodGoogle}{e.username ? t.vault.list.googleWith(e.username) : t.vault.list.googleBrowserAccount}</span></p>
+            : <p className="vault-row">
+              <span className="vault-value">{e.username || t.vault.list.notFilled}</span>
+              <span className="vault-secret">
+                <span className="vault-value" data-testid="vault-password">{shown[e.id] ?? "••••••••"}</span>
+                <button type="button" className="link tiny" onClick={() => void toggle(e)}>{shown[e.id] !== undefined ? t.vault.list.hidePassword : t.vault.list.showPassword}</button>
+              </span>
+            </p>}
           {confirm === e.id
             ? <div className="schedule-actions" role="alert"><span className="tiny">{t.vault.list.deleteWarning}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{t.vault.form.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => void remove(e.id)}>{t.vault.list.confirmDelete}</button></div>
-            : <div className="schedule-actions">
-              {e.method === "password" && <button className="ghost tiny" onClick={() => void toggle(e)}>{shown[e.id] !== undefined ? t.vault.list.hidePassword : t.vault.list.showPassword}</button>}
-              <button className="ghost tiny" onClick={() => setDraft({ id: e.id, site: e.site, method: e.method, username: e.username, password: "", wasGoogle: e.method === "google" })}>{t.vault.list.modify}</button>
-              <button className="ghost tiny" onClick={() => setConfirm(e.id)}>{t.vault.list.delete}</button>
+            : <div className="schedule-foot">
+              {e.method === "password" && (() => { const s = scriptFor(e.site); return <p className="vault-script muted tiny" data-testid="vault-script">{t.vault.list.steps}{" · "}{s
+                ? <>{t.vault.list.scriptKept(s.steps, s.successes, s.failures, s.lastNote)}<button type="button" className="link tiny" onClick={() => void forget(s.site)}>{t.vault.list.clear}</button></>
+                : t.vault.list.noScript}</p>; })()}
+              <div className="schedule-actions">
+                <button className="ghost tiny quiet" onClick={() => setDraft({ id: e.id, site: e.site, method: e.method, username: e.username, password: "", wasGoogle: e.method === "google" })}>{t.vault.list.modify}</button>
+                <button className="ghost tiny quiet danger-text" onClick={() => setConfirm(e.id)}>{t.vault.list.delete}</button>
+              </div>
             </div>}
         </div>}
       </li>)}</ul>

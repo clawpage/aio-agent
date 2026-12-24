@@ -18,6 +18,7 @@ export const schedules: typeof zh = {
     learnedFromFeedback: ' · フィードバックから学習',
     runCount: (n: number) => `${n} 回実行済み`,
     autoPaused: (n: number) => `${n} 回続けて完了しなかったため、自動で一時停止しました。これ以上の利用量はかかりません。前回の結果を確認し、依頼内容を直してから再開してください。`,
+    failing: "未完了が続いています",
     failures: (n: number) => `直近 ${n} 回続けて未完了`,
     lastRun: (status: string) => `前回：${status}`,
     started: (title: string) => `「${title}」を実行しました。結果はメインチャットに届きます。`,
