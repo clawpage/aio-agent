@@ -139,7 +139,7 @@ export function TaskBrowser({ task, onReveal }: { task: Task; onReveal: () => vo
             <span className="task-browser-chevron" aria-hidden="true">›</span>
           </button>
           <div className="task-actions">
-            <button type="button" className="primary tiny" disabled={busy} onClick={() => void reopen()}>{busy ? t.browser.task.opening : t.browser.task.reopen}</button>
+            <button type="button" className="ghost tiny" disabled={busy} onClick={() => void reopen()}>{busy ? t.browser.task.opening : t.browser.task.reopen}</button>
           </div>
         </div>
         {expanded && <>

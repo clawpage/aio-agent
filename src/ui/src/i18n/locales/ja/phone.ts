@@ -2,6 +2,9 @@ import type { phone as zh } from '../zh/phone';
 
 export const phone: typeof zh = {
   keys: {
+    backLabel: "戻る",
+    homeLabel: "ホーム",
+    recentsLabel: "履歴",
     back: "戻る",
     home: "ホーム",
     recents: "最近のアプリ",
@@ -13,9 +16,10 @@ export const phone: typeof zh = {
     power: "画面のロック / 点灯",
   },
   screen: {
+    noDecoderTitle: "ここではスマートフォンを表示できません",
     unavailable: "スマートフォンを利用できません",
     pasted: "スマートフォンの入力欄に貼り付けました",
-    noDecoder: "このブラウザはライブ画面をデコードできません（WebCodecs が必要です。Safari 16.4 以降または Chrome をお使いください）。",
+    noDecoder: "このブラウザはライブ画面をデコードできません。Safari 16.4 以降または Chrome で開いてください（WebCodecs が必要です）。",
     fallbackName: "スマートフォン",
     reconnecting: "接続が切れました。再接続中…",
     connecting: "スマートフォンに接続中…",
@@ -45,6 +49,8 @@ export const phone: typeof zh = {
     hidePreview: "スマートフォンの画面を隠す",
   },
   link: {
+    browserMore: "この Mac のブラウザの使われ方",
+    howTo: "使いたい Mac で Clawpage Agent アプリを開いてログインし、ワークスペースの「スマートフォン」で「この Mac を連携」を選ぶと、ここに表示されます。",
     manage: "Mac のスマートフォン",
     back: "← スマートフォンの画面に戻る",
     title: "Mac のスマートフォンとブラウザ",

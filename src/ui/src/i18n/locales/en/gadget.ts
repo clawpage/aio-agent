@@ -1,12 +1,14 @@
 import type { gadget as zh } from "../zh/gadget";
 
 export const gadget: typeof zh = {
+  unboundTitle: "The gadget has no account of its own",
+  emptyHint: "Say something to the gadget and the exchange shows up here.",
   fallbackTitle: "Voice gadget",
   subtitle: "Voice gadget conversations · Read-only",
   logLabel: (title: string) => `Conversation with ${title}`,
   readFailed: "Couldn't load conversations",
   loading: "Loading conversations…",
-  unbound: "The voice gadget isn't bound to its own account; its messages are in the main chat.",
+  unbound: "Its messages are in the main chat. Once it is bound to its own account, they show here instead.",
   empty: "No conversations yet.",
   loadingOlder: "Loading…",
   loadOlder: "Load earlier conversations",

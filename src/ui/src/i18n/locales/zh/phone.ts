@@ -1,5 +1,8 @@
 export const phone = {
   keys: {
+    backLabel: "返回",
+    homeLabel: "主页",
+    recentsLabel: "最近",
     back: "返回",
     home: "主屏幕",
     recents: "最近应用",
@@ -11,9 +14,10 @@ export const phone = {
     power: "锁屏 / 点亮屏幕",
   },
   screen: {
+    noDecoderTitle: "这里看不了手机画面",
     unavailable: "手机不可用",
     pasted: "已粘贴到手机当前的输入框",
-    noDecoder: "这个浏览器不能解码实时画面（需要 WebCodecs，Safari 16.4+ 或 Chrome）。",
+    noDecoder: "这个浏览器不能解码实时画面。请用 Safari 16.4 以上版本或 Chrome 打开（需要 WebCodecs）。",
     fallbackName: "手机",
     reconnecting: "连接已断开，正在重连…",
     connecting: "正在连接手机…",
@@ -43,6 +47,8 @@ export const phone = {
     hidePreview: "收起手机画面",
   },
   link: {
+    browserMore: "AI 怎么用这台 Mac 上的浏览器",
+    howTo: "在要用的 Mac 上打开一站 App 并登录，进入工作区的「手机」，点「连接这台 Mac」。连上后会出现在这里。",
     manage: "Mac 上的手机",
     back: "← 返回手机画面",
     title: "Mac 上的手机和浏览器",

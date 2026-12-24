@@ -3,6 +3,9 @@ import { api } from "../api";
 import { t } from "../i18n";
 import type { MacBrowserPage } from "../types";
 import { UserBrowserScreen } from "./UserBrowserScreen";
+import { NavIcon } from "./NavIcon";
+import { InlineLoading } from "./Brand";
+import { EmptyState, LoadError } from "./Page";
 
 type State = "unlinked" | "offline" | "unavailable" | "ready";
 /** The page list is read again this often while the app is shown. */
@@ -28,6 +31,8 @@ function place(page: MacBrowserPage): string {
  */
 export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; onNotify: (message: string, level?: "info" | "error") => void; onLinkMac: () => void }) {
   const [state, setState] = useState<State | null>(null);
+  /** The first reading failed: not the same as a Mac that is away. */
+  const [error, setError] = useState<string | null>(null);
   const [pages, setPages] = useState<MacBrowserPage[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [url, setUrl] = useState("");
@@ -37,10 +42,11 @@ export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; o
     try {
       const res = await api.macBrowserPages();
       setState(res.state);
+      setError(null);
       setPages(res.pages);
       setSelected((current) => (current !== null && res.pages.some((p) => p.id === current) ? current : res.pages[0]?.id ?? null));
-    } catch {
-      setState((current) => current ?? "offline");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
   useEffect(() => {
@@ -94,11 +100,25 @@ export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; o
         : page.holder === "human" ? t.userBrowser.mac.human
           : t.userBrowser.mac.task(page.task?.title ?? "");
 
+  if (state === null) {
+    return (
+      <div className="ws-state">
+        {error ? <LoadError text={error} onRetry={() => void refresh()}/> : <InlineLoading label={t.userBrowser.mac.loading}/>}
+      </div>
+    );
+  }
   if (state !== "ready") {
     return (
-      <div className="mac-browser mac-browser-empty">
-        <p>{state === null ? t.userBrowser.mac.loading : t.userBrowser.mac[state]}</p>
-        {state === "unlinked" && <button type="button" className="primary" onClick={onLinkMac}>{t.userBrowser.mac.linkMac}</button>}
+      <div className="mac-browser ws-state">
+        <EmptyState
+          icon="laptop"
+          title={t.userBrowser.mac.titles[state]}
+          action={state === "unlinked"
+            ? <button type="button" className="primary" onClick={onLinkMac}>{t.userBrowser.mac.linkMac}</button>
+            : <button type="button" className="ghost" onClick={onLinkMac}>{t.userBrowser.mac.manage}</button>}
+        >
+          {t.userBrowser.mac[state]}
+        </EmptyState>
       </div>
     );
   }
@@ -117,7 +137,7 @@ export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; o
                 <span className="mac-browser-name">{page.title || place(page)}</span>
               </button>
               {page.owner !== "task" && (
-                <button type="button" className="mac-browser-close" aria-label={t.userBrowser.mac.close(page.title || place(page))} title={t.userBrowser.mac.close(page.title || place(page))} onClick={() => void close(page)}>×</button>
+                <button type="button" className="mac-browser-close" aria-label={t.userBrowser.mac.close(page.title || place(page))} title={t.userBrowser.mac.close(page.title || place(page))} onClick={() => void close(page)}><NavIcon name="close"/></button>
               )}
             </div>
           ))}
@@ -127,7 +147,7 @@ export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; o
         <>
           {current.owner === "task" && (
             <div className="mac-browser-task row">
-              <span className="muted tiny">{current.holder === "human" ? t.userBrowser.task.pausedHint : t.userBrowser.mac.taskWatch(current.task?.title ?? "")}</span>
+              <span className="tiny">{current.holder === "human" ? t.userBrowser.task.pausedHint : t.userBrowser.mac.taskWatch(current.task?.title ?? "")}</span>
               {current.task && (current.holder === "human"
                 ? <button type="button" className="primary tiny" disabled={busy} onClick={() => void control(current, "release")}>{t.userBrowser.task.handBack}</button>
                 : <button type="button" className="ghost tiny" disabled={busy} onClick={() => void control(current, "take")}>{t.userBrowser.task.takeOver}</button>)}
@@ -138,13 +158,13 @@ export function MacBrowser({ active, onNotify, onLinkMac }: { active: boolean; o
               key={current.id}
               target={{ pageId: current.id }}
               canAct={current.owner !== "task" || current.holder === "human"}
-              watchHint={t.userBrowser.mac.taskWatch(current.task?.title ?? "")}
+              watchHint={place(current)}
             />
           </div>
         </>
       ) : (
-        <div className="mac-browser-empty">
-          <p>{t.userBrowser.mac.empty}</p>
+        <div className="ws-state">
+          <EmptyState icon="globe" title={t.userBrowser.mac.titles.empty}>{t.userBrowser.mac.empty}</EmptyState>
         </div>
       )}
       <p className="mac-browser-note muted tiny">{t.userBrowser.mac.note}</p>

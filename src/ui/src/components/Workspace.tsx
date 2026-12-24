@@ -17,6 +17,8 @@ import { MacTerminal } from "./MacTerminal";
 import { DesktopFrame } from "./DesktopFrame";
 import { BrowserTabs } from "./BrowserTabs";
 import { AppIcon } from "./AppIcon";
+import { NavIcon } from "./NavIcon";
+import { EmptyState, ListSkeleton, LoadError } from "./Page";
 import { browserApi, UI_KEEP_ALIVE_NOTE, type BrowserLifecycleStateView } from "../api";
 import { baseName, kindLabel, workspaceFileKind, type WorkspaceFileKind } from "../sandboxLink";
 import { locale, t } from "../i18n";
@@ -34,21 +36,22 @@ interface Props {
 
 type TabId = "browser" | "macBrowser" | "macTerminal" | "terminal" | "files" | "editor" | "notebook" | "preview" | "phone" | "api";
 
-const TABS: Array<{ id: TabId; label: string; path?: string; kind: "frame" | "native" }> = [
+/** In the order people reach for them: what everyone uses first, the tools of the trade after. */
+const TABS: Array<{ id: TabId; label: string; about: string; path?: string; kind: "frame" | "native" }> = [
   // The browser is shown on the sandbox desktop (noVNC): its own keyboard, gestures and windows.
-  { id: "browser", label: t.workspace.apps.browser, path: DESKTOP_PATH, kind: "frame" },
-  // The AI's own Chrome on a Mac the account linked (bin/user-browser.mjs): its pages live, and the person's own.
-  { id: "macBrowser", label: t.workspace.apps.macBrowser, kind: "native" },
-  // The terminal on that Mac (bin/mac-shell.mjs): whether the agent may use it, and the switch inside the Mac app.
-  { id: "macTerminal", label: t.workspace.apps.macTerminal, kind: "native" },
-  { id: "terminal", label: t.workspace.apps.terminal, path: "/terminal", kind: "native" },
-  { id: "files", label: t.workspace.apps.files, kind: "native" },
-  { id: "editor", label: t.workspace.apps.editor, path: "/code-server/", kind: "frame" },
-  { id: "notebook", label: t.workspace.apps.notebook, path: "/jupyter/lab", kind: "frame" },
-  { id: "preview", label: t.workspace.apps.preview, kind: "native" },
+  { id: "browser", label: t.workspace.apps.browser, about: t.workspace.about.browser, path: DESKTOP_PATH, kind: "frame" },
+  { id: "files", label: t.workspace.apps.files, about: t.workspace.about.files, kind: "native" },
   // The account's own Android phone (the host's USB for the owner, or a Mac it linked), and where a Mac is linked.
-  { id: "phone", label: t.workspace.apps.phone, kind: "native" },
-  { id: "api", label: t.workspace.apps.api, kind: "native" },
+  { id: "phone", label: t.workspace.apps.phone, about: t.workspace.about.phone, kind: "native" },
+  // The AI's own Chrome on a Mac the account linked (bin/user-browser.mjs): its pages live, and the person's own.
+  { id: "macBrowser", label: t.workspace.apps.macBrowser, about: t.workspace.about.macBrowser, kind: "native" },
+  // The terminal on that Mac (bin/mac-shell.mjs): whether the agent may use it, and the switch inside the Mac app.
+  { id: "macTerminal", label: t.workspace.apps.macTerminal, about: t.workspace.about.macTerminal, kind: "native" },
+  { id: "terminal", label: t.workspace.apps.terminal, about: t.workspace.about.terminal, path: "/terminal", kind: "native" },
+  { id: "editor", label: t.workspace.apps.editor, about: t.workspace.about.editor, path: "/code-server/", kind: "frame" },
+  { id: "notebook", label: t.workspace.apps.notebook, about: t.workspace.about.notebook, path: "/jupyter/lab", kind: "frame" },
+  { id: "preview", label: t.workspace.apps.preview, about: t.workspace.about.preview, kind: "native" },
+  { id: "api", label: t.workspace.apps.api, about: t.workspace.about.api, kind: "native" },
 ];
 
 export function Workspace({ open, status, initialPath, onClose, onNotify, browserNonce, canConfigure = true }: Props) {
@@ -70,7 +73,7 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
   /** The app window is closed or minimized to the Dock: only the desktop shows. */
   const [minimized, setMinimized] = useState(false);
   const clock = useClock();
-  const [previewPath, setPreviewPath] = useState("/");
+  const [previewPath, setPreviewPath] = useState("");
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
   /** Workspace file shown in the unified preview dialog (null = closed). */
   const [filePreview, setFilePreview] = useState<string | null>(null);
@@ -133,10 +136,9 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
         if (generation !== navGenRef.current) return;
         setFrameStatus("timeout");
         setFrameError(err instanceof Error ? err.message : String(err));
-        onNotify(t.workspace.sessionFailed(err instanceof Error ? err.message : String(err)), "error");
       }
     },
-    [onNotify],
+    [],
   );
 
   /** Open a path (or a port) in the preview tab with the same generation guard. */
@@ -155,10 +157,9 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
       } catch (err) {
         if (generation !== navGenRef.current) return;
         setFrameError(err instanceof Error ? err.message : String(err));
-        onNotify(err instanceof Error ? err.message : String(err), "error");
       }
     },
-    [onNotify],
+    [],
   );
 
   /** Verify the companion cookie really works (used for the renewal timer only). */
@@ -483,6 +484,9 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
 
   const currentDef = TABS.find((t) => t.id === tab);
   const apps = TABS.filter((t) => canConfigure || t.id !== "api");
+  // The Dock scrolls where the apps do not all fit: keep the open one in sight.
+  const dock = useRef<HTMLElement>(null);
+  useEffect(() => { dock.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [open, tab, minimized]);
   const externalPath = tab === "terminal" ? (terminalId ? `/terminal?session_id=${encodeURIComponent(terminalId)}` : undefined) : currentDef?.path;
 
   return (
@@ -490,19 +494,19 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
       <header className="ws-head menubar">
         <span className="menubar-app">{minimized ? t.workspace.menubar.desktop : currentDef?.label}</span>
         {!minimized && externalPath && (
-          <button type="button" className="menubar-item" onClick={() => void openExternal(externalPath)}>
-            {t.workspace.menubar.newTab}
+          <button type="button" className="menubar-item" onClick={() => void openExternal(externalPath)} aria-label={t.workspace.window.openInNewTab} title={t.workspace.window.openInNewTab}>
+            <NavIcon name="external"/><span className="menubar-text">{t.workspace.window.openInNewTab}</span>
           </button>
         )}
         {holdsBrowser && (
           <button type="button" className="menubar-item" aria-expanded={tabsOpen} onClick={() => setTabsOpen((v) => !v)}>
-            {t.workspace.menubar.tabs}
+            <NavIcon name="tabs"/>{t.workspace.menubar.tabs}
           </button>
         )}
         <span className="menubar-spacer" />
         <time className="menubar-clock" dateTime={clock.iso}>{clock.label}</time>
-        <button type="button" className="menubar-item" onClick={onClose} aria-label={t.workspace.menubar.close} title={t.workspace.menubar.close}>
-          ✕
+        <button type="button" className="menubar-item menubar-close" onClick={onClose} aria-label={t.workspace.menubar.close} title={t.workspace.menubar.close}>
+          <NavIcon name="close"/>
         </button>
       </header>
 
@@ -525,6 +529,7 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
                 <button type="button" className="light zoom" aria-label={fullscreen ? t.workspace.window.exitFullscreen : t.workspace.window.fullscreen} title={fullscreen ? t.workspace.window.exitFullscreen : t.workspace.window.fullscreen} onClick={() => setFullscreen((v) => !v)} />
               </div>
               <span className="window-title">{currentDef?.label}</span>
+              <span className="window-about">{currentDef?.about}</span>
             </div>
             <div className="ws-body">
               {tab === "macTerminal" && <MacTerminal active={docVisible} onLinkMac={() => { setManagingPhones(true); void navigateTo("phone"); }} />}
@@ -544,26 +549,22 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
               {tab === "files" && <FilesTab canConfigure={canConfigure} notify={onNotify} onPreview={setFilePreview} />}
               {tab === "preview" && (
                 <div className="preview">
-                  <div className="row">
+                  <form className="ws-toolbar row" onSubmit={(e) => { e.preventDefault(); void openPreview(previewPath); }}>
                     <input
                       value={previewPath}
                       onChange={(e) => setPreviewPath(e.target.value)}
                       placeholder={t.workspace.preview.placeholder}
+                      aria-label={t.workspace.preview.placeholder}
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
                     />
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => void openPreview(previewPath)}
-                    >
-                      {t.workspace.preview.open}
+                    <button type="submit" className="primary" disabled={!previewPath.trim()}>{t.workspace.preview.open}</button>
+                    <button type="button" className="ghost icon-button" disabled={!previewPath.trim()} onClick={() => void openExternal(normalizePreviewTarget(previewPath))} aria-label={t.workspace.window.openInNewTab} title={t.workspace.window.openInNewTab}>
+                      <NavIcon name="external"/>
                     </button>
-                    <button type="button" className="ghost" onClick={() => void openExternal(normalizePreviewTarget(previewPath))}>
-                      {t.workspace.preview.newTab}
-                    </button>
-                  </div>
-                  <p className="muted tiny">
-                    {t.workspace.preview.proxyBefore}<code>/proxy/3000/</code>{t.workspace.preview.proxyAfter}
-                  </p>
+                  </form>
+                  {frameError && <LoadError text={frameError} onRetry={() => void openPreview(previewPath)}/>}
                   {previewSrc ? (
                     <iframe
                       key={previewSrc}
@@ -573,17 +574,16 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
                       onLoad={() => setSessionReady(true)}
                     />
                   ) : (
-                    <p className="muted">{t.workspace.preview.empty}</p>
+                    <EmptyState icon="globe" title={t.workspace.preview.emptyTitle}>
+                      {t.workspace.preview.empty}{" "}{t.workspace.preview.proxyBefore}<code>/proxy/3000/</code>{t.workspace.preview.proxyAfter}
+                    </EmptyState>
                   )}
                 </div>
               )}
-              {canConfigure && tab === "api" && <ApiTab notify={onNotify} />}
+              {canConfigure && tab === "api" && <ApiTab />}
               {tab === "phone" && (phoneAvailable && !managingPhones ? (
                 <div className="phone-app">
-                  <div className="phone-link-bar">
-                    <button type="button" className="ghost tiny" onClick={() => setManagingPhones(true)}>{t.phone.link.manage}</button>
-                  </div>
-                  <div className="phone-app-screen"><PhoneScreen active={docVisible} onNotify={onNotify} /></div>
+                  <PhoneScreen active={docVisible} onNotify={onNotify} action={<button type="button" className="ghost tiny" onClick={() => setManagingPhones(true)}>{t.phone.link.manage}</button>} />
                 </div>
               ) : (
                 <div className="phone-link-panel">
@@ -594,27 +594,39 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
               {TABS.find((t) => t.id === tab)?.kind === "frame" && (
                 <>
                   {holdsBrowser && (suspended || restoringBrowser) ? (
-                    <div className="frame-hint">
-                      <p>
-                        {restoringBrowser ? t.workspace.released.restoring : browserStatus?.lastErrorCode === "wake_failed" ? t.workspace.released.wakeFailed : t.workspace.released.released}
-                        {browserStatus?.restorePending ? t.workspace.released.restorePending : t.workspace.released.end}
-                      </p>
-                      <p className="muted tiny">{t.workspace.released.restoreNote}</p>
-                      <button
-                        type="button"
-                        className="primary"
-                        disabled={restoringBrowser}
-                        onClick={() =>
-                          void wakeBrowser().catch((err) => onNotify(err instanceof Error ? err.message : String(err), "error"))
+                    <div className="ws-state">
+                      <EmptyState
+                        icon="history"
+                        title={restoringBrowser ? t.workspace.released.restoring : browserStatus?.lastErrorCode === "wake_failed" ? t.workspace.released.wakeFailed : t.workspace.released.released}
+                        action={
+                          <button
+                            type="button"
+                            className="primary"
+                            disabled={restoringBrowser}
+                            onClick={() =>
+                              void wakeBrowser().catch((err) => onNotify(err instanceof Error ? err.message : String(err), "error"))
+                            }
+                          >
+                            {restoringBrowser ? t.workspace.released.retrying : t.workspace.released.retry}
+                          </button>
                         }
                       >
-                        {restoringBrowser ? t.workspace.released.retrying : t.workspace.released.retry}
-                      </button>
+                        {browserStatus?.restorePending ? `${t.workspace.released.restorePending} ` : ""}{t.workspace.released.restoreNote}
+                      </EmptyState>
                     </div>
                   ) : !docVisible ? (
-                    <p className="muted">{t.workspace.window.background}</p>
+                    <div className="ws-state"><EmptyState title={t.workspace.window.pausedTitle}>{t.workspace.window.background}</EmptyState></div>
                   ) : tab === "browser" && !attended ? (
-                    <p className="muted">{t.workspace.window.idle}</p>
+                    <div className="ws-state"><EmptyState title={t.workspace.window.pausedTitle}>{t.workspace.window.idle}</EmptyState></div>
+                  ) : frameError ? (
+                    <div className="ws-state" role="alert">
+                      <EmptyState
+                        title={t.workspace.window.openFailed(currentDef?.label ?? t.workspace.window.fallbackTitle)}
+                        action={<button type="button" className="primary" onClick={() => void navigateTo(tab)}>{t.workspace.window.retry}</button>}
+                      >
+                        {frameError}
+                      </EmptyState>
+                    </div>
                   ) : frameSrc && tab === "browser" ? (
                     <DesktopFrame
                       key={frameKey}
@@ -637,10 +649,9 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
                       }}
                     />
                   ) : (
-                    <p className="muted">{t.workspace.window.connecting}</p>
+                    <div className="ws-state ws-loading"><InlineLoading label={t.workspace.window.connecting}/></div>
                   )}
-                  {frameError && <div className="frame-hint error">{frameError}</div>}
-                  {frameStatus === "timeout" && (
+                  {frameStatus === "timeout" && !frameError && (
                     <div className="frame-hint">
                       {t.workspace.window.loadTimeout}
                       <button type="button" className="link" onClick={() => currentDef?.path && void openExternal(currentDef.path)}>
@@ -658,7 +669,7 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
         )}
       </div>
 
-      <nav className="dock" role="tablist" aria-label={t.workspace.apps.dock}>
+      <nav ref={dock} className="dock" role="tablist" aria-label={t.workspace.apps.dock}>
         {apps.map((t) => (
           <button
             key={t.id}
@@ -667,10 +678,9 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
             aria-label={t.label}
             aria-selected={tab === t.id && !minimized}
             className={`dock-item ${tab === t.id ? "running" : ""}`}
-            title={t.label}
             onClick={() => void navigateTo(t.id)}
           >
-            <AppIcon app={t.id} />
+            <AppIcon app={t.id} size={40} />
             <span className="dock-label">{t.label}</span>
           </button>
         ))}
@@ -784,7 +794,10 @@ function FilesTab({
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [editing, setEditing] = useState<{ path: string; content: string } | null>(null);
-  const [newName, setNewName] = useState("");
+  /** The name being typed for a new file or folder (null = the form is closed). */
+  const [newName, setNewName] = useState<string | null>(null);
+  /** Why the shown directory could not be read; the list above it is then an older one, or none. */
+  const [listError, setListError] = useState<{ text: string; dir: string } | null>(null);
 
   // Document tooling is optional for everything above; it only unlocks conversion.
   const [readiness, setReadiness] = useState<DocumentReadiness | null>(null);
@@ -810,14 +823,15 @@ function FilesTab({
         setEntries(data.files ?? []);
         setPath(shown);
         setDraft(shown);
+        setListError(null);
       } catch (err) {
         if (generation !== navGenRef.current) return;
-        notify(err instanceof Error ? err.message : String(err), "error");
+        setListError({ text: err instanceof Error ? err.message : String(err), dir: target });
       } finally {
         if (generation === navGenRef.current) setLoading(false);
       }
     },
-    [notify],
+    [],
   );
 
   useEffect(() => {
@@ -834,6 +848,24 @@ function FilesTab({
     },
     [load],
   );
+
+  /** Create an empty file or a folder in the directory shown now: a later navigation must not retarget the write. */
+  const create = (kind: "file" | "dir") => {
+    const name = newName?.trim();
+    if (!name) return;
+    const dir = path;
+    const generation = navGenRef.current;
+    void (async () => {
+      try {
+        if (kind === "file") await api.writeFile(`${dir}/${name}`, "");
+        else await api.mkdir(`${dir}/${name}`);
+        setNewName(null);
+        reloadIfUnchanged(generation, dir);
+      } catch (err) {
+        notify(err instanceof Error ? err.message : String(err), "error");
+      }
+    })();
+  };
 
   /** Stay where the user is and re-read the directory that is actually shown. */
   const refresh = useCallback(() => void load(path), [load, path]);
@@ -937,98 +969,70 @@ function FilesTab({
 
   return (
     <div className="files">
-      <div className="row">
-        <button type="button" className="ghost" onClick={() => navigate(parent)} disabled={path === "/"}>
-          {t.workspace.files.up}
-        </button>
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && navigate(draft)}
-          aria-label={t.workspace.files.currentDir}
-        />
-        <button type="button" className="ghost" onClick={refresh}>
-          {t.workspace.files.refresh}
-        </button>
-      </div>
-      <div className="row">
-        <input placeholder={t.workspace.files.newNamePlaceholder} value={newName} onChange={(e) => setNewName(e.target.value)} />
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => {
-            const name = newName.trim();
-            if (!name) return;
-            // The loaded directory, captured now: a later draft edit or a
-            // navigation must not retarget this write.
-            const dir = path;
-            const generation = navGenRef.current;
-            void (async () => {
-              try {
-                await api.writeFile(`${dir}/${name}`, "");
-                setNewName("");
-                reloadIfUnchanged(generation, dir);
-              } catch (err) {
-                notify(err instanceof Error ? err.message : String(err), "error");
-              }
-            })();
-          }}
-        >
-          {t.workspace.files.newFile}
-        </button>
-        <button
-          type="button"
-          className="ghost"
-          onClick={() => {
-            const name = newName.trim();
-            if (!name) return;
-            const dir = path;
-            const generation = navGenRef.current;
-            void (async () => {
-              try {
-                await api.mkdir(`${dir}/${name}`);
-                setNewName("");
-                reloadIfUnchanged(generation, dir);
-              } catch (err) {
-                notify(err instanceof Error ? err.message : String(err), "error");
-              }
-            })();
-          }}
-        >
-          {t.workspace.files.newDir}
-        </button>
-        {/* Same robust pattern as the chat composer: a real label opens the
-            native picker instead of a programmatic click on a hidden input. */}
-        <label className="file-button">
-          {t.workspace.files.upload}
+      <div className="ws-toolbar row">
+        <div className="files-path">
+          <button type="button" className="ghost icon-button" onClick={() => navigate(parent)} disabled={path === "/"} aria-label={t.workspace.files.up} title={t.workspace.files.up}>
+            <NavIcon name="up"/>
+          </button>
           <input
-            type="file"
-            className="file-input"
-            aria-label={t.workspace.files.uploadInput}
-            data-testid="workspace-upload-input"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              const dir = path;
-              const generation = navGenRef.current;
-              void (async () => {
-                try {
-                  const uploaded = await api.upload(file, dir);
-                  notify(t.workspace.files.uploaded(dir, uploaded.path));
-                  reloadIfUnchanged(generation, dir);
-                } catch (err) {
-                  notify(err instanceof Error ? err.message : String(err), "error");
-                }
-              })();
-            }}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && navigate(draft)}
+            aria-label={t.workspace.files.currentDir}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
           />
-        </label>
+          <button type="button" className="ghost icon-button" onClick={refresh} aria-label={t.workspace.files.refresh} title={t.workspace.files.refresh}>
+            <NavIcon name="refresh"/>
+          </button>
+        </div>
+        <div className="files-add">
+          <button type="button" className="ghost files-new-toggle" aria-expanded={newName !== null} onClick={() => setNewName((v) => (v === null ? "" : null))}>
+            <NavIcon name="plus"/>{t.workspace.files.new}
+          </button>
+          {/* Same robust pattern as the chat composer: a real label opens the
+              native picker instead of a programmatic click on a hidden input. */}
+          <label className="file-button">
+            <NavIcon name="upload"/>{t.workspace.files.upload}
+            <input
+              type="file"
+              className="file-input"
+              aria-label={t.workspace.files.uploadInput}
+              data-testid="workspace-upload-input"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                const dir = path;
+                const generation = navGenRef.current;
+                void (async () => {
+                  try {
+                    const uploaded = await api.upload(file, dir);
+                    notify(t.workspace.files.uploaded(dir, uploaded.path));
+                    reloadIfUnchanged(generation, dir);
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : String(err), "error");
+                  }
+                })();
+              }}
+            />
+          </label>
+        </div>
       </div>
 
-      <ul className="file-list">
-        {loading && <li><InlineLoading label={t.workspace.files.loading}/></li>}
-        {!loading && entries.length === 0 && <li className="muted">{t.workspace.files.empty}</li>}
+      {newName !== null && (
+        <div className="files-new row" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setNewName(null); } }}>
+          <input autoFocus placeholder={t.workspace.files.newNamePlaceholder} aria-label={t.workspace.files.newNamePlaceholder} value={newName} onChange={(e) => setNewName(e.target.value)} />
+          <button type="button" className="ghost" disabled={!newName.trim()} onClick={() => create("file")}>{t.workspace.files.newFile}</button>
+          <button type="button" className="ghost" disabled={!newName.trim()} onClick={() => create("dir")}>{t.workspace.files.newDir}</button>
+        </div>
+      )}
+
+      {listError && <LoadError text={t.workspace.files.listFailed(listError.text)} onRetry={() => navigate(listError.dir)} busy={loading}/>}
+      {loading && entries.length === 0 && <ListSkeleton label={t.workspace.files.loading} rows={5}/>}
+      {!loading && !listError && entries.length === 0 && <EmptyState icon="files" title={t.workspace.files.empty}>{t.workspace.files.emptyHint}</EmptyState>}
+      <ul className="file-list" aria-busy={loading || undefined}>
         {entries.map((entry) => {
           const kind = entry.is_directory ? null : workspaceFileKind(entry.path);
           const canConvert = entry.is_directory ? [] : convertTargetsFor(entry.path);
@@ -1056,9 +1060,9 @@ function FilesTab({
                     onPreview(entry.path);
                   }}
                 >
-                  {entry.is_directory ? "📁" : "📄"} {entry.name}
+                  <NavIcon name={entry.is_directory ? "files" : kind === "image" ? "image" : "file"}/><span>{entry.name}</span>
                 </button>
-                <span className="file-size">{entry.is_directory ? "" : formatSize(entry.size)}</span>
+                <span className="file-size">{[entry.is_directory ? "" : formatSize(entry.size), formatModified(entry.modified_time)].filter(Boolean).join(" · ")}</span>
               </div>
               <div className="file-actions">
                 {!entry.is_directory && (
@@ -1114,7 +1118,7 @@ function FilesTab({
                 )}
                 <button
                   type="button"
-                  className="link danger-text"
+                  className="link danger-text file-delete"
                   onClick={() => {
                     const label = entry.is_directory ? t.workspace.files.deleteDir : t.workspace.files.deleteFile;
                     if (!window.confirm(t.workspace.files.confirmDelete(label, entry.path))) return;
@@ -1149,10 +1153,10 @@ function FilesTab({
           aria-live="polite"
           ref={convertPanelRef}
         >
+          <strong className="docs-convert-name" title={convertPath}>
+            {t.workspace.convert.title(baseName(convertPath))}
+          </strong>
           <div className="row">
-            <strong className="docs-convert-name" title={convertPath}>
-              {t.workspace.convert.title(baseName(convertPath))}
-            </strong>
             <label className="field">
               <span>{t.workspace.convert.to}</span>
               <select value={format} onChange={(e) => setFormat(e.target.value)} disabled={converting}>
@@ -1179,7 +1183,7 @@ function FilesTab({
             </button>
           </div>
           {convertKind && <p className="muted tiny">{t.workspace.convert.currentKind(kindLabel(convertKind))}</p>}
-          {canConfigure && !ready && (
+          {!ready && !checking && (
             <p className="muted tiny">
               {readiness?.enabled === false
                 ? t.workspace.convert.disabled
@@ -1205,8 +1209,7 @@ function FilesTab({
       {editing && (
         <div className="editor">
           <div className="row">
-            <strong>{editing.path}</strong>
-            <span className="spacer" />
+            <strong className="editor-name" title={editing.path}>{baseName(editing.path)}</strong>
             <button
               type="button"
               className="primary"
@@ -1231,7 +1234,7 @@ function FilesTab({
               {t.workspace.files.close}
             </button>
           </div>
-          <textarea value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} spellCheck={false} />
+          <textarea value={editing.content} onChange={(e) => setEditing({ ...editing, content: e.target.value })} spellCheck={false} aria-label={baseName(editing.path)} />
         </div>
       )}
 
@@ -1239,23 +1242,12 @@ function FilesTab({
           missing toolchain only disables conversion. */}
       <details className="docs-processing" data-testid="docs-processing">
         <summary>
-          {t.workspace.docs.title}{" "}
-          <span className={`docs-badge ${ready ? "ok" : previewReady ? "warn" : "error"}`} data-testid="docs-readiness-badge">
+          <span>{t.workspace.docs.title}</span>
+          <span className={`docs-badge ${ready ? "ok" : ""}`} data-testid="docs-readiness-badge">
             {checking ? t.workspace.docs.checking : ready ? t.workspace.docs.allReady : previewReady ? t.workspace.docs.previewOnly : t.workspace.docs.notReady}
           </span>
         </summary>
-        <div className="row">
-          <span className="muted tiny">{t.workspace.docs.summary}</span>
-          <span className="spacer" />
-          <button type="button" className="ghost" onClick={() => void check(true)} disabled={checking}>
-            {t.workspace.docs.recheck}
-          </button>
-          {canConfigure && !ready && (
-            <button type="button" className="primary" onClick={() => void install()} disabled={installing || !readiness?.enabled}>
-              {installing ? t.workspace.docs.installing : t.workspace.docs.install}
-            </button>
-          )}
-        </div>
+        <p className="muted tiny">{t.workspace.docs.summary}</p>
         {readiness?.error && (
           <p className="banner warn" role="status">
             {readiness.error}
@@ -1265,11 +1257,9 @@ function FilesTab({
           <ul className="docs-checks">
             {capabilityRows.map((row) => (
               <li key={row.label}>
-                <span aria-hidden="true">{row.ok ? "✅" : "⬜"}</span> {row.label}
-                <details className="docs-detail">
-                  <summary>{t.workspace.docs.implementation}</summary>
-                  <code>{row.detail}</code>
-                </details>
+                <span className={`docs-check ${row.ok ? "ok" : ""}`}>{row.ok ? t.workspace.docs.available : t.workspace.docs.missing}</span>
+                <span>{row.label}</span>
+                <code>{row.detail}</code>
               </li>
             ))}
           </ul>
@@ -1277,14 +1267,26 @@ function FilesTab({
         <p className="muted tiny">
           {t.workspace.docs.note}
         </p>
+        <div className="row">
+          {canConfigure && !ready && (
+            <button type="button" className="primary" onClick={() => void install()} disabled={installing || !readiness?.enabled}>
+              {installing ? t.workspace.docs.installing : t.workspace.docs.install}
+            </button>
+          )}
+          <button type="button" className="ghost" onClick={() => void check(true)} disabled={checking}>
+            {t.workspace.docs.recheck}
+          </button>
+        </div>
       </details>
     </div>
   );
 }
 
-function ApiTab({ notify }: { notify: (message: string, level?: "info" | "error") => void }) {
+function ApiTab() {
   const [caps, setCaps] = useState<CapabilitiesResponse | null>(null);
   const [capsLoading, setCapsLoading] = useState(true);
+  const [capsError, setCapsError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [method, setMethod] = useState("GET");
   const [path, setPath] = useState("/v1/sandbox");
   const [body, setBody] = useState("");
@@ -1293,12 +1295,13 @@ function ApiTab({ notify }: { notify: (message: string, level?: "info" | "error"
 
   useEffect(() => {
     let cancelled = false;
+    setCapsLoading(true);
     void (async () => {
       try {
         const data = await api.capabilities();
-        if (!cancelled) setCaps(data);
+        if (!cancelled) { setCaps(data); setCapsError(null); }
       } catch (err) {
-        if (!cancelled) notify(err instanceof Error ? err.message : String(err), "error");
+        if (!cancelled) setCapsError(err instanceof Error ? err.message : String(err));
       } finally {
         if (!cancelled) setCapsLoading(false);
       }
@@ -1306,12 +1309,13 @@ function ApiTab({ notify }: { notify: (message: string, level?: "info" | "error"
     return () => {
       cancelled = true;
     };
-  }, [notify]);
+  }, [attempt]);
 
   return (
     <div className="caps">
       <div className="cap-groups">
-        {capsLoading && !caps && <p><InlineLoading label={t.workspace.api.loading}/></p>}
+        {capsError && <LoadError text={capsError} onRetry={() => setAttempt((n) => n + 1)} busy={capsLoading}/>}
+        {capsLoading && !caps && !capsError && <ListSkeleton label={t.workspace.api.loading}/>}
         {caps?.inventory.groups.map((group) => (
           <details key={group.id} open={group.id === "browser"}>
             <summary>
@@ -1360,13 +1364,13 @@ function ApiTab({ notify }: { notify: (message: string, level?: "info" | "error"
 
       <div className="explorer">
         <h4>{t.workspace.api.call}</h4>
-        <div className="row">
-          <select value={method} onChange={(e) => setMethod(e.target.value)}>
+        <div className="explorer-request">
+          <select aria-label={t.workspace.api.method} value={method} onChange={(e) => setMethod(e.target.value)}>
             {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
-          <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/v1/..." />
+          <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="/v1/..." aria-label={t.workspace.api.path} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           <button
             type="button"
             className="primary"
@@ -1390,7 +1394,7 @@ function ApiTab({ notify }: { notify: (message: string, level?: "info" | "error"
             {t.workspace.api.send}
           </button>
         </div>
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t.workspace.api.bodyPlaceholder} spellCheck={false} />
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder={t.workspace.api.bodyPlaceholder} aria-label={t.workspace.api.body} spellCheck={false} />
         {result !== null && <pre className="result">{result}</pre>}
 
         <h4>{t.workspace.api.mcpServers}</h4>
@@ -1434,4 +1438,14 @@ function formatSize(size: number | null): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
   return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** When a file last changed, today's as a time. The sandbox sends Unix seconds or a date string. */
+function formatModified(value: string | null): string {
+  if (!value) return "";
+  const at = new Date(Number.isFinite(Number(value)) ? Number(value) * 1000 : value);
+  if (Number.isNaN(at.getTime())) return "";
+  return at.toDateString() === new Date().toDateString()
+    ? at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+    : at.toLocaleDateString(locale);
 }

@@ -664,6 +664,45 @@ test.describe("unified 文件 tab", () => {
     await expect(pathInput).toHaveValue("/home/gem/workspace");
   });
 
+  test("creating asks for a name first, and a folder that cannot be read says so and can be retried", async ({ page }) => {
+    await mockDocuments(page, {
+      files: {
+        "/home/gem/workspace": [{ name: "uploads", path: "/home/gem/workspace/uploads", size: 0, is_directory: true }],
+        "/home/gem/workspace/uploads": [],
+      },
+    });
+    let fail = false;
+    await page.route((url) => url.pathname === "/api/files/list", (route) =>
+      fail ? route.fulfill({ status: 502, json: { error: "sandbox", message: "沙箱没有响应" } }) : route.fallback());
+    await mockConsole(page, { conversations: [makeConversation("conv_e2e_files_new", "文件")] });
+    await page.goto("/");
+    await openFiles(page);
+
+    const files = page.locator(".files");
+    await expect(files.getByRole("button", { name: "新建文件" })).toHaveCount(0);
+    await files.getByRole("button", { name: "新建", exact: true }).click();
+    await expect(files.getByRole("button", { name: "新建文件" })).toBeDisabled();
+    await files.getByPlaceholder("名称").fill("计划.md");
+    await files.getByRole("button", { name: "新建文件" }).click();
+    await expect(page.locator(".file-list .file-name", { hasText: "计划.md" })).toBeVisible();
+    await expect(files.getByPlaceholder("名称")).toHaveCount(0);
+    await files.getByRole("button", { name: "新建", exact: true }).click();
+    await files.getByPlaceholder("名称").fill("资料");
+    await files.getByRole("button", { name: "新建目录" }).click();
+    await expect(page.locator(".file-list li.is-directory", { hasText: "资料" })).toBeVisible();
+
+    // The failed folder is not shown as an empty one; retrying goes where the person was going.
+    fail = true;
+    await page.locator(".file-list .file-name", { hasText: "uploads" }).click();
+    await expect(files.getByRole("alert")).toContainText("沙箱没有响应");
+    await expect(files).not.toContainText("这个目录是空的");
+    fail = false;
+    await files.getByRole("alert").getByRole("button", { name: "重试" }).click();
+    await expect(files).toContainText("这个目录是空的");
+    await expect(page.locator(".files > .row input").first()).toHaveValue("/home/gem/workspace/uploads");
+    await expect(files.getByRole("alert")).toHaveCount(0);
+  });
+
   test("a long file name wraps its actions with no horizontal overflow on a phone", async ({ page }) => {
     const longName = "2026年第三季度财务分析与预算执行情况汇总报告最终版.docx";
     await mockDocuments(page, {
@@ -687,7 +726,7 @@ test.describe("unified 文件 tab", () => {
     expect((rowBox?.x ?? 0) + (rowBox?.width ?? 0)).toBeLessThanOrEqual(360);
 
     const nameClipped = await page
-      .locator(".file-list .file-name")
+      .locator(".file-list .file-name span")
       .first()
       .evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(nameClipped).toBe(true);
