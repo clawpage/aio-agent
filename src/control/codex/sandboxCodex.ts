@@ -429,9 +429,9 @@ export class SandboxCodexSession {
     }
     const { text, error, service, timedOut } = result;
     // A failure of the model service (usage limit, rate limit, outage) is only told as maintenance, as on a run;
-    // another reported reason is shown on the task instead of a generic "try again".
+    // another reported reason is shown on the task instead of a generic "try again", and so is one from the person's own key.
     if (error && service) this.#log.warn("model service failed dispatch", { error: error.slice(0, 300) });
-    if (error) throw new Error(service ? t().agent.turn.maintenance : t().agent.dispatch.failed(error));
+    if (error) throw new Error(service ? (this.#cfg.ownModel?.provider === "openai" ? t().agent.turn.ownKeyFailed(error) : t().agent.turn.maintenance) : t().agent.dispatch.failed(error));
     if (timedOut) throw new DispatchTimeoutError(Math.round(this.planTimeoutMs / 1000));
     return text;
   }
@@ -449,12 +449,12 @@ export class SandboxCodexSession {
 
   /**
    * One run of the account's knowledge maintainer (docs/TASK-KB.md): GPT-6.2 Sol at low
-   * effort for every account (a member's through its gateway, the owner's on its own
+   * effort for every account (a member's through its gateway, on its chosen model when it runs on its own OpenAI key, the owner's on its own
    * login), in a read-only ephemeral thread that may read the sandbox and use the given
    * read-only tools. It answers with text; only the control plane's kernel writes.
    */
   async maintainKb(prompt: string, developerInstructions: string, opts: { member: boolean; servers: Record<string, unknown>; timeoutMs: number }): Promise<{ text: string | null; error: string | null; timedOut?: boolean }> {
-    return this.#auxiliaryText(prompt, "low", opts.timeoutMs, developerInstructions, opts.member ? MEMBER_GPT_MODEL : undefined, undefined, opts.member ? undefined : MEMBER_GPT_MODEL, opts.servers);
+    return this.#auxiliaryText(prompt, "low", opts.timeoutMs, developerInstructions, opts.member ? (this.#cfg.ownModel?.provider === "openai" ? this.#cfg.memberModel : MEMBER_GPT_MODEL) : undefined, undefined, opts.member ? undefined : MEMBER_GPT_MODEL, opts.servers);
   }
 
   /** `ownModel` picks another model on the owner's own login; `requestedModel` goes through the gateway; `servers` are the only MCP servers the thread gets. */

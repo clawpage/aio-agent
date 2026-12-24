@@ -23,6 +23,7 @@ export default defineConfig({
     "**/support.spec.ts",
     "**/support-card.spec.ts",
     "**/daily-quota.spec.ts",
+    "**/model-keys.spec.ts",
     "**/image-zoom.spec.ts",
     "**/task-retry.spec.ts",
     "**/analytics.spec.ts",

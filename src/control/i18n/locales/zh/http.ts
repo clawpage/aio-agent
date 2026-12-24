@@ -190,6 +190,16 @@ export const http = {
     credentialsRequired: "请输入账号和密码",
     fillFailed: "没能填入，请稍后重试",
   },
+  modelKeys: {
+    badFormat: { openai: "请填写 OpenAI API key（以 sk- 开头）", anthropic: "请填写 Anthropic API key（以 sk-ant-api 开头），不能使用 Claude 订阅登录" },
+    rejected: "服务商拒绝了这个 key，请检查是否完整、是否仍然有效",
+    unreachable: "暂时连不上服务商，无法验证 key，请稍后再试",
+    noModels: "这个 key 用不了这里提供的任何模型",
+    noKey: "请先保存这个服务商的 API key",
+    badModel: "这个 key 不能使用该模型",
+    badEffort: "该模型不支持这个思考强度",
+    busy: "有任务正在执行，请等它完成或停止后再试",
+  },
   settings: {
     notObject: "设置必须是一个对象",
     nothingToSave: "缺少要保存的设置",

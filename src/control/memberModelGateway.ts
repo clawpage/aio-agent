@@ -9,6 +9,7 @@ import {GATEWAY_MARK_HEADER} from '../common/protocol.js';
 import {ClaudeCodeHarness,MEMBER_GATEWAY_TOKEN_KEY} from './claudeCode.js';
 import {MEMBER_CLAUDE_MODEL,MEMBER_EFFORT,MEMBER_EFFORTS,MEMBER_GPT_MODEL,SCHEDULE_MODEL} from './auth/policy.js';
 import type {ShareStore} from './share.js';
+import type {OwnModels} from './ownModels.js';
 import type {DecisionGateway} from './decision.js';
 import type {KbGateway} from './kb.js';
 import type {HaGateway} from './ha.js';
@@ -98,6 +99,9 @@ export function dropEarlierToolImages(input:unknown):void{
  * a member assigned GPT gets the Responses route, sent to ChatGPT with the control plane's own
  * login added here on the host; a member assigned Claude gets the Messages API on that model
  * with the owner's credential added here. Nothing else is forwarded.
+ *
+ * A member running on its own API key (ownModels.ts) gets that provider's route instead, as its
+ * executor asked and with only its own key added; one that fails is never retried on the platform's login.
  */
 export class MemberModelGateway {
   private tokens=new Map<string,string>();
@@ -106,6 +110,8 @@ export class MemberModelGateway {
   private server:http.Server|null=null;
   /** Today's use of a member's daily tokens (src/control/quota.ts); once used up, nothing more reaches a model. */
   quota?:(userId:string)=>Promise<QuotaStatus|null>;
+  /** Members' own API keys; without it only the platform's assignments are served. */
+  own?:OwnModels;
   constructor(private cfg:Config,private log:Logger,private share?:ShareStore,private decision?:DecisionGateway,private kb?:KbGateway,private schedule?:ScheduleGateway,private hostTokens?:Pick<HostTokenSource,'getTokens'|'invalidate'>,private image?:ImageGateway,private browser?:BrowserGateway,private ha?:HaGateway,private printer?:PrinterGateway,private macNative?:MacNativeGateway,private tts?:TtsGateway,private taskKb?:TaskKbGateway,private ios?:IosDeviceGateway,private envs?:EnvGateway,private ops?:OpsGateway){}
   provision(cfg:Config):void {
     fs.mkdirSync(cfg.dataDir,{recursive:true,mode:0o700});
@@ -138,11 +144,13 @@ export class MemberModelGateway {
       // Likewise its own iPhone.
       this.ios?.provision(cfg);
     }
-    if(cfg.memberModel===MEMBER_GPT_MODEL)this.gptUsers.add(cfg.runtimeUserId!);else this.gptUsers.delete(cfg.runtimeUserId!);
-    if(cfg.memberModel!==MEMBER_CLAUDE_MODEL){this.claudeModels.delete(cfg.runtimeUserId!);return;}
+    const assigned=cfg.assignedModel;
+    if(assigned===MEMBER_GPT_MODEL)this.gptUsers.add(cfg.runtimeUserId!);else this.gptUsers.delete(cfg.runtimeUserId!);
+    if(assigned===MEMBER_CLAUDE_MODEL)this.claudeModels.set(cfg.runtimeUserId!,assigned);else this.claudeModels.delete(cfg.runtimeUserId!);
+    // Any member may turn to its own Anthropic key later, so where keys are offered each gets the address; the route itself stays shut until then.
+    if(assigned!==MEMBER_CLAUDE_MODEL&&!this.own)return;
     const claudeSecret=path.join(cfg.dataDir,'claude.env');
     fs.writeFileSync(claudeSecret,`${MEMBER_GATEWAY_TOKEN_KEY}=${token}\n`,{mode:0o600});
-    this.claudeModels.set(cfg.runtimeUserId!,cfg.memberModel);
     cfg.claudeCode={...cfg.claudeCode,enabled:'on',secretsFile:claudeSecret,gatewayUrl:`http://host.docker.internal:${this.cfg.memberModelPort??4902}/u/${cfg.runtimeUserId}/anthropic`};
   }
   get port():number {return (this.server?.address() as {port:number}|null)?.port??this.cfg.memberModelPort??4902;}
@@ -179,7 +187,8 @@ export class MemberModelGateway {
       const match=/^\/u\/(user_[a-zA-Z0-9]+)\/v1\/responses$/.exec(req.url??'');
       const messages=/^\/u\/(user_[a-zA-Z0-9]+)\/anthropic(\/v1\/messages(?:\/count_tokens)?)(\?beta=true)?$/.exec(req.url??'');
       const userId=match?.[1]??messages?.[1];
-      const expected=userId&&((match&&this.gptUsers.has(userId))||(messages&&this.claudeModels.has(userId)))?this.tokens.get(userId):null;
+      const own=userId?this.own?.credential(userId,match?'openai':'anthropic'):undefined;
+      const expected=userId&&(own!==undefined||(match&&this.gptUsers.has(userId))||(messages&&this.claudeModels.has(userId)))?this.tokens.get(userId):null;
       const supplied=(req.headers.authorization??'').replace(/^Bearer /,'');
       if(req.method!=='POST'||!expected||!/^[a-f0-9]{64}$/.test(supplied)||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected))){res.writeHead(403).end();return;}
       const abort=new AbortController();res.on('close',()=>abort.abort());
@@ -190,12 +199,21 @@ export class MemberModelGateway {
         // A turn under way when the day's tokens run out stops at its next request, with an answer neither
         // client asks again after (Codex takes `usage_limit_reached` as final, Claude Code a 403); the task then
         // says when they come back.
-        const quota=messages?.[2].endsWith('/count_tokens')?null:await this.quota?.(userId!);
+        const quota=own!==undefined||messages?.[2].endsWith('/count_tokens')?null:await this.quota?.(userId!);
         if(quota?.exceeded){
           const message='The daily usage limit for this account has been reached.';
           res.writeHead(messages?403:429,{'content-type':'application/json','cache-control':'no-store'}).end(JSON.stringify(messages
             ?{type:'error',error:{type:'permission_error',message}}
             :{error:{type:'usage_limit_reached',code:'daily_limit',message,resets_at:Math.floor(quota.resetsAt/1000),resets_in_seconds:Math.max(0,Math.ceil((quota.resetsAt-Date.now())/1000))}}));
+          return;
+        }
+        if(own===null)throw new Error('The saved key cannot be read');
+        if(messages&&own){
+          const betas=String(req.headers['anthropic-beta']??'').split(',').map(b=>b.trim()).filter(b=>b&&b!==OAUTH_BETA);
+          const upstream=await fetch(this.own!.endpoint('anthropic')+messages[2]+(messages[3]??''),{method:'POST',signal:abort.signal,redirect:'error',body:JSON.stringify(input),
+            headers:{'content-type':'application/json','x-api-key':own,'anthropic-version':String(req.headers['anthropic-version']??'2023-06-01'),
+              ...(betas.length?{'anthropic-beta':betas.join(',')}:{}),...(req.headers['user-agent']?{'user-agent':String(req.headers['user-agent'])}:{})}});
+          await relay(upstream,res,this.log,userId!);
           return;
         }
         if(messages){
@@ -213,7 +231,11 @@ export class MemberModelGateway {
           return;
         }
         if(input.previous_response_id||input.conversation||input.background){res.writeHead(400).end();return;}
-        if(this.gptUsers.has(userId!)){
+        if(own||this.gptUsers.has(userId!)){
+          let target:string;const headers:Record<string,string>={'content-type':'application/json'};
+          if(own){
+            target=this.own!.endpoint('openai')+'/responses';headers.authorization=`Bearer ${own}`;input.store=false;
+          }else{
           // Fails closed (502) when the control plane has no ChatGPT login; there is nothing to fall back to.
           if(!this.hostTokens)throw new Error('Provider unavailable');
           const tokens=await this.hostTokens.getTokens();
@@ -224,11 +246,12 @@ export class MemberModelGateway {
           const effort=typeof asked==='string'&&MEMBER_EFFORTS.includes(asked)?asked:MEMBER_EFFORT;
           // Scheduled runs ask for Terra; anything else runs on the assigned model.
           input.model=input.model===SCHEDULE_MODEL?SCHEDULE_MODEL:MEMBER_GPT_MODEL;input.reasoning={...reasoning,effort};input.store=false;delete input.service_tier;
+          target=this.cfg.hostCodex.chatgptUrl.replace(/\/$/,'')+'/responses';headers.authorization=`Bearer ${tokens.accessToken}`;headers['chatgpt-account-id']=tokens.chatgptAccountId;
+          }
           dropEarlierToolImages(input.input);
-          const headers:Record<string,string>={'content-type':'application/json',authorization:`Bearer ${tokens.accessToken}`,'chatgpt-account-id':tokens.chatgptAccountId};
           for(const [name,value] of Object.entries(req.headers))if(typeof value==='string'&&CODEX_HEADERS.test(name))headers[name]=value;
-          const target=this.cfg.hostCodex.chatgptUrl.replace(/\/$/,'')+'/responses',payload=JSON.stringify(input);
-          const ask=()=>fetch(target,{method:'POST',headers,body:payload,signal:abort.signal});
+          const payload=JSON.stringify(input);
+          const ask=()=>fetch(target,{method:'POST',headers,body:payload,signal:abort.signal,redirect:own?'error':'follow'});
           let upstream=await ask();
           for(let attempt=0,waited=0;upstream.status===429&&attempt<RATE_LIMIT_TRIES;attempt++){
             const text=await upstream.text();
@@ -238,7 +261,7 @@ export class MemberModelGateway {
             await pause(wait,abort.signal);waited+=wait;upstream=await ask();
           }
           // A rejected token is fetched afresh on the next request.
-          if(upstream.status===401)this.hostTokens.invalidate();
+          if(upstream.status===401&&!own)this.hostTokens!.invalidate();
           await relay(upstream,res,this.log,userId!);
           return;
         }

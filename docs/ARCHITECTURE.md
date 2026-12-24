@@ -127,7 +127,7 @@ member 不显示配置/模型/提示原文。这里的隐藏指产品配置及�
 `UserRuntimes` 按服务器查证的账号身份选择完整运行环境，禁止客户端指定容器、端口、目录或上游。
 member 使用独立容器和三个独立卷、独立宿主任务 DB / SOUL / 缓存、独立网络和工作区路径（同一工作区域名下的 `/u/<用户名>/`，owner 同样是 `/u/owner`，兼容旧的 `/u/<账号散列>/`；不带前缀的子资源按工作区会话的账号路由；容器与卷名仍用账号散列）。主控制台同样按 `/u/<用户名>` 区分地址，登录状态仍是整站一个会话。所有沙箱容器（owner 在内）内存上限默认 2 GB（`--memory 2g`，交换区合计 4 GB），节点可用 sandboxd 的 `PA_SANDBOXD_MEMORY`（如 `4g`）改成自己的值；member 另限 2 核 CPU、1024 个进程。改上限只影响新建的容器，已有容器用 `docker update --memory 2g --memory-swap 4g <容器>` 在线生效，无需重建。
 HTTP、SSE、WebSocket、文件预览、上传、终端与浏览器都走同一账号绑定。工作区票据继承主站登录身份，且只能在该账号对应域名消费。
-成员模型网关只转发账号分配的那一个模型：GPT 成员仅允许 POST responses（发往 ChatGPT，模型固定、强制 high / store=false，拒绝 previous_response_id、conversation 和后台请求），Claude 成员仅允许 Messages；控制面的 ChatGPT 登录与 owner 的 Claude 凭据留在宿主，成员只有独立能力凭据。
+成员模型网关只转发账号分配的那一个模型：GPT 成员仅允许 POST responses（发往 ChatGPT，模型固定、强制 high / store=false，拒绝 previous_response_id、conversation 和后台请求），Claude 成员仅允许 Messages；控制面的 ChatGPT 登录与 owner 的 Claude 凭据留在宿主，成员只有独立能力凭据。改用自己 API key 的成员（`ownModels.ts`）由网关附加其本人的 key 发往对应服务商，失败时不回退到平台登录。
 容器不挂载宿主路径或 Docker socket，丢弃 NET_RAW，原本不授予 NET_ADMIN。可信只读网络守卫通过共享目标网络命名空间原子安装 IPv4/IPv6 规则；不在用户可写容器中执行提权代码。仅模型网关是私网出口例外；其他私网/宿主地址被拒绝。
 旧共享环境的 member 数据不自动复制，新账号从空环境开始。旧测试数据清理须明确授权，owner 原有卷不迁移。此设计仍依赖 Docker/宿主内核边界，不等于独立虚拟机。
 

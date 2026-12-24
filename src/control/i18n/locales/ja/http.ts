@@ -189,6 +189,16 @@ export const http: typeof zh = {
     credentialsRequired: "アカウントとパスワードを入力してください",
     fillFailed: "入力できませんでした。しばらくしてから再試行してください",
   },
+  modelKeys: {
+    badFormat: { openai: "OpenAI の API キー（sk- で始まるもの）を入力してください", anthropic: "Anthropic の API キー（sk-ant-api で始まるもの）を入力してください。Claude のサブスクリプションのログインは使えません" },
+    rejected: "このキーはプロバイダーに拒否されました。欠けがないか、有効なままかを確認してください",
+    unreachable: "キーを確認するためにプロバイダーへ接続できませんでした。しばらくしてからもう一度お試しください",
+    noModels: "このキーでは、ここで選べるモデルをどれも使えません",
+    noKey: "先にこのプロバイダーの API キーを保存してください",
+    badModel: "このキーではそのモデルを使えません",
+    badEffort: "そのモデルはこの思考の強さに対応していません",
+    busy: "実行中のタスクがあります。終わるのを待つか停止してから、もう一度お試しください",
+  },
   settings: {
     notObject: "設定はオブジェクトにしてください",
     nothingToSave: "保存する設定がありません",

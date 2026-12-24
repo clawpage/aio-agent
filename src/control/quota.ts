@@ -33,6 +33,11 @@ export function quotaWindow(now = Date.now()): { start: number; resetsAt: number
   return { start: instant(day + RESET_HOUR * 3_600_000), resetsAt: instant(day + DAY + RESET_HOUR * 3_600_000) };
 }
 
+/** Leaves out what ran on the member's own key; a ledger from before own keys has no such column and nothing to leave out. */
+export function platformOnly(db: Db): string {
+  return (db.prepare('PRAGMA table_info(token_usage)').all() as Array<{ name: string }>).some(c => c.name === 'own') ? ' AND own=0' : '';
+}
+
 /**
  * An account's use of today's quota, from its own ledger (src/control/usage.ts). Counting began when
  * the limit came in (`quota_started`), so nothing before it counts.
@@ -40,7 +45,7 @@ export function quotaWindow(now = Date.now()): { start: number; resetsAt: number
 export function quotaStatus(db: Db, now = Date.now()): QuotaStatus {
   const { start, resetsAt } = quotaWindow(now);
   const started = (db.prepare("SELECT value FROM token_usage_meta WHERE key='quota_started'").get() as { value: number } | undefined)?.value ?? now;
-  const used = (db.prepare('SELECT COALESCE(SUM(input+output),0) n FROM token_usage WHERE created_at>=?').get(Math.max(start, started)) as { n: number }).n;
+  const used = (db.prepare(`SELECT COALESCE(SUM(input+output),0) n FROM token_usage WHERE created_at>=?${platformOnly(db)}`).get(Math.max(start, started)) as { n: number }).n;
   return { limit: DAILY_TOKEN_LIMIT, used, resetsAt, exceeded: used >= DAILY_TOKEN_LIMIT };
 }
 

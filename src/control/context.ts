@@ -30,6 +30,7 @@ import type { Vault } from "./vault.js";
 import type { Analytics } from "./analytics.js";
 import type { TaskKbMaintainer } from "./taskKb/maintainer.js";
 import type { SharedKbs } from "./taskKb/shared.js";
+import type { OwnModels } from "./ownModels.js";
 import type { SignupCodes } from "./auth/signupCode.js";
 import type { AccountCodes } from "./auth/accountCode.js";
 
@@ -70,6 +71,10 @@ export interface AppContext {
   idle?: SandboxIdle;
   /** The account's knowledge maintainer (docs/TASK-KB.md). */
   taskKb?: TaskKbMaintainer;
+  /** Members' own model keys (ownModels.ts); on the root runtime only. */
+  ownModels?: OwnModels;
+  /** Change what a member's tasks run on; false while a task of it runs (UserRuntimes.changeOwnModel). */
+  changeOwnModel?: (userId: string, change: () => void) => Promise<boolean>;
   /** Shared knowledge bases (docs/SHARED-KB.md); one for every runtime, owned by the owner runtime. */
   sharedKb?: SharedKbs;
   /** Editor and notebook servers started on use; absent in runtimes built by hand in tests. */

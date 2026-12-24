@@ -333,11 +333,11 @@ export class TaskService {
         return envBrief(this.#envs(this.ownerId(row)), row.schedule_id ? null : row.client_platform) || null;
     }
     /** A member's daily tokens (src/control/quota.ts): once used up, no new turn starts until the day turns over. */
-    setQuota(status: (() => QuotaStatus) | null): void { this.#quota = status; }
+    setQuota(status: (() => QuotaStatus | null) | null): void { this.#quota = status; }
     /** When the person last had the console open (their sessions, kept in the main database); null when unknown. */
     setLastOpened(at: (() => number | null) | null): void { this.#lastOpened = at; }
     #lastOpened: (() => number | null) | null = null;
-    #quota: (() => QuotaStatus) | null = null;
+    #quota: (() => QuotaStatus | null) | null = null;
     /** Today's use of the daily tokens; null for an account without a limit (the owner). */
     quota(): QuotaStatus | null { return this.#quota?.() ?? null; }
     /** The day's tokens are used up: when they come back. */

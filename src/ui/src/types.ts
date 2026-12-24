@@ -510,3 +510,10 @@ export interface KbInvite { id: string; createdBy: string; createdAt: number; ex
 export interface KbInvitePreview { library: string; name: string; inviter: string; member: boolean; members: number }
 export interface KbRuleVersion { version: number; text: string; by: string; at: number; restoredFrom: number | null }
 export interface KbChange { id: number; by: string; kind: "maintainer" | "edit" | "undo" | "restore"; summary: string; undoes: number | null; at: number; rows: number; undone: boolean }
+
+export type KeyProvider = "openai" | "anthropic";
+/** A member's own model keys (`hint`: the last four characters) and what its tasks run on; `choice` null is the platform. */
+export interface ModelKeys {
+  choice: { provider: KeyProvider; model: string; effort: string | null } | null;
+  keys: Record<KeyProvider, { hint: string; updatedAt: number; models: Array<{ id: string; name: string; efforts: string[] }> } | null>;
+}

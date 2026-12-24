@@ -6,6 +6,7 @@ import { AndroidSettings, useAndroidEntry } from "./AndroidSettings";
 import { SettingsPages, type SettingsSection } from "./SettingsLayout";
 import { ProfileSettings } from "./ProfileSettings";
 import { SecuritySettings } from "./SecuritySettings";
+import { ModelKeySettings } from "./ModelKeySettings";
 import type { Profile } from "../types";
 import { api } from "../api";
 import { InlineLoading } from "./Brand";
@@ -33,11 +34,12 @@ export function LanguagePicker() {
  */
 function QuotaSettings() {
   const [quota, setQuota] = useState<{ percent: number; resetsAt: number } | null | undefined>(undefined);
-  useEffect(() => { void api.quota().then(q => setQuota(q.limited ? q : null), () => setQuota(null)); }, []);
+  const [ownKey, setOwnKey] = useState(false);
+  useEffect(() => { void api.quota().then(q => { setQuota(q.limited ? q : null); setOwnKey(!q.limited && q.ownKey === true); }, () => setQuota(null)); }, []);
   return <section className="settings-card" aria-label={t.settings.quota.title}>
     <div className="settings-section-head"><h3>{t.settings.quota.title}</h3></div>
-    <div className="quota-meter"><progress max={100} value={quota?.percent ?? 0} aria-label={t.settings.quota.title}/>
-      {quota === undefined ? <InlineLoading label={t.common.loading}/> : <strong>{quota ? `${quota.percent}%` : "—"}</strong>}</div>
+    {ownKey ? <p className="muted tiny">{t.settings.quota.ownKey}</p> : <div className="quota-meter"><progress max={100} value={quota?.percent ?? 0} aria-label={t.settings.quota.title}/>
+      {quota === undefined ? <InlineLoading label={t.common.loading}/> : <strong>{quota ? `${quota.percent}%` : "—"}</strong>}</div>}
     {quota && quota.percent >= 100 && <p className="muted tiny" role="status">{t.settings.quota.exceeded(new Date(quota.resetsAt).toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }))}</p>}
   </section>;
 }
@@ -50,6 +52,7 @@ export function MemberSettings({ section, onOpen, onBack, onProfile, onLogout }:
     { id: "profile", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
     ...(iphone ? [{ id: "iphone", title: t.app.iphone.label, page: () => <IphoneSettings/> }] : []),
     ...(android ? [{ id: "android", title: t.app.android.label, page: () => <AndroidSettings/> }] : []),
+    { id: "models", title: t.settings.modelKeys.title, page: () => <ModelKeySettings/> },
     { id: "security", title: t.settings.security.title, page: () => <SecuritySettings/> },
     { id: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },
   ];

@@ -25,6 +25,13 @@ interface BridgeModelSpec {
   inputModalities: string[];
 }
 const BRIDGE_MODEL_SPECS: Record<string, BridgeModelSpec> = {
+  "gpt-6.3-astra": {
+    displayName: "GPT-6.3 Astra",
+    description: () => t().agent.models.bridgeChatgpt,
+    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"],
+    defaultReasoningEffort: "low",
+    inputModalities: ["text", "image"],
+  },
   "gpt-6.2-sol": {
     displayName: "GPT-6.2 Sol",
     description: () => t().agent.models.bridgeChatgpt,
@@ -42,7 +49,7 @@ const BRIDGE_MODEL_SPECS: Record<string, BridgeModelSpec> = {
 };
 
 /** Metadata for one gateway model id; unknown ids get the conservative defaults. */
-function bridgeModelSpec(model: string): BridgeModelSpec {
+export function bridgeModelSpec(model: string): BridgeModelSpec {
   return (
     BRIDGE_MODEL_SPECS[model] ?? {
       displayName: model,
@@ -102,9 +109,9 @@ export class BridgeModel {
     this.#log = log.child("bridge-model");
   }
 
-  /** Resolved once per process; every later read reuses the same decision. */
+  /** The credential is resolved once per process; the models follow what the account runs on (tenants.ts). */
   status(): BridgeStatus {
-    if (this.#status) return this.#status;
+    if (this.#status) return { ...this.#status, models: this.#cfg.bridge.models };
     const b = this.#cfg.bridge;
     const setting = parseEnabledSetting(b.enabled);
     const base = {

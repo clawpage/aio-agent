@@ -245,7 +245,7 @@ export const api = {
   /** `email` only for an account without one: the code goes there and the change binds it. `retryAfter` is in seconds. */
   sendPasswordCode: (email?: string) => request<{ ok: boolean; retryAfter: number }>("/api/account/password/code", { method: "POST", body: email ? { email } : {} }),
   changePassword: (password: string, code: string, email?: string) => request<{ ok: boolean; email: string }>("/api/account/password", { method: "POST", body: { password, code, ...(email ? { email } : {}) } }),
-  quota: () => request<{ limited: false } | { limited: true; percent: number; resetsAt: number }>("/api/account/quota", { cache: "no-store" }),
+  quota: () => request<{ limited: false; ownKey?: boolean } | { limited: true; percent: number; resetsAt: number }>("/api/account/quota", { cache: "no-store" }),
   setAccountLocale: (next: Locale) => request<{ ok: true }>("/api/account/locale", { method: "PUT", body: { locale: next }, keepalive: true }),
   /** The language this console opened in; the account takes it once, and never over a choice made in settings. */
   syncAccountLocale: (current: Locale) => request<{ ok: true; applied: boolean }>("/api/account/locale", { method: "PUT", body: { locale: current, sync: true } }),
@@ -260,6 +260,11 @@ export const api = {
   /** The person's own tabs: links opened from a reply. */
   personBrowserPointer: (tab: string, input: PointerInput) => request<PointerResult>("/api/browser/person/pointer", { method: "POST", body: { tab, ...input } }),
   personBrowserClose: (tab: string) => request<{ closed: string }>("/api/browser/person/close", { method: "POST", body: { tab } }),
+  /** A member's own model keys (BYOK) and what its tasks run on. A key goes up once and never comes back. */
+  modelKeys: () => request<import("./types").ModelKeys>("/api/model-keys", { cache: "no-store" }),
+  modelKeySave: (provider: import("./types").KeyProvider, key: string) => request<import("./types").ModelKeys>(`/api/model-keys/${provider}`, { method: "PUT", body: { key } }),
+  modelKeyDelete: (provider: import("./types").KeyProvider) => request<import("./types").ModelKeys>(`/api/model-keys/${provider}`, { method: "DELETE" }),
+  modelChoice: (choice: { provider: null } | NonNullable<import("./types").ModelKeys["choice"]>) => request<import("./types").ModelKeys>("/api/model-keys/choice", { method: "PUT", body: choice }),
   /** Answer a task's sign-in request from the vault: a saved account, or one typed now (saved unless `save` is false). */
   taskBrowserLogin: (id: string, tab: string, account: { entryId: string } | { username: string; password: string; save: boolean } | { method: "google"; username: string; save: boolean }) =>
     request<{ result: string; error?: string }>(`/api/tasks/${encodeURIComponent(id)}/browser/login`, { method: "POST", body: { tab, ...account } }),

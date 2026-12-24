@@ -20,7 +20,7 @@ const CREDENTIAL_KEYS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as cons
 /** A member sandbox authenticates to the member gateway with its own token under this name. */
 export const MEMBER_GATEWAY_TOKEN_KEY = "ANTHROPIC_AUTH_TOKEN";
 
-const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+export const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 /**
  * Models offered on the Claude Code harness. The effort default is left null:
@@ -28,7 +28,7 @@ const CLAUDE_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
  * control plane does not claim to know. Names and descriptions are shown in
  * the console's language (agent.models in the catalog).
  */
-const CLAUDE_MODELS: Array<{ id: string; name: string; description: "claudeOpus" | "claudeSonnet" | "claudeFable" }> = [
+export const CLAUDE_MODELS: Array<{ id: string; name: string; description: "claudeOpus" | "claudeSonnet" | "claudeFable" }> = [
   { id: "claude-opus-5-5", name: "Claude Opus 5.5", description: "claudeOpus" },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", description: "claudeSonnet" },
   { id: "claude-fable-5-2", name: "Claude Fable 5.2", description: "claudeFable" },
@@ -61,9 +61,9 @@ export interface ClaudeCodeStatus {
  * private file, and only ever reaches the owner sandbox through a `docker exec`
  * child environment, never argv, logs, the database or the browser.
  *
- * A member runtime gets the harness only when its assigned model is a Claude
- * model; its sandbox then holds just that member's gateway token and address.
- * The member gateway adds the owner's credential on the host.
+ * A member runtime runs it only for the Claude model it is assigned or chose on
+ * its own Anthropic key (ownModels.ts); its sandbox holds just that member's
+ * gateway token and address, and the member gateway adds the credential on the host.
  */
 export class ClaudeCodeHarness {
   #cfg: Config;

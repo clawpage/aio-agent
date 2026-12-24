@@ -189,6 +189,16 @@ export const http: typeof zh = {
     credentialsRequired: "請輸入帳號和密碼",
     fillFailed: "沒能填入，請稍後重試",
   },
+  modelKeys: {
+    badFormat: { openai: "請填寫 OpenAI API key（以 sk- 開頭）", anthropic: "請填寫 Anthropic API key（以 sk-ant-api 開頭），不能使用 Claude 訂閱登入" },
+    rejected: "服務商拒絕了這個 key，請檢查是否完整、是否仍然有效",
+    unreachable: "暫時連不上服務商，無法驗證 key，請稍後再試",
+    noModels: "這個 key 用不了這裡提供的任何模型",
+    noKey: "請先儲存這個服務商的 API key",
+    badModel: "這個 key 不能使用該模型",
+    badEffort: "該模型不支援這個思考強度",
+    busy: "有任務正在執行，請等它完成或停止後再試",
+  },
   settings: {
     notObject: "設定必須是一個物件",
     nothingToSave: "缺少要儲存的設定",

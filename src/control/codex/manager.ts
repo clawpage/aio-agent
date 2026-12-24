@@ -875,7 +875,7 @@ export class AgentManager {
    * and a GPT member runs only while the control plane has its own ChatGPT login.
    */
   #memberRuns(model: string): boolean {
-    return !!this.#claudeCode?.owns(model) || ((this.#bridge?.providerForModel(model) ?? "openai") !== "openai" && this.#cfg.hostCodex.enabled);
+    return !!this.#claudeCode?.owns(model) || ((this.#bridge?.providerForModel(model) ?? "openai") !== "openai" && (this.#cfg.hostCodex.enabled || this.#cfg.ownModel?.provider === "openai"));
   }
 
   /** A member's turn: a scheduled run keeps Terra at the effort chosen for it; anything else runs as assigned. */
@@ -1264,7 +1264,7 @@ export class AgentManager {
       throw err;
     }
     ctx.codexTurnId = codexTurnId;
-    this.#db.prepare("UPDATE turns SET codex_turn_id = ? WHERE id = ?").run(codexTurnId, turn.id);
+    this.#db.prepare("UPDATE turns SET codex_turn_id = ?, own_key_id = ? WHERE id = ?").run(codexTurnId, this.#cfg.ownModel?.keyId ?? null, turn.id);
     // `bridged`: a restart of the control plane would not cut this turn off (deploy/aio.mjs busy reads it).
     this.#appendEvent(conversation.id, turn.id, "turn.codex_started", { turnId: turn.id, codexTurnId, bridged: this.#codex.reattaches === true });
 
@@ -1372,6 +1372,8 @@ export class AgentManager {
     // Held like a running turn: a message that arrives now queues behind the compaction.
     this.#compacting.add(conversationId);
     try {
+      // A member that moved to another key or model since then gets a new thread next; this one is left alone.
+      if (isMember(this.#db, conversation.owner_id) && this.#threadPlan(conversation, this.#memberTurnSettings(undefined).model, null).startsFresh) return;
       const { developerInstructions, browserTask } = this.#threadSettings(conversation);
       await this.#codex.resumeThread(threadId, developerInstructions, browserTask);
       const status = await this.#codex.compactThread(threadId);
@@ -1443,10 +1445,13 @@ export class AgentManager {
     // fresh. Resuming carries that model's encrypted reasoning into the request,
     // and ChatGPT refused one such follow-up outright ("model 'gpt-6.1-sol' is not
     // enabled in rustponsesapi") for a thread last run on gpt-6-sol.
-    const lastModel = conversation.codex_thread_id && desiredProvider === currentProvider
-      ? (this.#db.prepare("SELECT model FROM turns WHERE conversation_id = ? AND id <> ? AND codex_turn_id IS NOT NULL ORDER BY created_at DESC LIMIT 1").get(conversation.id, turnId ?? "") as { model: string | null } | undefined)?.model ?? null
+    // So does one whose last turn ran on another credential (the platform's or a member's own key): the encrypted
+    // reasoning in it opens only for the account that made it.
+    const last = conversation.codex_thread_id && desiredProvider === currentProvider
+      ? (this.#db.prepare("SELECT model, own_key_id FROM turns WHERE conversation_id = ? AND id <> ? AND codex_turn_id IS NOT NULL ORDER BY created_at DESC LIMIT 1").get(conversation.id, turnId ?? "") as { model: string | null; own_key_id: string | null } | undefined) ?? null
       : null;
-    return { desiredProvider, currentProvider, startsFresh: crossesHarness || (lastModel !== null && lastModel !== model) };
+    const switched = last !== null && ((last.model !== null && last.model !== model) || last.own_key_id !== (this.#cfg.ownModel?.keyId ?? null));
+    return { desiredProvider, currentProvider, startsFresh: crossesHarness || switched };
   }
 
   /**
@@ -1883,7 +1888,8 @@ export class AgentManager {
         const info = turn.error?.codexErrorInfo;
         if (modelServiceFailed(info)) {
           this.#log.warn("model service failed a turn", { turnId: turn.id, info: JSON.stringify(info).slice(0, 200), error: String(turn.error?.message ?? "").slice(0, 300) });
-          this.#turnErrors.set(turn.id, t().agent.turn.maintenance);
+          // On the person's own key it is theirs to act on (a revoked key, no credit left).
+          this.#turnErrors.set(turn.id, this.#cfg.ownModel ? t().agent.turn.ownKeyFailed(String(turn.error?.message ?? "").slice(0, 300)) : t().agent.turn.maintenance);
         } else if (typeof turn.error?.message === "string" && turn.error.message) this.#turnErrors.set(turn.id, turn.error.message);
         this.#completedTurns.set(turn.id, { status: turn.status ?? "completed" });
         const waiter = this.#completionWaiters.get(turn.id);
@@ -1915,6 +1921,12 @@ export class AgentManager {
     // persisted ahead of the (dropped) started/completed marker.
     this.#flushDeltas();
     if (ITEM_LIFECYCLE_METHODS.has(method) && this.#hasIdenticalItemEvent(route.conversationId, route.turnId, method, params)) {
+      return;
+    }
+    // The console tells a model service error only as maintenance; on the person's own key it is given in words, as the failed turn's is.
+    const failure = p.error as { message?: unknown } | null | undefined;
+    if (method === "error" && this.#cfg.ownModel && p.willRetry !== true && typeof failure?.message === "string") {
+      this.#appendEvent(route.conversationId, route.turnId, method, { threadId: p.threadId, turnId: p.turnId, message: t().agent.turn.ownKeyFailed(failure.message.slice(0, 300)) });
       return;
     }
     this.#appendEvent(route.conversationId, route.turnId, method, params);

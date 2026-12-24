@@ -387,6 +387,18 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_created ON tasks(created_at);
 
+-- Members' own model provider keys (ownModels.ts), in the central database; secret is AES-256-GCM, its key is not in this file.
+CREATE TABLE IF NOT EXISTS model_keys (
+  id TEXT NOT NULL UNIQUE,
+  user_id TEXT NOT NULL,
+  provider TEXT NOT NULL CHECK (provider IN ('openai','anthropic')),
+  secret TEXT NOT NULL,
+  hint TEXT NOT NULL,
+  models_json TEXT,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, provider)
+);
+
 -- The password vault: accounts the agent may sign in with; secret is AES-256-GCM, its key is not in this file.
 CREATE TABLE IF NOT EXISTS vault_entries (
   id TEXT PRIMARY KEY,
@@ -669,6 +681,8 @@ END;`);
   if (!columns.includes("model")) {
     db.exec("ALTER TABLE turns ADD COLUMN model TEXT");
   }
+  // The member's own key a turn ran on (its id); NULL: the platform's login.
+  if (!columns.includes("own_key_id")) db.exec("ALTER TABLE turns ADD COLUMN own_key_id TEXT");
   // Which Codex provider a conversation's thread currently runs on. NULL means
   // the ChatGPT provider, which is what every conversation predating the
   // optional bridge used.

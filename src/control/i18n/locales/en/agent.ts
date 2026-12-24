@@ -21,6 +21,7 @@ export const agent: typeof zh = {
         outcomeUnknownNotice: (cause: string) => `${cause}; the outcome of this run is unknown and it may already have acted. A task carries on by itself in a new turn, checking first what already took effect; otherwise check the files and processes in the sandbox before sending it again.`,
         checkSandbox: (message: string) => `${message}. A task carries on by itself in a new turn, checking first what already took effect; otherwise check the files and processes in the sandbox before sending it again.`,
         maintenance: "The service is under maintenance. Please try again later",
+        ownKeyFailed: (reason: string) => `The model service refused your API key's request: ${reason}`,
         failed: (reason: string) => `Run failed: ${reason}`,
         codexEnded: (status: string) => `The Codex turn ended with status: ${status}`,
         stopTimedOut: (minutes: number) => `Still not finished ${minutes} ${minutes === 1 ? "minute" : "minutes"} after the stop request`,

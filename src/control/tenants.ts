@@ -7,6 +7,7 @@ import {bootstrap, startSandboxRuntime, startRuntimeRecovery, startSandboxIdle, 
 import {startTaskNotifications} from './push.js';
 import {startVaultAutofill} from './vault.js';
 import {quotaStatus} from './quota.js';
+import type {OwnModel} from './ownModels.js';
 import type {MemberModelGateway} from './memberModelGateway.js';
 import {getUser} from './auth/owner.js';
 import {SessionStore} from './auth/sessions.js';
@@ -19,18 +20,33 @@ import type {ContainerState} from './sandbox/container.js';
 import {feedTimeFor} from './tasks/service.js';
 import {syncProfileMemory} from './profile.js';
 
+/**
+ * What a member runs on: its own key when it chose one (ownModels.ts), the administrator's assignment
+ * otherwise. The runtime reads these fields as each turn starts, so they may change under it while nothing runs.
+ */
+export function applyMemberModel(cfg:Config,assigned:{model:string;effort?:string},own:OwnModel|null):void {
+  cfg.assignedModel=assigned.model;
+  cfg.memberModel=cfg.agent.defaultModel=own?.model??assigned.model;
+  // Absent is Auto.
+  cfg.memberEffort=own?own.effort??undefined:assigned.effort;
+  cfg.ownModel=own?{provider:own.provider,keyId:own.keyId}:undefined;
+  // What Codex may run. On the platform's GPT also Terra, for scheduled runs. An account on its own Anthropic
+  // key keeps its assigned GPT here for one use, its knowledge maintainer, which only runs on Codex.
+  cfg.bridge.models=own?.provider==='openai'?[own.model]:assigned.model!==MEMBER_GPT_MODEL?[]:own?[MEMBER_GPT_MODEL]:[MEMBER_GPT_MODEL,SCHEDULE_MODEL];
+}
+
 /** A stable opaque namespace: no user-controlled paths, names, ports or upstreams. */
 export function memberConfig(base: Config, userId: string, port: number, model: string = MEMBER_MODEL, effort?: string, resident = false): Config {
   if(!MEMBER_MODELS.includes(model))throw new Error('Unsupported member model');
   if(effort!==undefined&&!MEMBER_EFFORTS.includes(effort))throw new Error('Unsupported member effort');
   const suffix=userNamespace(userId);
   const dataDir=path.join(base.dataDir,'users',suffix);
-  return {...workspaceConfig(base), runtimeUserId:userId, memberRuntime:true, memberModel:model, memberEffort:effort, dataDir,
+  const cfg:Config={...workspaceConfig(base), runtimeUserId:userId, memberRuntime:true, dataDir,
     dbPath:path.join(dataDir,'agent.sqlite'),logDir:path.join(dataDir,'logs'),
     ownerPassword:'',ownerPasswordReset:false,ownerSecretPath:path.join(dataDir,'unused-secret'),
     // OAuth identity and secrets stay at the central authentication boundary.
     googleClientId:'',googleClientSecret:'',
-    agent:{...base.agent,defaultModel:model},
+    agent:{...base.agent},
     // A resident member (PA_RESIDENT_MEMBERS) keeps its container and browser running.
     browser:{...base.browser,readyGateway:undefined,releaseWhenIdle:!resident&&base.browser.memberReleaseWhenIdle},
     sandbox:{...base.sandbox,releaseWhenIdle:!resident&&base.sandbox.memberReleaseWhenIdle,hostPort:port,containerName:`aio-user-${suffix}`,
@@ -38,8 +54,7 @@ export function memberConfig(base: Config, userId: string, port: number, model: 
       // Owner PA_SANDBOX_EXTRA_ENV is never inherited; only the fixed flag Chromium needs
       // on Docker Desktop (no user namespaces for its zygote), or the browser crash-loops.
       codexVolume:`aio-user-${suffix}-codex`,browserVolume:`aio-user-${suffix}-browser`,extraEnv:['BROWSER_NO_SANDBOX=--no-sandbox']},
-    // A GPT member's models (its own, and Terra for scheduled runs) are the ones its gateway provider serves; a Claude member's runs on Claude Code.
-    bridge:{...base.bridge,models:model===MEMBER_GPT_MODEL?[model,SCHEDULE_MODEL]:[]},
+    bridge:{...base.bridge},
     // The owner's knowledge-base address is never inherited; the gateway grants a listed member its own.
     kb:undefined,
     // Nor its Home Assistant address: the gateway grants a listed account its own.
@@ -64,6 +79,8 @@ export function memberConfig(base: Config, userId: string, port: number, model: 
     // gives them to an account that linked an Android phone (EnvGateway.decide).
     execEnvs:base.execEnvs===true&&!base.execEnvsOwnerOnly,
   };
+  applyMemberModel(cfg,{model,effort},null);
+  return cfg;
 }
 
 /** The spare runtime's name inside its own database; it has no account and cannot sign in. */
@@ -115,6 +132,26 @@ export class UserRuntimes {
     // The next spare's cold start waits for the account's first: on the same node it tripled it.
     try{return await this.create(user);}finally{this.prepareSpare();}
   }
+  /** The administrator's assignment (`member_model:<id>`); members cannot change it. */
+  private assignment(id:string):{model:string;effort?:string}{
+    const meta=(key:string)=>(this.root.db.prepare('SELECT value FROM meta WHERE key=?').get(key) as {value:string}|undefined)?.value;
+    const model=meta(`member_model:${id}`),effort=meta(`member_effort:${id}`);
+    // An assignment no longer offered (DeepSeek, before it was removed) falls back to the default.
+    return {model:model&&MEMBER_MODELS.includes(model)?model:MEMBER_MODEL,effort:effort&&MEMBER_EFFORTS.includes(effort)?effort:undefined};
+  }
+  /**
+   * Change what a member runs on (its own key, or back to the platform). Refused (false) while a turn runs: its
+   * next request would go out on another credential, which cannot read the encrypted reasoning it carries.
+   * The check and the change are one synchronous step, so no turn starts in between.
+   */
+  async changeOwnModel(id:string,change:()=>void):Promise<boolean>{
+    const ctx=await this.resolve(id);
+    if(ctx.db.prepare("SELECT 1 FROM turns WHERE status='running' LIMIT 1").get())return false;
+    change();
+    // An administrator's new assignment still waits for a restart: the gateway serves the one it was provisioned with.
+    applyMemberModel(ctx.cfg,{...this.assignment(id),model:ctx.cfg.assignedModel!},this.root.ownModels?.active(id)??null);
+    return true;
+  }
   private stopRecoveries(id:string):void{
     for(const recovery of this.recoveries.get(id)??[])recovery.stop();
     this.recoveries.delete(id);
@@ -133,13 +170,10 @@ export class UserRuntimes {
       if(port>65535)throw new Error('No sandbox ports available');
       this.root.db.prepare('INSERT INTO meta(key,value) VALUES(?,?)').run(key,String(port));
     }
-    // The administrator's assignment (`member_model:<id>`); members cannot change it.
-    const assigned=this.root.db.prepare('SELECT value FROM meta WHERE key=?').get(`member_model:${user.id}`) as {value:string}|undefined;
-    const effort=this.root.db.prepare('SELECT value FROM meta WHERE key=?').get(`member_effort:${user.id}`) as {value:string}|undefined;
-    // An assignment no longer offered (DeepSeek, before it was removed) falls back to the default.
+    const assigned=this.assignment(user.id);
     // The spare is resident too: a parked spare would make the next registration wait for a cold start.
-    const config=memberConfig(this.root.cfg,user.id,port,assigned&&MEMBER_MODELS.includes(assigned.value)?assigned.value:MEMBER_MODEL,
-      effort&&MEMBER_EFFORTS.includes(effort.value)?effort.value:undefined,spare||this.root.cfg.sandbox.residentMembers.includes(user.username));
+    const config=memberConfig(this.root.cfg,user.id,port,assigned.model,assigned.effort,spare||this.root.cfg.sandbox.residentMembers.includes(user.username));
+    applyMemberModel(config,assigned,this.root.ownModels?.active(user.id)??null);
     // The daily feed's slot (`feed_slot:<id>`, kept like the port): a few minutes apart per account,
     // so the members' sandboxes do not all wake on the node at the owner's 08:00.
     const slotKey=`feed_slot:${user.id}`;
@@ -175,8 +209,8 @@ export class UserRuntimes {
     if(this.root.sharedKb){const kbs=this.root.sharedKb;runtime.ctx.tasks.setSharedLibraries(id=>kbs.librariesOf(id).map(l=>({db:kbs.db(l.id),id:l.id,name:l.name})));}
     if(this.root.share)runtime.ctx.tasks.setClawpages(id=>this.root.share!.list(id));
     if(this.root.share?.widgets)runtime.ctx.tasks.setWidgets(id=>this.root.share!.widgets!.list(id));
-    // A member's tokens are limited per day (src/control/quota.ts); the owner's are not.
-    if(user.role==='member')runtime.ctx.tasks.setQuota(()=>quotaStatus(runtime.ctx.db));
+    // A member's tokens are limited per day (src/control/quota.ts); the owner's, and those on a member's own key, are not.
+    if(user.role==='member')runtime.ctx.tasks.setQuota(()=>runtime.ctx.cfg.ownModel?null:quotaStatus(runtime.ctx.db));
     runtime.ctx.tasks.setLastOpened(()=>SessionStore.lastSeen(this.root.db,user.id));
     // Each turn's brief of the account's execution environments (docs/EXEC-ENVS.md).
     const envs=this.root.envs;if(envs&&this.root.cfg.execEnvs)runtime.ctx.tasks.setEnvs(id=>envs.snapshot(id));

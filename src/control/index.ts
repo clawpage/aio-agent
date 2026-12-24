@@ -57,6 +57,8 @@ import { SandboxCodexSession } from "./codex/sandboxCodex.js";
 import { AgentManager } from "./codex/manager.js";
 import { BridgeModel } from "./bridgeModel.js";
 import { ClaudeCodeHarness } from "./claudeCode.js";
+import { OwnModels } from "./ownModels.js";
+import { quotaStatus } from "./quota.js";
 import { handBackToAgent, pruneBeforeSnapshot, TabServer } from "./browser/tabs.js";
 import { readAgentSettings } from "./settings.js";
 import { ClaudeCodeSession } from "./codex/claudeSession.js";
@@ -154,7 +156,7 @@ async function bootstrapRuntime(opts: BootstrapOptions, cfg: Config, log: Logger
   // the member gateway (holding the member's token in memory only); off for the owner.
   const bridge = new BridgeModel(cfg, log);
   const claudeCode = new ClaudeCodeHarness(cfg, log);
-  const usage = new UsageLedger(db, cfg.runtimeUserId ?? 'owner_1');
+  const usage = new UsageLedger(db, cfg.runtimeUserId ?? 'owner_1', (provider) => cfg.ownModel?.provider === provider);
   usage.backfill();
   const sandboxCodex = new SandboxCodexSession(cfg, log, container, hostTokens, bridge, 90_000, usage);
   // Without a Claude Code credential the session is the plain Codex one, exactly as before.
@@ -642,7 +644,10 @@ async function main(): Promise<void> {
   const ownerVault=startVaultAutofill(ctx);
   const users=new UserRuntimes(ctx,bootstrap,modelGateway,nodes);
   ctx.runtimeForUser=id=>users.resolve(id);
-  modelGateway.quota=async id=>(await ctx.runtimeForUser!(id)).tasks.quota();
+  ctx.ownModels=modelGateway.own=new OwnModels(ctx.db,ctx.cfg.dataDir);
+  ctx.changeOwnModel=(id,change)=>users.changeOwnModel(id,change);
+  // Asked only for what runs on the platform's login, also for an account whose tasks run on its own key.
+  modelGateway.quota=async id=>quotaStatus((await ctx.runtimeForUser!(id)).db);
   const app = createApp(ctx);
   const server = http.createServer(app);
   server.on("upgrade", (req, socket, head) => deviceLinks.ownsUpgrade(req) ? deviceLinks.handleUpgrade(req, socket, head)

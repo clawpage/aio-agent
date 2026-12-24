@@ -1,3 +1,5 @@
+import type { BridgeModel } from "../../src/control/bridgeModel.js";
+import type { Config } from "../../src/control/config.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -683,5 +685,46 @@ describe("AgentManager with the Claude Code harness", () => {
     const limited = db.prepare("SELECT error FROM turns WHERE id = ?").get(second.id) as { error: string };
     expect(limited.error).toContain("under maintenance");
     expect(limited.error).not.toContain("chatgpt.com");
+  });
+
+  it("starts a member's follow-up afresh once its credential changed, and tells it what its own key was refused for", async () => {
+    const cfg = { ...enabledConfig(), memberRuntime: true, memberModel: "gpt-6.2-sol", ownModel: { provider: "openai" as const, keyId: "mkey_1" } } as Config;
+    const memberDb = openDb(":memory:");
+    memberDb.prepare("INSERT INTO owners(id,username,role,password_hash,password_salt,password_params,created_at) VALUES ('user_m','cr','member','x','x','{}',0)").run();
+    const bridge = { enabled: true, providerForModel: () => "aio_gateway", modelEntries: () => [], status: () => ({ enabled: true, models: ["gpt-6.2-sol"] }) } as unknown as BridgeModel;
+    const member = new AgentManager({ cfg, db: memberDb, log, codex, bridge });
+    await member.init();
+    try {
+      const conv = member.createConversation({ ownerId: "user_m", title: "keys" });
+      const send = async (id: string) => {
+        const { turn } = member.submitTurn({ conversationId: conv.id, text: id, clientMessageId: id });
+        await tick();
+        return { turn, started: codex.startedTurns.at(-1)! };
+      };
+      const first = await send("one");
+      codex.completeTurn(first.started.turnId); await tick();
+      const same = await send("two");
+      expect(same.started.threadId).toBe(first.started.threadId);
+      codex.completeTurn(same.started.turnId); await tick();
+      // The platform's login, on the same model.
+      cfg.ownModel = undefined;
+      const moved = await send("three");
+      expect(moved.started.threadId).not.toBe(first.started.threadId);
+      expect(moved.started.text).toContain("User: one");
+      codex.completeTurn(moved.started.turnId); await tick();
+      cfg.ownModel = { provider: "openai", keyId: "mkey_2" };
+      const failed = await send("four");
+      expect(failed.started.threadId).not.toBe(moved.started.threadId);
+      const error = { message: "You exceeded your current quota", codexErrorInfo: "usageLimitExceeded" };
+      codex.emitNotification("error", { threadId: failed.started.threadId, turnId: failed.started.turnId, willRetry: false, error });
+      codex.emitNotification("turn/completed", { threadId: failed.started.threadId, turn: { id: failed.started.turnId, status: "failed", error } });
+      await tick();
+      expect((memberDb.prepare("SELECT error FROM turns WHERE id = ?").get(failed.turn.id) as { error: string }).error).toContain("refused your API key's request: You exceeded your current quota");
+      const shown = memberDb.prepare("SELECT payload FROM events WHERE type = 'error'").get() as { payload: string };
+      expect(JSON.parse(shown.payload)).toMatchObject({ message: expect.stringContaining("You exceeded your current quota") });
+    } finally {
+      member.shutdown();
+      memberDb.close();
+    }
   });
 });

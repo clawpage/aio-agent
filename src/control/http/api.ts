@@ -1,3 +1,4 @@
+import { isOwnProvider, OwnModelError } from "../ownModels.js";
 import {workspacePrefix} from "../auth/workspaceHost.js";
 import {usageReport} from '../usage.js';
 import { DailyLimitError } from '../quota.js';
@@ -263,8 +264,9 @@ export function createApiRouter(context: AppContext): Router {
       if (row?.owner_id !== user.id) { res.status(404).json({ error: "not_found" }); return; }
     }
     if (restricted) {
+      // What a member chose on its own key (/model-keys) is its own to see.
       const json = res.json.bind(res);
-      res.json = (body: unknown) => json(publicPayload(body));
+      if (!/^\/model-keys(\/|$)/.test(pathname)) res.json = (body: unknown) => json(publicPayload(body));
       // Legacy free-form conversations are owner-only; member execution always uses tasks.
       if (pathname === "/conversations" && req.method !== "GET") {
         res.status(403).json({ error: "forbidden", message: t().http.common.useMainChat }); return;
@@ -1173,6 +1175,52 @@ export function createApiRouter(context: AppContext): Router {
     finishOnboarding(db, userId);
     res.json({ onboarding: false });
   });
+  // A member's own model keys and what its tasks run on (ownModels.ts); central, like the profile. A key is never returned.
+  const ownModelsOf = (req: Request, res: Response) => {
+    res.setHeader("Cache-Control", "no-store");
+    const userId = ctxOf(req).session!.ownerId;
+    if (context.ownModels && context.changeOwnModel && isMember(db, userId)) return { userId, own: context.ownModels, change: context.changeOwnModel };
+    res.status(404).json({ error: "not_found" });
+    return null;
+  };
+  type OwnModelsOf = NonNullable<ReturnType<typeof ownModelsOf>>;
+  const ownModelsRoute = (act: (a: OwnModelsOf, req: Request) => Promise<boolean>) => asyncHandler(async (req, res) => {
+    const a = ownModelsOf(req, res);
+    if (!a) return;
+    try {
+      if (await act(a, req)) res.json(a.own.view(a.userId));
+      else res.status(409).json({ error: "task_running", message: t().http.modelKeys.busy });
+    } catch (err) {
+      if (!(err instanceof OwnModelError)) throw err;
+      res.status(err.status).json({ error: err.code, message: err.message });
+    }
+  });
+  const ownProvider = (req: Request) => {
+    const provider = req.params.provider;
+    if (!isOwnProvider(provider)) throw new OwnModelError("bad_request", t().http.modelKeys.noKey);
+    return provider;
+  };
+  router.get("/model-keys", requireKind("primary"), requireSession, ownModelsRoute(async () => true));
+  router.put("/model-keys/choice", requireKind("primary"), requireSession, ownModelsRoute(async (a, req) => {
+    const choice = a.own.parseChoice(a.userId, req.body);
+    return a.change(a.userId, () => a.own.choose(a.userId, choice));
+  }));
+  // Only a change to the key in use waits for running tasks.
+  router.put("/model-keys/:provider", requireKind("primary"), requireSession, ownModelsRoute(async (a, req) => {
+    const provider = ownProvider(req);
+    const checked = await a.own.check(provider, req.body?.key);
+    const save = () => a.own.save(a.userId, provider, checked);
+    if (a.own.active(a.userId)?.provider === provider) return a.change(a.userId, save);
+    save();
+    return true;
+  }));
+  router.delete("/model-keys/:provider", requireKind("primary"), requireSession, ownModelsRoute(async (a, req) => {
+    const provider = ownProvider(req);
+    const remove = () => a.own.remove(a.userId, provider);
+    if (a.own.active(a.userId)?.provider === provider) return a.change(a.userId, remove);
+    remove();
+    return true;
+  }));
   // The console language decides what language the account's agents write for people in.
   router.put("/account/locale", requireKind("primary"), requireSession, (req, res) => {
     const locale = req.body?.locale;
@@ -1187,7 +1235,7 @@ export function createApiRouter(context: AppContext): Router {
   router.get("/account/quota", requireKind("primary"), requireSession, (_req, res) => {
     const quota = context.tasks.quota();
     res.setHeader("Cache-Control", "no-store");
-    res.json(quota ? { limited: true, percent: Math.min(100, Math.floor(quota.used / quota.limit * 100)), resetsAt: quota.resetsAt } : { limited: false });
+    res.json(quota ? { limited: true, percent: Math.min(100, Math.floor(quota.used / quota.limit * 100)), resetsAt: quota.resetsAt } : { limited: false, ...(cfg.ownModel ? { ownKey: true } : {}) });
   });
   router.post("/tasks", requireKind("primary"), requireSession, asyncHandler(async (req, res) => {
     try {

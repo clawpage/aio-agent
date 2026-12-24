@@ -189,6 +189,16 @@ export const http: typeof zh = {
     credentialsRequired: "Escribe la cuenta y la contraseña",
     fillFailed: "No se pudo rellenar. Inténtalo más tarde",
   },
+  modelKeys: {
+    badFormat: { openai: "Introduce una clave de API de OpenAI (empieza por sk-)", anthropic: "Introduce una clave de API de Anthropic (empieza por sk-ant-api). No se puede usar el inicio de sesión de una suscripción de Claude" },
+    rejected: "El proveedor rechazó esta clave. Comprueba que esté completa y siga activa",
+    unreachable: "No se pudo contactar con el proveedor para comprobar la clave. Inténtalo más tarde",
+    noModels: "Esta clave no puede usar ninguno de los modelos disponibles aquí",
+    noKey: "Primero guarda una clave de API de este proveedor",
+    badModel: "Esta clave no puede usar ese modelo",
+    badEffort: "Ese modelo no admite este nivel de razonamiento",
+    busy: "Hay una tarea en curso. Espera a que termine o detenla e inténtalo de nuevo",
+  },
   settings: {
     notObject: "La configuración debe ser un objeto",
     nothingToSave: "No hay ajustes que guardar",

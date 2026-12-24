@@ -5,7 +5,7 @@ import type { Db } from './db.js';
 import { userNamespace } from './auth/workspaceHost.js';
 import type { Config } from './config.js';
 import type { QuotaStatus, TokenCounts, UsageReport, UsageDay } from '../common/usage.js';
-import { quotaStatus } from './quota.js';
+import { platformOnly, quotaStatus } from './quota.js';
 import { readAgentSettings } from './settings.js';
 import { MEMBER_MODEL, MEMBER_MODELS } from './auth/policy.js';
 
@@ -41,7 +41,8 @@ function counts(raw: Json | undefined, claude: boolean): TokenCounts | null {
 
 /** Account-local control database; only numeric provider counters and opaque dedup keys. */
 export class UsageLedger {
-  constructor(private db: Db, private userId = 'owner_1') {
+  /** `own`: whether the account runs that harness on its own key now; such use is kept but is not the platform's. */
+  constructor(private db: Db, private userId = 'owner_1', private own: (provider: 'openai' | 'anthropic') => boolean = () => false) {
     db.exec(`CREATE TABLE IF NOT EXISTS token_usage (
       id INTEGER PRIMARY KEY, source_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL,
       input INTEGER NOT NULL, output INTEGER NOT NULL, cached INTEGER NOT NULL, cache_write INTEGER NOT NULL
@@ -49,15 +50,16 @@ export class UsageLedger {
     CREATE INDEX IF NOT EXISTS idx_token_usage_date ON token_usage(created_at);
     CREATE TABLE IF NOT EXISTS token_usage_counters (key TEXT PRIMARY KEY, counts TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS token_usage_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);`);
+    if (!platformOnly(db)) db.exec('ALTER TABLE token_usage ADD COLUMN own INTEGER NOT NULL DEFAULT 0');
     db.prepare("INSERT OR IGNORE INTO token_usage_meta VALUES ('collection_started',?)").run(Date.now());
     // The daily limit (src/control/quota.ts) counts only what was used after it came in.
     db.prepare("INSERT OR IGNORE INTO token_usage_meta VALUES ('quota_started',?)").run(Date.now());
   }
-  private add(key: string, value: TokenCounts, at: number): void {
-    this.db.prepare('INSERT OR IGNORE INTO token_usage(source_key,created_at,input,output,cached,cache_write) VALUES(?,?,?,?,?,?)')
-      .run(key, at, value.input, value.output, value.cached, value.cacheWrite);
+  private add(key: string, value: TokenCounts, at: number, own = false): void {
+    this.db.prepare('INSERT OR IGNORE INTO token_usage(source_key,created_at,input,output,cached,cache_write,own) VALUES(?,?,?,?,?,?,?)')
+      .run(key, at, value.input, value.output, value.cached, value.cacheWrite, own ? 1 : 0);
   }
-  private snapshot(key: string, value: TokenCounts, first: TokenCounts | null, at: number): void {
+  private snapshot(key: string, value: TokenCounts, first: TokenCounts | null, at: number, own: boolean): void {
     const row = this.db.prepare('SELECT counts FROM token_usage_counters WHERE key=?').get(key) as { counts: string } | undefined;
     const prev: TokenCounts | null = row ? JSON.parse(row.counts) : null;
     // Duplicates, delayed snapshots and regressing provider counters cannot inflate usage.
@@ -65,7 +67,7 @@ export class UsageLedger {
     const delta = prev ? Object.fromEntries(Object.keys(value).map(k => [k, value[k as keyof TokenCounts] - prev[k as keyof TokenCounts]])) as TokenCounts : first;
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      if (delta && delta.input + delta.output > 0) this.add(`${key}:${JSON.stringify(value)}`, delta, at);
+      if (delta && delta.input + delta.output > 0) this.add(`${key}:${JSON.stringify(value)}`, delta, at, own);
       this.db.prepare('INSERT INTO token_usage_counters VALUES(?,?) ON CONFLICT(key) DO UPDATE SET counts=excluded.counts').run(key, JSON.stringify(value));
       this.db.exec('COMMIT');
     } catch (err) { this.db.exec('ROLLBACK'); throw err; }
@@ -74,7 +76,7 @@ export class UsageLedger {
     const p = params as Json | null;
     if (!p || typeof p.threadId !== 'string') return;
     const total = counts(p.tokenUsage?.total, false), last = counts(p.tokenUsage?.last, false);
-    if (total && (!last || Object.keys(total).every(k => last[k as keyof TokenCounts] <= total[k as keyof TokenCounts]))) this.snapshot(`codex:${p.threadId}`, total, last, at);
+    if (total && (!last || Object.keys(total).every(k => last[k as keyof TokenCounts] <= total[k as keyof TokenCounts]))) this.snapshot(`codex:${p.threadId}`, total, last, at, this.own('openai'));
   }
   /** One stateless call's counts (a clawpage's AI answer), under a key of its own. */
   once(key: string, raw: Json | undefined, claude: boolean, at = Date.now()): void {
@@ -90,13 +92,13 @@ export class UsageLedger {
       // On the first observed resume, old cumulative spend has no reliable date.
       // Count this turn's main-loop usage, then establish a baseline for whole-tree totals.
       if (resumed && !known) this.claudeTurn(result, session, at);
-      for (const [model, value] of valid) this.snapshot(`claude:${session}:${model}`, value!, resumed && !known ? null : value!, at);
+      for (const [model, value] of valid) this.snapshot(`claude:${session}:${model}`, value!, resumed && !known ? null : value!, at, this.own('anthropic'));
     } else this.claudeTurn(result, session, at);
   }
   private claudeTurn(result: Json, session: string, at: number): void {
     const value = counts(result.usage, true);
     // Result UUID is stable across replay; never invent a key for unidentified results.
-    if (value && typeof result.uuid === 'string') this.add(`claude-result:${session}:${result.uuid}`, value, at);
+    if (value && typeof result.uuid === 'string') this.add(`claude-result:${session}:${result.uuid}`, value, at, this.own('anthropic'));
   }
   backfill(source = this.db): void {
     if (this.db.prepare("SELECT value FROM token_usage_meta WHERE key='backfilled'").get()) return;
@@ -137,7 +139,7 @@ export function usageReport(root: Db, cfg: Config, days: number, now = Date.now(
         firstRecordAt = (source.prepare('SELECT MIN(created_at) at FROM token_usage').get() as { at: number | null }).at;
         // Three-day padding covers all IANA offsets and DST; partition by local calendar date below.
         const since = Date.parse(`${dates[0]}T00:00:00Z`) - 3 * 86400000;
-        for (const row of source.prepare('SELECT created_at,input,output,cached,cache_write FROM token_usage WHERE created_at>=? AND created_at<=?').iterate(since, now) as Iterable<{ created_at: number; input: number; output: number; cached: number; cache_write: number }>) {
+        for (const row of source.prepare(`SELECT created_at,input,output,cached,cache_write FROM token_usage WHERE created_at>=? AND created_at<=?${platformOnly(source)}`).iterate(since, now) as Iterable<{ created_at: number; input: number; output: number; cached: number; cache_write: number }>) {
           const bucket = buckets.get(dateAt(row.created_at));
           if (bucket) { bucket.input += row.input; bucket.output += row.output; bucket.cached += row.cached; bucket.cacheWrite += row.cache_write; bucket.total += row.input + row.output; }
         }

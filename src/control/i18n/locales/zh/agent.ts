@@ -21,6 +21,7 @@ export const agent = {
         outcomeUnknownNotice: (cause: string) => `${cause}，本次执行结果未知，可能已产生操作。任务会在新的轮次里自动接着做，并先核对哪些操作已经生效；其他情况请先核对沙箱内文件/进程状态再重新发送。`,
         checkSandbox: (message: string) => `${message}。请先核对沙箱内文件与进程状态，系统不会自动重放该轮次。`,
         maintenance: "服务维护中，请稍后再试",
+        ownKeyFailed: (reason: string) => `模型服务拒绝了用你的 API key 发出的请求：${reason}`,
         failed: (reason: string) => `执行失败：${reason}`,
         codexEnded: (status: string) => `Codex 轮次结束状态：${status}`,
         stopTimedOut: (minutes: number) => `停止请求发出后 ${minutes} 分钟仍未结束`,

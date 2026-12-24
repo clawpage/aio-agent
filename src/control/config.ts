@@ -79,6 +79,10 @@ export function loadConfig(): {
   memberModel?: string;
   /** The reasoning effort the administrator assigned this member (`member_effort:<id>`); absent (or `auto`): Auto, Jev picks per task and MEMBER_EFFORT is the fallback. */
   memberEffort?: string;
+  /** What the administrator assigned, which the member gateway serves on the platform's login; `memberModel` differs from it only while the account runs on its own key. */
+  assignedModel?: string;
+  /** The member's own key its tasks run on (ownModels.ts); absent: the platform's. */
+  ownModel?: { provider: "openai" | "anthropic"; keyId: string };
   memberModelPort?: number;
   /** Publish capability handed to this runtime's sandbox (`aio-share`); set by the share store. */
   share?: { endpoint: string; token: string };

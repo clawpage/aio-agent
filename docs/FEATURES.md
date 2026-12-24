@@ -277,13 +277,13 @@ owner 在配置「用户支持」下的「回复反馈」看最近 200 条（账
 - **owner** 保留模型、推理强度和 SOUL 配置。**member** 的主会话与任务列表只含本账号内容，不能通过任务 ID 读取、引用或停止他人任务。
 - **成员模型**：member 的派单与执行由服务端固定为管理员分配的模型与推理强度（默认「自动」：由 Jev 按任务在 `low` / `medium` / `high` 里选，拿不准时 `high`，见「推理强度『自动』」；可分配固定的 `low` / `medium` / `high`）：
   默认 `gpt-6.2-sol`（Codex，经成员模型网关使用控制面的 ChatGPT 登录），也可分配 `claude-sonnet-5-5`（Claude Code）。
-  客户端模型参数被忽略；分配的模型不可用时拒绝执行，不换用其他模型。
-- **可见性**：member 看不到配置入口、模型参数与 SOUL 原文；配置、模型、能力清单接口拒绝访问，JSON 与 SSE 隐去模型元数据。
+  客户端模型参数被忽略；分配的模型不可用时拒绝执行，不换用其他模型。成员也可以改用自己的 API key 运行，见 15a。
+- **可见性**：member 看不到配置入口、模型参数与 SOUL 原文（自己在「模型与 API key」里选的除外）；配置、模型、能力清单接口拒绝访问，JSON 与 SSE 隐去模型元数据。
   正常回答内容不做关键词过滤。
 - **独立环境**：member 的容器、工作区、Codex 记忆与历史、浏览器 profile、终端、任务数据库、SOUL 与文档缓存都独立；
   新成员不复制 owner 的文件或历史。成员环境默认限制 2 GiB 内存、2 CPU、1024 个进程，禁止连接内网、宿主服务和其他沙箱，
   公网可达。网络规则由独立只读守卫容器应用，成员没有 NET_ADMIN / NET_RAW。容器共享宿主内核，这不是虚拟机级隔离。
-- **成员模型网关**（`PA_MEMBER_MODEL_PORT`，默认 4902）只转发账号分配的那一个模型，沙箱内只有该账号的网关令牌：
+- **成员模型网关**（`PA_MEMBER_MODEL_PORT`，默认 4902）只转发账号分配的那一个模型（用自己 key 的账号见 15a），沙箱内只有该账号的网关令牌：
   - Claude 成员：仅 `/v1/messages` 与 `/v1/messages/count_tokens`，模型强制改为分配值，owner 的 Claude Code 凭据在宿主侧附加；
   - GPT 成员：无状态 Responses 路由，发往 `PA_CHATGPT_CODEX_URL`，模型固定、`store:false`、去掉 `service_tier`、禁用历史响应查询，
     控制面的 ChatGPT 登录（`codex-login`）在宿主侧附加；控制面未登录时该账号报服务不可用。
@@ -1323,7 +1323,7 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
 `claude-fable-5-2`、`claude-fable-5-1`，思考强度 low～max，留空按 CLI 默认）。
 
 - **整体切换**：选中后派单与执行都由 Claude Code 完成。派单使用无工具、不落盘的一次性运行（`--tools ""`，模型 `PA_CLAUDE_CODE_AUX_MODEL`）。
-  成员账号默认不提供；被分配 `claude-sonnet-5-5` 的成员经成员网关使用。
+  成员账号默认不提供；被分配 `claude-sonnet-5-5` 或改用自己 Anthropic key 的成员经成员网关使用。
 - **执行方式**：每个轮次在沙箱内启动 `claude -p`（stream-json 双向流），以 `bypassPermissions` 执行；MCP 只挂沙箱内服务（`--strict-mcp-config`）；
   与 Codex 一样，账号可用的 MCP 服务（浏览器标签页、知识库、Home Assistant、打印机、定时任务、生图、语音、执行环境等）的工具每轮全部直接加载（`ENABLE_TOOL_SEARCH=false`）；
   CLI 默认把它们收进 ToolSearch 只给名字，执行器很少去查，看起来像没注册；
@@ -1337,6 +1337,24 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
 - **凭据**：`CLAUDE_CODE_OAUTH_TOKEN`（`claude setup-token` 生成）或 `ANTHROPIC_API_KEY`，先读环境变量，再读 `PA_CLAUDE_CODE_SECRETS_FILE`
   （权限宽于 600 / 400 拒绝）。只经 `docker exec -e <变量名>` 传入，argv 中只有变量名；凭据在沙箱进程内可见（CLI 需要读取）。
 - **已知边界**：Claude Code 的子代理只以一条工具调用出现在时间线；CLI 的审批与交互式提问不接入。
+
+## 15a. 成员自带 API key（BYOK）
+
+成员在「配置 → 模型与 API key」保存自己的 OpenAI 或 Anthropic API key 后，可把任务改为用它运行：OpenAI key 走 Codex，Anthropic key 走 Claude Code。
+费用由服务商直接向本人收取。owner 不适用（用部署自己的凭据）。实现见 `src/control/ownModels.ts`。
+
+- **只收 API key**：Claude 订阅登录（`sk-ant-oat…`）与 ChatGPT 登录都不接受——Anthropic 不允许第三方产品代用户使用订阅登录。不支持自定义接口地址。
+- **保存时验证**：用服务商的模型列表接口检查（不产生费用）。401 拒绝保存；连不上不保存；403（受限 key 不能列模型）照常保存。
+  可选模型为本站提供的（GPT-6.3 Astra / 6.2 Sol / 6.1 Terra，或第 15 节的 Claude 模型）与该 key 能用的交集；推理强度「自动」或 low～xhigh。
+- **保管**：key 以 AES-256-GCM 加密存中央数据库 `model_keys`，加密密钥是数据目录里的 `model-keys-key`（0600）。接口只返回末四位；
+  不进日志、审计内容与沙箱，只在宿主侧由成员模型网关附加到发给该服务商的请求上。
+- **用在哪里**：派单、执行、标题、定时任务都用所选模型；选 OpenAI key 时个人知识库整理也用它。选 Anthropic key 时，知识库整理只能跑在 Codex 上，仍用平台分配的 GPT 并计入平台额度
+  （平台分配的是 Claude 的成员则没有）。生图、朗读、语音输入、Jev、共享知识库整理与 Clawpage 页面里的 AI 始终由平台提供。
+- **不回退**：key 失效、余额不足或读不出时请求直接失败，绝不改用平台登录；任务里给出服务商的原因（而不是「服务维护中」）。
+- **切换**：保存后立即对之后的轮次生效，不用重启。有轮次正在执行时，切换来源、更换或移除在用的 key 都被拒（409 `task_running`）。
+  移除在用的 key 即回到平台分配。凭据变了的任务续接时新开会话并带入此前的提问与回答（`turns.own_key_id`），因为加密的推理内容换了凭据就读不出。
+- **用量**：不受每日上限（16b），「今日用量」卡片改为说明在用自己的 key；这部分用量在账本里标 `own=1`，不计入额度与运营看板的 token。
+- 接口：`GET /api/model-keys`、`PUT|DELETE /api/model-keys/<openai|anthropic>`、`PUT /api/model-keys/choice`，仅成员本人的主站会话。
 
 ## 16. 运营看板
 
@@ -1422,7 +1440,7 @@ owner 的执行器（Codex 与 Claude Code）经成员网关多一个 MCP 服务
 
 ## 16b. 每日用量上限
 
-成员每天免费 1 亿 token（与看板同一口径：输入含缓存 + 输出，读该账号自己的用量账本），每天美西时间凌晨 2:00（`America/Los_Angeles`，夏令时照算）刷新，当天没用完的不累计；只计上限上线之后的用量（各账号账本的 `quota_started`），之前的不算。所有者不受限。实现见 `src/control/quota.ts`。
+成员每天免费 1 亿 token（与看板同一口径：输入含缓存 + 输出，读该账号自己的用量账本），每天美西时间凌晨 2:00（`America/Los_Angeles`，夏令时照算）刷新，当天没用完的不累计；只计上限上线之后的用量（各账号账本的 `quota_started`），之前的不算。所有者不受限，成员用自己 API key 的用量（15a）也不计。实现见 `src/control/quota.ts`。
 
 - **用完后当天暂停服务**：新消息、配件消息与「立即运行」定时任务直接被拒（`POST /api/tasks` 回 429 `daily_limit`，带 `resetsAt`），提示「今日免费用量已用完，服务暂停，将于 <时间>（约 N 小时后）恢复」（按账号语言，时间按账号最近登录的时区，即每日推送跟随的时区）；
   已派好、排队中的任务不再开始，标为失败并给出同样的提示；到点的定时任务像条件不满足一样静默跳过（不建任务、不推通知），定时任务本身照常往后排。
