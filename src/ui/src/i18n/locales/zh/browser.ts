@@ -68,6 +68,7 @@ export const browser = {
     input: "输入到桌面",
   },
   console: {
+    openFailed: "没能打开桌面",
     close: "关闭",
     closePanel: "关闭操作面板",
     desktopTitle: "沙箱桌面",

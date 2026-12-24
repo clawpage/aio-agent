@@ -21,6 +21,7 @@ import {
 import { Markdown } from "./Markdown";
 import { FileCard } from "./FileCard";
 import { NavIcon } from "./NavIcon";
+import { EmptyState } from "./Page";
 import { extractFileRefs } from "../fileRefs";
 
 /**
@@ -332,8 +333,7 @@ export function FilePreview({ path: initialPath, onClose, onOpenLink, onOpenInBr
 
           {phase === "unsupported" && (
             <div className="file-preview-note" role="status">
-              <p>{t.files.preview.unsupported}</p>
-              <p className="muted tiny">{t.files.preview.unsupportedHint}</p>
+              <EmptyState icon="files" title={t.files.preview.unsupported}>{t.files.preview.unsupportedHint}</EmptyState>
             </div>
           )}
 
@@ -431,7 +431,6 @@ export function FilePreview({ path: initialPath, onClose, onOpenLink, onOpenInBr
               </button>
             </div>
           )}
-          {truncated && pageCount > 0 && <span className="muted tiny">{t.files.preview.truncated}</span>}
           {browserNote && <span className="muted tiny" role="status">{browserNote}</span>}
           <span className="spacer" />
           {onConvert && (kind === "word" || kind === "excel" || kind === "ppt") && (

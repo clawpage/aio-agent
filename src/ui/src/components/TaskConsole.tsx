@@ -1,3 +1,5 @@
+import { InlineLoading } from "./Brand";
+import { EmptyState } from "./Page";
 import { PopupSurface } from "./PopupMotion";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -47,6 +49,9 @@ export function TaskConsole({ target, tab, label, primary, watching = false, clo
   onReveal: () => void;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  /** The desktop itself could not be opened. */
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const phone = usePhoneDesktop();
@@ -107,14 +112,15 @@ export function TaskConsole({ target, tab, label, primary, watching = false, clo
   useEffect(() => {
     let cancelled = false;
     setSrc(null);
+    setFailed(null);
     // The desktop's socket holds the browser while it is open: no one here, no socket.
     if (away) return;
     api.ticket(watching ? `${DESKTOP_PATH}&view_only=1` : DESKTOP_PATH).then(
       (ticket) => { if (!cancelled) setSrc(ticket.url); },
-      (err) => { if (!cancelled) setNotice(err instanceof Error ? err.message : String(err)); },
+      (err) => { if (!cancelled) setFailed(err instanceof Error ? err.message : String(err)); },
     );
     return () => { cancelled = true; };
-  }, [watching, away]);
+  }, [watching, away, attempt]);
 
   // A phone keyboard shrinks only the visual viewport: keep the panel inside it.
   useEffect(() => {
@@ -144,12 +150,13 @@ export function TaskConsole({ target, tab, label, primary, watching = false, clo
           <button type="button" className="ghost" onClick={close} aria-label={t.browser.console.closePanel}>{closeLabel}</button>
         </header>
         <div className="task-console-screen">
-          {src ? <DesktopFrame src={src} title={t.browser.console.desktopTitle} interactive={!watching} /> : <p className="muted tiny">{t.browser.console.opening}</p>}
+          {src ? <DesktopFrame src={src} title={t.browser.console.desktopTitle} interactive={!watching} />
+            : failed ? <div className="ws-state" role="alert"><EmptyState title={t.browser.console.openFailed} action={<button type="button" className="ghost" onClick={() => setAttempt((n) => n + 1)}>{t.common.retry}</button>}>{failed}</EmptyState></div>
+              : <div className="ws-state ws-loading"><InlineLoading label={t.browser.console.opening}/></div>}
         </div>
         {notice && <p className="task-console-notice" role="alert">{notice}</p>}
         <div className="task-console-tools" role="group" aria-label={t.browser.console.tools}>
           <span className="muted tiny task-console-hint">{watching ? t.browser.console.watchingHint : phone ? t.browser.console.phoneHint : t.browser.console.hint}</span>
-          <span className="spacer" />
           <button type="button" className="ghost tiny" onClick={() => void focus()}>{t.browser.console.focus}</button>
           <button type="button" className="ghost tiny" onClick={onReveal}>{t.browser.console.reveal}</button>
         </div>

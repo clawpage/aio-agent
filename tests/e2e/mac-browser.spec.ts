@@ -29,11 +29,18 @@ test("the workspace keeps the sandbox browser and the Mac's AI Chrome apart, and
   await expect(page.locator(".window-title")).toHaveText("Mac 浏览器");
   await expect(dock.locator('.app-icon[data-app="macBrowser"]')).toHaveCount(1);
   await expect(dock.locator('.app-icon[data-app="browser"]')).toHaveCount(1);
-  // On a narrow phone every app still fits in the Dock, without scrolling it.
+  // On a narrow phone every app keeps its name and a finger's width; the Dock scrolls to the last one.
   if (info.project.name.startsWith("mobile")) {
     await page.setViewportSize({ width: 360, height: 780 });
-    await expect.poll(() => dock.evaluate((el) => el.lastElementChild!.getBoundingClientRect().right - el.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
-    expect(await dock.evaluate((el) => el.scrollLeft)).toBe(0);
+    for (const item of await dock.getByRole("tab").all()) {
+      const box = (await item.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(await item.locator(".dock-label").innerText()).not.toBe("");
+    }
+    const last = dock.getByRole("tab", { name: "接口与 MCP", exact: true });
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport({ ratio: 1 });
     await page.setViewportSize({ width: 390, height: 844 });
   }
   const app = page.locator(".mac-browser");

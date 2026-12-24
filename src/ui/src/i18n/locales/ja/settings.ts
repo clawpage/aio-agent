@@ -2,6 +2,21 @@ import type { settings as zh } from '../zh/settings';
 
 export const settings: typeof zh = {
   page: {
+    groups: { assistant: "アシスタント", devices: "デバイス", account: "アカウント", admin: "管理" },
+    thisDevice: "このデバイス",
+    about: {
+      profile: "呼び方と、気をつけてほしいこと",
+      soul: "アシスタントの人柄・口調・進め方",
+      run: "実行エンジン、モデル、思考の深さ",
+      models: "標準のモデル、または自分の API キーを使う",
+      iphone: "写真・リマインダー・カレンダーを AI が使えるようにする",
+      android: "AI がこのスマホのブラウザ、カレンダー、選んだ写真を使えるようにする",
+      security: "ログイン用のメールアドレスとパスワードを変更",
+      account: "管理者への連絡、プライバシーポリシー、アカウント削除",
+      invites: "1 回限りの登録コードを作成し、使った人を確認",
+      support: "ユーザーからの意見と申請に対応",
+      recall: "割り当て時に過去のタスクを見つける精度",
+    },
     title: '設定',
     back: '← チャットに戻る',
     backToSettings: '← 設定',

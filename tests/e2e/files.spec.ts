@@ -114,6 +114,12 @@ test("the files page gathers the files the AI made in the main session by type, 
   await page.getByRole("button", { name: "← 返回文件库" }).click();
   await expect(page).toHaveURL(/\/u\/owner\/files$/);
   await expect(page.getByRole("heading", { name: "文件库" })).toBeVisible();
+
+  // The player sits under the file's name, which keeps its width.
+  const sound = list.locator("li").filter({ has: page.getByTestId("file-card-audio") });
+  const name = (await sound.locator(".file-card-name").boundingBox())!, player = (await sound.getByTestId("file-card-audio").boundingBox())!;
+  expect(name.width).toBeGreaterThan(60);
+  expect(player.y).toBeGreaterThan(name.y + name.height);
 });
 
 test("an account with no files yet is told how files get here", async ({ page }) => {
@@ -121,4 +127,20 @@ test("an account with no files yet is told how files get here", async ({ page })
   await page.goto("/u/owner/files");
   await expect(page.getByRole("heading", { name: "还没有文件" })).toBeVisible();
   await expect(page.getByRole("group", { name: "按类型筛选" })).toHaveCount(0);
+});
+
+test("the search finds files by their name or their task, on pages not loaded yet too", async ({ page }) => {
+  await setup(page);
+  await page.goto("/u/owner/files");
+  const search = page.getByRole("searchbox", { name: "搜索文件或任务" });
+  const items = page.getByTestId("library-files").locator("li");
+  await search.fill("季度");
+  await expect(items).toHaveCount(2);
+  await search.fill("哭声");
+  await expect(items).toHaveCount(1);
+  await expect(items).toHaveAttribute("data-path", `${WS}/tasks/t-cry/cry.mp3`);
+  await search.fill("没有这个");
+  await expect(page.getByRole("heading", { name: "没有符合的文件。" })).toBeVisible();
+  await search.fill("");
+  await expect(items).toHaveCount(5);
 });

@@ -183,6 +183,8 @@ test("editing an account far down the list opens its form where it is, on screen
   const last = vault.locator('[data-vault-id="vault_19"]');
   await last.getByRole("button", { name: "修改" }).click();
   const form = last.getByRole("form", { name: "修改账号" });
+  // Adding another now would throw away what is typed here.
+  await expect(page.getByRole("button", { name: "添加账号", exact: true })).toBeDisabled();
   await expect(form.getByLabel("网站")).toHaveValue("site-19.example");
   await expect(form).toBeInViewport();
   await expect(vault.getByRole("form")).toHaveCount(1);

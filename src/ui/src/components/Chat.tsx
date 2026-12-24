@@ -1,7 +1,7 @@
 import { ComposerIcon, SEND_SHORTCUT, isSendShortcut, useComposerHeight } from "./ComposerControls";
 import { PopupPresence } from "./PopupMotion";
 import { MessageTime, useDisplayClock } from "./MessageTime";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, openEventStream } from "../api";
 import { saveFile } from "../saveFile";
 import type { AgentEvent, Attachment, Conversation, StatusResponse } from "../types";
@@ -35,10 +35,16 @@ import { openNativeBrowser } from "../deviceBrowser";
 import { t } from "../i18n";
 import { MAX_ATTACHMENTS } from "../../../common/attachments";
 import { InlineLoading } from "./Brand";
+import { EmptyState } from "./Page";
 import { keepTyping } from "../useKeyboardViewport";
 
 interface Props {
   readOnly?: boolean;
+  /** The task shown is still open: no steps so far says nothing about a result. */
+  open?: boolean;
+  /** Beside the title of a task's record: the way back (before it) and how the task stands (after it). */
+  back?: ReactNode;
+  state?: ReactNode;
   conversation: Conversation;
   status: StatusResponse | null;
   onConversationChanged: () => void;
@@ -59,6 +65,9 @@ function newMessageId(): string {
 
 export function Chat({
   readOnly = false,
+  open = false,
+  back,
+  state,
   conversation,
   status,
   onConversationChanged,
@@ -366,15 +375,18 @@ export function Chat({
   return (
     <section className={`chat ${running ? "running" : ""}`}>
       <header className="chat-head">
+        {back}
         <div className="chat-title">
           <h2 title={conversation.title}>{conversation.title}</h2>
-          <span className={`dot ${connected ? "ok" : "warn"}`} aria-hidden />
+          {/* A finished task's record is not waiting for anything: only one still running says so. */}
+          {(!readOnly || running) && <><span className={`dot ${connected ? "ok" : "warn"}`} aria-hidden />
           <span className="chat-sub">
             {running ? t.chat.head.working : connected ? t.chat.head.connected : t.chat.head.reconnecting}
-          </span>
+          </span></>}
         </div>
         <div className="chat-head-actions">
           {pendingApprovals > 0 && <span className="pill warn">{t.chat.head.pendingApprovals(pendingApprovals)}</span>}
+          {state}
           {!readOnly && <button type="button" className="ghost" onClick={() => onOpenWorkspace()}>
             {t.chat.head.workspace}
           </button>}
@@ -397,7 +409,7 @@ export function Chat({
               : <span className="muted tiny">{olderState === "loading" && <InlineLoading label={t.chat.older.loading} />}</span>}
           </div>
         )}
-        {loaded && blocks.length === 0 && (
+        {loaded && blocks.length === 0 && (readOnly ? <EmptyState icon="tasks" title={open ? t.chat.noProcess.openTitle : t.chat.noProcess.title}>{open ? undefined : t.chat.noProcess.body}</EmptyState> :
           <div className="empty">
             <h3>{t.chat.empty.title}</h3>
             <p>

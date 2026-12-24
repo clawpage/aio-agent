@@ -1,6 +1,9 @@
 import {useEffect, useRef, useState} from "react";
 import {api} from "../api";
 import {t} from "../i18n";
+import {InlineLoading} from "./Brand";
+import {NavIcon} from "./NavIcon";
+import {EmptyState} from "./Page";
 
 type Session = Awaited<ReturnType<typeof api.terminalSessions>>["sessions"][number];
 const labels: Record<string,string> = t.workspace.terminal.status;
@@ -78,26 +81,33 @@ export function TerminalSessions({active,selectedId,onSelect,onNotify}:{active:b
     <section ref={root} className="terminal-sessions" aria-label={t.workspace.terminal.activeSessions}>
       <div className="terminal-sessions-head">
         <button ref={picker} className="terminal-picker" aria-label={t.workspace.terminal.switchSession} aria-expanded={expanded} aria-controls="terminal-session-list" disabled={!sessions?.length||!!mutation} onClick={()=>setExpanded(v=>!v)}>
-          <span aria-hidden>⌘</span><span className="terminal-picker-text"><strong>{selected?shortId(selected.id):t.workspace.terminal.choose}</strong><small>{selected?.workingDir||t.workspace.terminal.sessionCount(sessions?.length??0)}</small></span>
-          {selected && <span className={`terminal-session-status ${selected.status==='running'?'running':''}`}>{labels[selected.status]??selected.status}</span>}<span className="terminal-count">{sessions?.length??0}</span><span aria-hidden>⌄</span>
+          <NavIcon name="terminal"/><span className="terminal-picker-text"><strong>{selected?shortId(selected.id):t.workspace.terminal.choose}</strong><small>{selected?.workingDir||t.workspace.terminal.sessionCount(sessions?.length??0)}</small></span>
+          {selected && <span className={`terminal-session-status ${selected.status==='running'?'running':''}`}>{labels[selected.status]??selected.status}</span>}<span className="terminal-count">{sessions?.length??0}</span><NavIcon name="down"/>
         </button>
-        <button className="ghost terminal-icon" disabled={busy||!active||!!mutation} onClick={()=>setAttempt(n=>n+1)} aria-label={t.workspace.terminal.refreshLabel} title={t.workspace.terminal.refresh}>↻</button>
-        <button className="ghost terminal-icon" disabled={!active||!!mutation} onClick={()=>void create()} aria-label={t.workspace.terminal.create} title={t.workspace.terminal.create}>＋</button>
-        <button className="ghost terminal-icon" disabled={!selected||!!mutation} onClick={()=>selected&&requestClose(selected)} aria-label={t.workspace.terminal.closeCurrent} title={t.workspace.terminal.closeCurrent}>×</button>
+        <button className="ghost terminal-icon" disabled={busy||!active||!!mutation} onClick={()=>setAttempt(n=>n+1)} aria-label={t.workspace.terminal.refreshLabel} title={t.workspace.terminal.refresh}><NavIcon name="refresh"/></button>
+        <button className="ghost terminal-icon" disabled={!active||!!mutation} onClick={()=>void create()} aria-label={t.workspace.terminal.create} title={t.workspace.terminal.create}><NavIcon name="plus"/></button>
+        <button className="ghost terminal-icon" disabled={!selected||!!mutation} onClick={()=>selected&&requestClose(selected)} aria-label={t.workspace.terminal.closeCurrent} title={t.workspace.terminal.closeCurrent}><NavIcon name="close"/></button>
       </div>
       {expanded && <div className="terminal-session-menu" id="terminal-session-list"><div className="terminal-menu-label">{t.workspace.terminal.menuLabel(sorted.length)}</div><ul>{sorted.map(s=><li key={s.id} className={selectedId===s.id?'selected':''}>
         <button className="terminal-session-choice" onClick={()=>choose(s.id)} aria-label={t.workspace.terminal.switchTo(s.id)} aria-current={selectedId===s.id?'true':undefined} disabled={!!mutation}>
           <span className="terminal-session-info"><code title={s.id}>{shortId(s.id)}</code><span title={s.workingDir}>{s.workingDir||t.workspace.terminal.noWorkingDir}</span></span><span className={`terminal-session-status ${s.status==='running'?'running':''}`}>{labels[s.status]??s.status}</span>
         </button>
-        <button className="ghost terminal-icon" aria-label={t.workspace.terminal.copyId(s.id)} title={t.workspace.terminal.copyFullId} onClick={()=>void copy(s.id)}>⧉</button>
-        <button className="ghost terminal-icon" aria-label={t.workspace.terminal.closeSession(s.id)} title={t.workspace.terminal.close} disabled={!!mutation} onClick={()=>requestClose(s)}>×</button>
+        <button className="ghost terminal-icon" aria-label={t.workspace.terminal.copyId(s.id)} title={t.workspace.terminal.copyFullId} onClick={()=>void copy(s.id)}><NavIcon name="copy"/></button>
+        <button className="ghost terminal-icon" aria-label={t.workspace.terminal.closeSession(s.id)} title={t.workspace.terminal.close} disabled={!!mutation} onClick={()=>requestClose(s)}><NavIcon name="close"/></button>
       </li>)}</ul></div>}
       {confirm && <div className="terminal-confirm" role="alert"><span>{t.workspace.terminal.confirmClose(shortId(confirm.id))}</span><button className="ghost tiny" onClick={()=>setConfirm(null)}>{t.workspace.terminal.cancel}</button><button className="danger tiny" onClick={()=>void close(confirm)}>{t.workspace.terminal.confirm}</button></div>}
       {actionError && <p className="error tiny" role="alert">{actionError}</p>}
-      {error && <p className="error tiny" role="alert">{error}{sessions?t.workspace.terminal.keptLast:''}</p>}
+      {error && sessions && <p className="error tiny" role="alert">{error}{t.workspace.terminal.keptLast}</p>}
     </section>
     <div className="terminal-screen">
-      {!active?<p className="muted">{t.workspace.terminal.paused}</p>:mutation===selectedId&&selectedId?<p className="muted">{t.workspace.terminal.closing}</p>:frame?<iframe src={frame} title={t.workspace.terminal.frameTitle} allow="clipboard-read; clipboard-write"/>:frameError?<div role="alert"><p>{frameError}</p><button className="ghost" onClick={()=>setFrameAttempt(n=>n+1)}>{t.workspace.terminal.retry}</button></div>:selectedId?<p className="muted">{t.workspace.terminal.connecting}</p>:<div className="terminal-empty"><span aria-hidden>⌘</span><p>{sessions===null?t.workspace.terminal.loading:t.workspace.terminal.empty}</p><button className="primary" disabled={!!mutation} onClick={()=>void create()}>{t.workspace.terminal.create}</button></div>}
+      {!active?<p>{t.workspace.terminal.paused}</p>
+        :mutation===selectedId&&selectedId?<div className="ws-state"><InlineLoading label={t.workspace.terminal.closing}/></div>
+        :frame?<iframe src={frame} title={t.workspace.terminal.frameTitle} allow="clipboard-read; clipboard-write"/>
+        :frameError?<div className="ws-state" role="alert"><EmptyState title={t.workspace.terminal.connectFailed} action={<button className="primary" onClick={()=>setFrameAttempt(n=>n+1)}>{t.workspace.terminal.retry}</button>}>{frameError}</EmptyState></div>
+        :selectedId?<div className="ws-state ws-loading"><InlineLoading label={t.workspace.terminal.connecting}/></div>
+        :sessions===null&&error?<div className="ws-state" role="alert"><EmptyState title={t.workspace.terminal.readFailed} action={<button className="primary" disabled={busy} onClick={()=>setAttempt(n=>n+1)}>{t.common.retry}</button>}>{error}</EmptyState></div>
+        :sessions===null?<div className="ws-state ws-loading"><InlineLoading label={t.workspace.terminal.loading}/></div>
+        :<div className="ws-state"><EmptyState icon="terminal" title={t.workspace.terminal.empty} action={<button className="primary" disabled={!!mutation} onClick={()=>void create()}>{t.workspace.terminal.create}</button>}>{t.workspace.terminal.emptyHint}</EmptyState></div>}
     </div>
   </section>;
 }

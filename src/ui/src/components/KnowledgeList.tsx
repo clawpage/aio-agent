@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import type { KbInvitePreview, KbLibraryRef, KbRulePresets, KnowledgeNode, KnowledgeOverview } from "../types";
 import { Markdown } from "./Markdown";
+import { EmptyState, ListSkeleton, LoadError, PageHead } from "./Page";
 import { CreateLibrary, SharedLibrary } from "./SharedLibrary";
 import { t } from "../i18n";
 
@@ -121,36 +122,39 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
   const L = t.knowledge.list, D = t.knowledge.detail;
   const S = t.knowledge.shared;
   const shownLibrary = libraries.find((l) => l.id === scope);
-  const switcher = <div className="task-filters knowledge-libraries" role="group" aria-label={S.switcher}>
+  // Offered once there is more than one's own; a new library starts from the header.
+  const switcher = libraries.length > 0 && <div className="task-filters knowledge-libraries" role="group" aria-label={S.switcher}>
     <button type="button" className="task-filter" aria-pressed={scope === "personal"} onClick={() => { setScope("personal"); setNotice(null); }}>{S.personal}</button>
     {libraries.map((l) => <button key={l.id} type="button" className="task-filter" aria-pressed={scope === l.id} onClick={() => { setScope(l.id); setNotice(null); }}>{l.name}</button>)}
-    <button type="button" className="task-filter" aria-pressed={scope === "new"} onClick={() => { setScope("new"); setNotice(null); }}>{S.newLibrary}</button>
   </div>;
   const joinCard = invite && <div className="knowledge-join" role="dialog" aria-label={S.join.accept}>
     <p>{S.join.invited(invite.preview.inviter, invite.preview.name, invite.preview.members)}</p>
     <p className="muted tiny">{S.join.explain}</p>
-    <div className="schedule-actions"><button className="ghost tiny" onClick={() => setInvite(null)}>{S.join.decline}</button><button className="primary tiny" disabled={busy} onClick={() => void join()}>{S.join.accept}</button></div>
+    <div className="schedule-actions"><button className="primary tiny" disabled={busy} onClick={() => void join()}>{S.join.accept}</button><button className="ghost tiny quiet" onClick={() => setInvite(null)}>{S.join.decline}</button></div>
   </div>;
-  const head = <>
-    <header className="chat-head"><div className="chat-title"><h2>{scope === "personal" || !shownLibrary ? L.title : shownLibrary.name}</h2>
-      <span className="task-list-sub muted tiny">{scope === "personal" ? (data ? L.count(data.nodes.length) : L.loading) : L.title}</span></div></header>
-    <div className="knowledge-switcher">{switcher}</div>
+  const head = <PageHead title={scope === "personal" || !shownLibrary ? L.title : shownLibrary.name} note={scope !== "personal" ? L.title : data && data.nodes.length > 0 && L.count(data.nodes.length)}>
+    {scope !== "new" && presets && <button type="button" className="ghost" title={S.create.title} onClick={() => { setScope("new"); setNotice(null); }}>{S.newLibrary}</button>}
+  </PageHead>;
+  // First in the column of whichever library is shown: which one, an invitation waiting, what just happened.
+  const top = <>
+    {switcher}
     {joinCard}
-    {notice && scope !== "personal" && <p className="banner ok knowledge-switch-notice" role="status">{notice}</p>}
+    {notice && scope !== "personal" && <p className="banner ok" role="status">{notice}</p>}
   </>;
 
-  if (scope === "new" && presets) return <CreateLibrary head={head} presets={presets} onCancel={() => setScope("personal")} onError={(err) => fail(err, S.create.failed)}
+  if (scope === "new" && presets) return <CreateLibrary head={head} top={top} presets={presets} onCancel={() => setScope("personal")} onError={(err) => fail(err, S.create.failed)}
     onCreated={(id) => { void loadLibraries().then(() => setScope(id)); }}/>;
-  if (scope !== "personal" && scope !== "new" && shownLibrary) return <SharedLibrary lib={scope} active={active} head={head} onExpired={onExpired} onOpenTask={onOpenTask} onOpenLink={onOpenLink} onLeft={left}/>;
+  if (scope !== "personal" && scope !== "new" && shownLibrary) return <SharedLibrary lib={scope} active={active} head={head} top={top} onExpired={onExpired} onOpenTask={onOpenTask} onOpenLink={onOpenLink} onLeft={left}/>;
 
   if (openId) return <section className="schedule-page knowledge-page" aria-label={L.title}>
     {head}
     <div className="task-list-scroll">
       <div className="knowledge-detail">
-        <button type="button" className="ghost tiny knowledge-back" onClick={() => open(null)}>{D.back}</button>
+        {top}
+        <button type="button" className="ghost knowledge-back" onClick={() => open(null)}>{D.back}</button>
         {error && <p className="banner error" role="alert">{error}</p>}
-        {missing && <div className="empty"><p>{D.notFound}</p></div>}
-        {!node && !missing && <p className="muted tiny">{D.loading}</p>}
+        {missing && <EmptyState title={D.notFound}/>}
+        {!node && !missing && !error && <ListSkeleton label={D.loading}/>}
         {node && <article className="knowledge-node" aria-label={node.title}>
           <h3 className="knowledge-node-title">{node.title}</h3>
           <p className="knowledge-meta muted tiny"><span>{domainName(node.domain)}</span><span>{kindName(node.kind)}</span><span>{L.updated(node.updated)}</span><span>{D.reads(node.reads)}</span></p>
@@ -204,7 +208,7 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
 
           {confirm === "node"
             ? <div className="schedule-actions" role="alert"><span className="tiny">{D.deleteWarning}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => void removeNode(node.id)}>{L.confirmDelete}</button></div>
-            : <div className="schedule-actions"><button className="ghost tiny" onClick={() => setConfirm("node")}>{D.delete}</button></div>}
+            : <div className="schedule-actions knowledge-end"><button className="ghost tiny danger-text" onClick={() => setConfirm("node")}>{D.delete}</button></div>}
         </article>}
       </div>
     </div>
@@ -213,15 +217,17 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
   return <section className="schedule-page knowledge-page" aria-label={L.title}>
     {head}
     <div className="task-list-scroll">
-      <p className="schedule-hint muted tiny">{L.hint}</p>
+      {top}
       {data && <div className="knowledge-status">
-        <label className="knowledge-toggle"><input type="checkbox" checked={data.enabled} disabled={busy} onChange={(e) => void toggle(e.target.checked)}/>{L.enabled}</label>
+        <label className="switch-row knowledge-toggle"><input type="checkbox" checked={data.enabled} disabled={busy} onChange={(e) => void toggle(e.target.checked)}/>{L.enabled}</label>
         {data.pending > 0 && <span className="muted tiny" role="status">{L.pending(data.pending)}</span>}
+        <details className="schedule-hint"><summary>{L.about}</summary><p>{L.hint}</p></details>
         {!data.enabled && <p className="muted tiny knowledge-off">{L.disabledHint}</p>}
       </div>}
       {notice && <p className="banner ok" role="status">{notice}</p>}
-      {error && <p className="banner error" role="alert">{error}</p>}
-      {data && !data.nodes.length && <div className="empty"><h3>{L.emptyTitle}</h3><p>{L.emptyBody}</p></div>}
+      {error && (data ? <p className="banner error" role="alert">{error}</p> : <LoadError text={error} onRetry={() => { void load(); void loadLibraries(); }}/>)}
+      {!data && !error && <ListSkeleton label={L.loading}/>}
+      {data && !data.nodes.length && <EmptyState icon="knowledge" title={L.emptyTitle}>{L.emptyBody}</EmptyState>}
       {data && data.nodes.length > 0 && <div className="task-list-tools">
         <div className="task-filters" role="group" aria-label={L.filterGroup}>
           <button type="button" className="task-filter" aria-pressed={!domain} onClick={() => { setDomain(null); setConfirm(null); }}>{L.all}<span className="task-filter-count">{data.nodes.length}</span></button>
@@ -229,10 +235,7 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
         </div>
         <input type="search" className="task-search" placeholder={L.search} aria-label={L.search} value={query} onChange={(e) => setQuery(e.target.value)}/>
       </div>}
-      {domain && domainCount > 0 && (confirm === "domain"
-        ? <div className="schedule-actions knowledge-domain-actions" role="alert"><span className="tiny">{L.deleteDomainWarning(domainName(domain), domainCount)}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => void removeDomain(domain)}>{L.confirmDelete}</button></div>
-        : <div className="schedule-actions knowledge-domain-actions"><button className="ghost tiny" onClick={() => setConfirm("domain")}>{L.deleteDomain(domainName(domain))}</button></div>)}
-      {data && data.nodes.length > 0 && !shown.length && <p className="muted tiny knowledge-nomatch">{L.noMatch}</p>}
+      {data && data.nodes.length > 0 && !shown.length && <EmptyState title={L.noMatch}/>}
       <ul className="task-list">{shown.map((n) => <li key={n.id} data-node-id={n.id}>
         <button type="button" className="task-list-item" onClick={() => open(n.id)}>
           <div className="task-list-top"><strong>{n.title}</strong><span className="task-status-badge">{kindName(n.kind)}</span></div>
@@ -246,6 +249,9 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
           </div>
         </button>
       </li>)}</ul>
+      {domain && domainCount > 0 && (confirm === "domain"
+        ? <div className="schedule-actions knowledge-domain-actions" role="alert"><span className="tiny">{L.deleteDomainWarning(domainName(domain), domainCount)}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => void removeDomain(domain)}>{L.confirmDelete}</button></div>
+        : <div className="schedule-actions knowledge-domain-actions"><button className="ghost tiny danger-text" onClick={() => setConfirm("domain")}>{L.deleteDomain(domainName(domain))}</button></div>)}
     </div>
   </section>;
 }

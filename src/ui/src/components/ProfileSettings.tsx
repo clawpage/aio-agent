@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Profile } from "../types";
 import { InlineLoading } from "./Brand";
+import { LoadError } from "./Page";
 import { t } from "../i18n";
 
 export const EMPTY: Profile = { nickname: "", preferredName: "", location: "", language: "", occupation: "", interests: "", notes: "" };
 /** The same limits as the control plane's (src/control/profile.ts). */
 export const LIMITS: Record<keyof Profile, number> = { nickname: 40, preferredName: 40, location: 80, language: 60, occupation: 80, interests: 300, notes: 400 };
-const SHORT: Array<keyof Profile> = ["nickname", "preferredName", "location", "language", "occupation"];
+const SHORT: Array<keyof Profile> = ["nickname", "preferredName", "location", "language", "occupation", "interests"];
 
 function browserZone(): string {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
@@ -27,8 +28,6 @@ function ProfileFields({ value, onChange, disabled }: { value: Profile; onChange
       </label>
       {key === "nickname" && <small id="profile-nickname-hint" className="muted tiny">{F.nickname.hint}</small>}
     </div>)}
-    <label className="field profile-wide"><span>{F.interests.label}</span>
-      <input name="interests" value={value.interests} onChange={set("interests")} placeholder={placeholder("interests")} maxLength={LIMITS.interests} disabled={disabled} autoComplete="off"/></label>
     <label className="field profile-wide"><span>{F.notes.label}</span>
       <textarea name="notes" value={value.notes} onChange={set("notes")} placeholder={placeholder("notes")} maxLength={LIMITS.notes} rows={3} disabled={disabled}/></label>
   </div>;
@@ -54,10 +53,7 @@ export function ProfileSettings({ onSaved }: { onSaved?: (profile: Profile) => v
   const changed = !!saved && (Object.keys(EMPTY) as Array<keyof Profile>).some((k) => draft[k] !== saved[k]);
   return <section className="settings-card profile-settings" aria-label={t.profile.title}>
     <div className="settings-section-head"><h3>{t.profile.title}</h3><p>{t.profile.intro}</p></div>
-    {state === "loading" ? <InlineLoading label={t.common.loading}/> : state === "failed" ? <>
-      <p className="banner error" role="alert">{t.profile.loadFailed}</p>
-      <div className="settings-actions"><button type="button" className="ghost" onClick={() => void load()}>{t.profile.retry}</button></div>
-    </> : <form onSubmit={(e) => { e.preventDefault(); if (changed && state !== "saving") void save(); }}>
+    {state === "loading" ? <InlineLoading label={t.common.loading}/> : state === "failed" ? <LoadError text={t.profile.loadFailed} onRetry={() => void load()}/> : <form onSubmit={(e) => { e.preventDefault(); if (changed && state !== "saving") void save(); }}>
       <ProfileFields value={draft} onChange={(next) => { setDraft(next); if (state === "saved") setState("ready"); }} disabled={state === "saving"}/>
       {error && <p className="banner error" role="alert">{error}</p>}
       {state === "saved" && !changed && <p className="banner ok" role="status">{t.profile.saved}</p>}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api";
 import { InlineLoading } from "./Brand";
+import { LoadError } from "./Page";
 import { t } from "../i18n";
 
 /** A send-code button's countdown: the server's wait after each code (a minute). */
@@ -32,10 +33,7 @@ export function SecuritySettings() {
   return <section className="settings-card security-settings" aria-label={S.title}>
     <div className="settings-section-head"><h3>{S.title}</h3><p>{state && state !== "failed" && state.available && !state.email ? S.bindIntro : S.intro}</p></div>
     {state === null ? <InlineLoading label={t.common.loading}/>
-      : state === "failed" ? <>
-        <p className="banner error" role="alert">{t.profile.loadFailed}</p>
-        <div className="settings-actions"><button type="button" className="ghost" onClick={() => void load()}>{t.profile.retry}</button></div>
-      </>
+      : state === "failed" ? <LoadError text={t.profile.loadFailed} onRetry={() => void load()}/>
       : !state.available ? <p className="muted">{S.unavailable}</p>
       : <ChangePassword email={state.email} minPassword={state.minPassword} onBound={(email) => setState({ ...state, email })}/>}
   </section>;

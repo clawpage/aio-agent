@@ -47,7 +47,7 @@ export function ClawpageSignIn() {
     <div className="login">
       <div className="login-card clawpage-sso" data-testid="clawpage-sso">
         <div className="login-brand"><BrandMark size={36}/><span>{t.auth.brand}</span></div>
-        {state === "missing" || !info ? <p role="alert">{state === "missing" ? words.missing : words.failed}</p> : <>
+        {state === "missing" || !info ? <header className="login-heading" role="alert"><h1>{state === "missing" ? words.missing : words.failed}</h1></header> : <>
           <header className="login-heading">
             <h1>{words.heading(info.title)}</h1>
             <p>{words.madeBy(info.owner)}</p>
@@ -63,6 +63,7 @@ export function ClawpageSignIn() {
           <button type="button" className="primary block" disabled={state === "busy"} onClick={() => void allow()}>{state === "busy" ? words.allowing : words.allow}</button>
           <button type="button" className="ghost block" disabled={state === "busy"} onClick={() => location.replace(info.cancelUrl)}>{words.deny}</button>
         </>}
+        {state === "missing" && <a className="block" href="/">{words.home}</a>}
         {state === "failed" && !info && <button type="button" className="primary block" onClick={() => void load()}>{words.retry}</button>}
       </div>
     </div>

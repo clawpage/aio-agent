@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { api, ApiError } from "../api";
 import type { KbChange, KbInvite, KbLibraryOverview, KbRulePresets, KbRuleVersion, KnowledgeNode } from "../types";
 import { messageTime } from "../messageTime";
+import { EmptyState, ListSkeleton, LoadError } from "./Page";
 import { t } from "../i18n";
 
 /** A domain's name in this language; a domain the keeper made up keeps its own slug. */
@@ -17,8 +18,8 @@ type Tab = "entries" | "rules" | "members" | "history";
  * keepers put in, the rules the keeper follows, the members and invitation links, and every
  * change, which can be undone.
  */
-export function SharedLibrary({ lib, active, head, onExpired, onOpenTask, onOpenLink, onLeft }: {
-  lib: string; active: boolean; head: ReactNode; onExpired: () => void; onOpenTask: (taskId: string) => void; onOpenLink: (url: string) => void;
+export function SharedLibrary({ lib, active, head, top, onExpired, onOpenTask, onOpenLink, onLeft }: {
+  lib: string; active: boolean; head: ReactNode; top: ReactNode; onExpired: () => void; onOpenTask: (taskId: string) => void; onOpenLink: (url: string) => void;
   /** The person is no longer a member (left, or dissolved it). */
   onLeft: () => void;
 }) {
@@ -66,21 +67,22 @@ export function SharedLibrary({ lib, active, head, onExpired, onOpenTask, onOpen
     if (tab === "members") return <MembersTab lib={lib} data={data} onChanged={load} onError={fail} onLeft={onLeft}/>;
     if (tab === "history") return <HistoryTab lib={lib} active={active} onChanged={load} onError={fail} say={say}/>;
     if (openId) return <EntryDetail lib={lib} id={openId} domains={data.domains.map((d) => d.name)} onBack={() => { setOpenId(null); void load(); }} onError={fail} say={say} onOpenTask={onOpenTask} onOpenLink={onOpenLink}/>;
+    const add = <button type="button" className="primary knowledge-add" onClick={() => { setAdding(true); say(null); }}>{S.entries.add}</button>;
     if (adding) return <EntryForm domains={data.domains.map((d) => d.name)} onCancel={() => setAdding(false)} onSave={async (entry) => {
       try { const r = await api.kbCreateEntry(lib, entry); setAdding(false); await load(); setOpenId(r.id); }
       catch (err) { fail(err); }
     }}/>;
     return <>
-      <div className="schedule-actions knowledge-shared-actions"><button className="primary tiny" onClick={() => { setAdding(true); say(null); }}>{S.entries.add}</button></div>
-      {!data.nodes.length && <div className="empty"><h3>{S.entries.emptyTitle}</h3><p>{S.entries.emptyBody}</p></div>}
+      {!data.nodes.length && <EmptyState icon="knowledge" title={S.entries.emptyTitle} action={add}>{S.entries.emptyBody}</EmptyState>}
       {data.nodes.length > 0 && <div className="task-list-tools">
         <div className="task-filters" role="group" aria-label={L.filterGroup}>
           <button type="button" className="task-filter" aria-pressed={!domain} onClick={() => setDomain(null)}>{L.all}<span className="task-filter-count">{data.nodes.length}</span></button>
           {domains.map((d) => <button key={d.name} type="button" className="task-filter" aria-pressed={domain === d.name} onClick={() => setDomain(d.name)}>{domainName(d.name)}<span className="task-filter-count">{d.count}</span></button>)}
         </div>
         <input type="search" className="task-search" placeholder={L.search} aria-label={L.search} value={query} onChange={(e) => setQuery(e.target.value)}/>
+        {add}
       </div>}
-      {data.nodes.length > 0 && !shown.length && <p className="muted tiny knowledge-nomatch">{L.noMatch}</p>}
+      {data.nodes.length > 0 && !shown.length && <EmptyState title={L.noMatch}/>}
       <ul className="task-list">{shown.map((n) => <li key={n.id} data-node-id={n.id}>
         <button type="button" className="task-list-item" onClick={() => { setOpenId(n.id); say(null); }}>
           <div className="task-list-top"><strong>{n.title}</strong><span className="task-status-badge">{kindName(n.kind)}</span></div>
@@ -99,17 +101,18 @@ export function SharedLibrary({ lib, active, head, onExpired, onOpenTask, onOpen
   return <section className="schedule-page knowledge-page" aria-label={data?.library.name ?? L.title}>
     {head}
     <div className="task-list-scroll">
+      {top}
       {data && <div className="knowledge-shared-head">
-        <p className="muted tiny">{S.sub(data.library.members.length, data.nodes.length)}{data.pending > 0 ? ` · ${S.pending(data.pending)}` : ""}</p>
-        <p className="schedule-hint muted tiny">{S.hint}</p>
-        <div className="task-filters knowledge-tabs" role="tablist" aria-label={S.tabGroup}>
-          {(["entries", "rules", "members", "history"] as const).map((k) => <button key={k} type="button" role="tab" className="task-filter" aria-selected={tab === k} aria-pressed={tab === k}
+        <div className="knowledge-status"><p className="muted tiny">{S.sub(data.library.members.length, data.nodes.length)}{data.pending > 0 ? ` · ${S.pending(data.pending)}` : ""}</p>
+        <details className="schedule-hint"><summary>{S.about}</summary><p>{S.hint}</p></details></div>
+        <div className="knowledge-tabs" role="tablist" aria-label={S.tabGroup}>
+          {(["entries", "rules", "members", "history"] as const).map((k) => <button key={k} type="button" role="tab" className="clawpage-tab" aria-selected={tab === k}
             onClick={() => { setTab(k); setOpenId(null); setAdding(false); say(null); }}>{S.tabs[k]}</button>)}
         </div>
       </div>}
       {notice && <p className="banner ok" role="status">{notice}</p>}
-      {error && <p className="banner error" role="alert">{error}</p>}
-      {!data && !error && <p className="muted tiny knowledge-nomatch">{L.loading}</p>}
+      {error && (data ? <p className="banner error" role="alert">{error}</p> : <LoadError text={error} onRetry={() => void load()}/>)}
+      {!data && !error && <ListSkeleton label={L.loading}/>}
       {body()}
     </div>
   </section>;
@@ -139,8 +142,8 @@ function EntryForm({ domains, onSave, onCancel }: { domains: string[]; onSave: (
     <label>{E.summary}<input value={summary} onChange={(e) => setSummary(e.target.value)} maxLength={300}/></label>
     <label>{E.claims}<textarea rows={4} value={claims} onChange={(e) => setClaims(e.target.value)}/></label>
     <div className="schedule-actions">
-      <button type="button" className="ghost tiny" onClick={onCancel}>{t.knowledge.list.cancel}</button>
       <button type="submit" className="primary tiny" disabled={busy || !title.trim() || (!lines.length && !summary.trim())}>{E.save}</button>
+      <button type="button" className="ghost tiny" onClick={onCancel}>{t.knowledge.list.cancel}</button>
     </div>
   </form>;
 }
@@ -176,18 +179,18 @@ function EntryDetail({ lib, id, domains, onBack, onError, say, onOpenTask, onOpe
     finally { setBusy(false); }
   };
 
-  if (missing) return <div className="knowledge-detail"><button type="button" className="ghost tiny knowledge-back" onClick={onBack}>{D.back}</button><div className="empty"><p>{D.notFound}</p></div></div>;
-  if (!node) return <div className="knowledge-detail"><p className="muted tiny">{D.loading}</p></div>;
+  if (missing) return <div className="knowledge-detail"><button type="button" className="ghost knowledge-back" onClick={onBack}>{D.back}</button><EmptyState title={D.notFound}/></div>;
+  if (!node) return <ListSkeleton label={D.loading}/>;
   const claims = node.claims.filter((c) => c.status === "active");
   return <div className="knowledge-detail">
-    <button type="button" className="ghost tiny knowledge-back" onClick={onBack}>{D.back}</button>
+    <button type="button" className="ghost knowledge-back" onClick={onBack}>{D.back}</button>
     <article className="knowledge-node" aria-label={node.title}>
       {head
         ? <form className="knowledge-form" onSubmit={(e) => { e.preventDefault(); void act(() => api.kbUpdateNode(lib, id, head)); }}>
           <label>{S.entries.title}<input value={head.title} maxLength={80} onChange={(e) => setHead({ ...head, title: e.target.value })} required/></label>
           <label>{S.entries.summary}<input value={head.summary} maxLength={300} onChange={(e) => setHead({ ...head, summary: e.target.value })}/></label>
           <label>{S.entries.domain}<select value={head.domain} onChange={(e) => setHead({ ...head, domain: e.target.value })}>{domains.map((d) => <option key={d} value={d}>{domainName(d)}</option>)}</select></label>
-          <div className="schedule-actions"><button type="button" className="ghost tiny" onClick={() => setHead(null)}>{L.cancel}</button><button type="submit" className="primary tiny" disabled={busy || !head.title.trim()}>{S.detail.save}</button></div>
+          <div className="schedule-actions"><button type="submit" className="primary tiny" disabled={busy || !head.title.trim()}>{S.detail.save}</button><button type="button" className="ghost tiny" onClick={() => setHead(null)}>{L.cancel}</button></div>
         </form>
         : <>
           <h3 className="knowledge-node-title">{node.title}</h3>
@@ -208,7 +211,7 @@ function EntryDetail({ lib, id, domains, onBack, onError, say, onOpenTask, onOpe
           {editing === c.id
             ? <form onSubmit={(e) => { e.preventDefault(); void act(() => api.kbUpdateClaim(lib, c.id, draft)); }}>
               <textarea rows={2} value={draft} onChange={(e) => setDraft(e.target.value)} aria-label={S.detail.editClaim} maxLength={400}/>
-              <div className="schedule-actions"><button type="button" className="ghost tiny" onClick={() => setEditing(null)}>{L.cancel}</button><button type="submit" className="primary tiny" disabled={busy || !draft.trim()}>{S.detail.save}</button></div>
+              <div className="schedule-actions"><button type="submit" className="primary tiny" disabled={busy || !draft.trim()}>{S.detail.save}</button><button type="button" className="ghost tiny" onClick={() => setEditing(null)}>{L.cancel}</button></div>
             </form>
             : <>
               <p className="knowledge-claim-text">{c.text}</p>
@@ -229,15 +232,15 @@ function EntryDetail({ lib, id, domains, onBack, onError, say, onOpenTask, onOpe
                 {s.excerpt && s.kind !== "manual" && <blockquote className="knowledge-excerpt">{s.excerpt}</blockquote>}
               </li>)}</ul>}
               <div className="schedule-actions knowledge-inline-actions">
-                <button className="ghost tiny" onClick={() => { setEditing(c.id); setDraft(c.text); }}>{S.detail.editClaim}</button>
-                <button className="ghost tiny" disabled={busy} onClick={() => void act(() => api.kbDeleteClaim(lib, c.id))}>{S.detail.deleteClaim}</button>
+                <button className="ghost tiny quiet" onClick={() => { setEditing(c.id); setDraft(c.text); }}>{S.detail.editClaim}</button>
+                <button className="ghost tiny quiet danger-text" disabled={busy} onClick={() => void act(() => api.kbDeleteClaim(lib, c.id))}>{S.detail.deleteClaim}</button>
               </div>
             </>}
         </li>)}</ul>
         {editing === "new"
           ? <form className="knowledge-form" onSubmit={(e) => { e.preventDefault(); void act(() => api.kbAddClaim(lib, id, draft)); }}>
             <textarea rows={2} value={draft} placeholder={S.detail.claimPlaceholder} onChange={(e) => setDraft(e.target.value)} aria-label={S.detail.addClaim} maxLength={400}/>
-            <div className="schedule-actions"><button type="button" className="ghost tiny" onClick={() => setEditing(null)}>{L.cancel}</button><button type="submit" className="primary tiny" disabled={busy || !draft.trim()}>{S.detail.save}</button></div>
+            <div className="schedule-actions"><button type="submit" className="primary tiny" disabled={busy || !draft.trim()}>{S.detail.save}</button><button type="button" className="ghost tiny" onClick={() => setEditing(null)}>{L.cancel}</button></div>
           </form>
           : <div className="schedule-actions knowledge-inline-actions"><button className="ghost tiny" onClick={() => { setEditing("new"); setDraft(""); }}>{S.detail.addClaim}</button></div>}
       </section>
@@ -261,7 +264,7 @@ function EntryDetail({ lib, id, domains, onBack, onError, say, onOpenTask, onOpe
 
       {confirm
         ? <div className="schedule-actions" role="alert"><span className="tiny">{S.detail.deleteWarning}</span><button className="ghost tiny" onClick={() => setConfirm(false)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => { setBusy(true); api.kbDeleteNode(lib, id).then(onBack, onError).finally(() => setBusy(false)); }}>{L.confirmDelete}</button></div>
-        : <div className="schedule-actions"><button className="ghost tiny" onClick={() => setConfirm(true)}>{S.detail.deleteEntry}</button></div>}
+        : <div className="schedule-actions knowledge-end"><button className="ghost tiny danger-text" onClick={() => setConfirm(true)}>{S.detail.deleteEntry}</button></div>}
     </article>
   </div>;
 }
@@ -327,18 +330,12 @@ function MembersTab({ lib, data, onChanged, onError, onLeft }: { lib: string; da
   return <div className="knowledge-detail">
     <section className="knowledge-section" aria-label={M.title}>
       <h4>{M.title}</h4>
-      {name !== null
-        ? <form className="knowledge-form" onSubmit={(e) => { e.preventDefault(); void act(() => api.kbRenameLibrary(lib, name)).then(() => setName(null)); }}>
-          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={M.rename} required/>
-          <div className="schedule-actions"><button type="button" className="ghost tiny" onClick={() => setName(null)}>{L.cancel}</button><button type="submit" className="primary tiny" disabled={busy || !name.trim()}>{t.knowledge.shared.detail.save}</button></div>
-        </form>
-        : <div className="schedule-actions knowledge-inline-actions"><button className="ghost tiny" onClick={() => setName(data.library.name)}>{M.rename}</button></div>}
       <ul className="knowledge-changes">{data.library.members.map((m) => <li key={m.id}>
         <span>{m.username}</span>
         {m.username === data.library.adminName && <span className="knowledge-tag">{M.admin}</span>}
         {data.library.admin && m.username !== me && <>
-          <button className="ghost tiny" disabled={busy} onClick={() => void act(() => api.kbTransfer(lib, m.id))}>{M.makeAdmin}</button>
-          <button className="ghost tiny" disabled={busy} onClick={() => void act(() => api.kbRemoveMember(lib, m.id))}>{M.remove}</button>
+          <button className="ghost tiny quiet" disabled={busy} onClick={() => void act(() => api.kbTransfer(lib, m.id))}>{M.makeAdmin}</button>
+          <button className="ghost tiny quiet danger-text" disabled={busy} onClick={() => void act(() => api.kbRemoveMember(lib, m.id))}>{M.remove}</button>
         </>}
       </li>)}</ul>
     </section>
@@ -358,20 +355,25 @@ function MembersTab({ lib, data, onChanged, onError, onLeft }: { lib: string; da
         <p className="muted tiny">{M.active}</p>
         <ul className="knowledge-changes">{invites.map((i) => <li key={i.id}>
           <span className="tiny">{M.inviteMeta(i.createdBy, i.uses, when(i.expiresAt))}</span>
-          <button className="ghost tiny" disabled={busy} onClick={() => void act(() => api.kbRevokeInvite(lib, i.id))}>{M.revoke}</button>
+          <button className="ghost tiny quiet danger-text" disabled={busy} onClick={() => void act(() => api.kbRevokeInvite(lib, i.id))}>{M.revoke}</button>
         </li>)}</ul>
       </>}
     </section>
-    <section className="knowledge-section">
+    <section className="knowledge-section knowledge-end">
+      {name !== null && <form className="knowledge-form" onSubmit={(e) => { e.preventDefault(); void act(() => api.kbRenameLibrary(lib, name)).then(() => setName(null)); }}>
+          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label={M.rename} required/>
+          <div className="schedule-actions"><button type="submit" className="primary tiny" disabled={busy || !name.trim()}>{t.knowledge.shared.detail.save}</button><button type="button" className="ghost tiny" onClick={() => setName(null)}>{L.cancel}</button></div>
+        </form>}
       {confirm === "leave"
         ? <div className="schedule-actions" role="alert"><span className="tiny">{alone ? M.leaveLast : M.leaveWarning}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => { setBusy(true); api.kbLeave(lib).then(onLeft, onError).finally(() => setBusy(false)); }}>{M.confirm}</button></div>
         : confirm === "dissolve"
           ? <div className="schedule-actions" role="alert"><span className="tiny">{M.dissolveWarning}</span><button className="ghost tiny" onClick={() => setConfirm(null)}>{L.cancel}</button><button className="danger tiny" disabled={busy} onClick={() => { setBusy(true); api.kbDissolve(lib).then(onLeft, onError).finally(() => setBusy(false)); }}>{M.confirm}</button></div>
           : <div className="schedule-actions">
+            {name === null && <button className="ghost tiny" onClick={() => setName(data.library.name)}>{M.rename}</button>}
             {data.library.admin && !alone
               ? <span className="muted tiny">{M.leaveAdmin}</span>
-              : <button className="ghost tiny" onClick={() => setConfirm("leave")}>{M.leave}</button>}
-            {data.library.admin && <button className="ghost tiny" onClick={() => setConfirm("dissolve")}>{M.dissolve}</button>}
+              : <button className="ghost tiny danger-text" onClick={() => setConfirm("leave")}>{M.leave}</button>}
+            {data.library.admin && <button className="ghost tiny danger-text" onClick={() => setConfirm("dissolve")}>{M.dissolve}</button>}
           </div>}
     </section>
   </div>;
@@ -409,7 +411,7 @@ function HistoryTab({ lib, active, onChanged, onError, say }: { lib: string; act
 }
 
 /** A new shared library: its name and the rules its keeper starts from (a preset, edited freely). */
-export function CreateLibrary({ head, presets, onCreated, onCancel, onError }: { head: ReactNode; presets: KbRulePresets; onCreated: (id: string) => void; onCancel: () => void; onError: (err: unknown) => void }) {
+export function CreateLibrary({ head, top, presets, onCreated, onCancel, onError }: { head: ReactNode; top: ReactNode; presets: KbRulePresets; onCreated: (id: string) => void; onCancel: () => void; onError: (err: unknown) => void }) {
   const C = t.knowledge.shared.create;
   const [name, setName] = useState("");
   const [preset, setPreset] = useState<keyof KbRulePresets>("family");
@@ -418,6 +420,7 @@ export function CreateLibrary({ head, presets, onCreated, onCancel, onError }: {
   return <section className="schedule-page knowledge-page" aria-label={C.title}>
     {head}
     <div className="task-list-scroll">
+      {top}
       <form className="knowledge-form knowledge-detail" aria-label={C.title} onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
@@ -431,8 +434,8 @@ export function CreateLibrary({ head, presets, onCreated, onCancel, onError }: {
         <label>{C.rules}<textarea rows={8} value={rules} onChange={(e) => setRules(e.target.value)} maxLength={4000}/></label>
         <p className="muted tiny">{C.rulesHint}</p>
         <div className="schedule-actions">
-          <button type="button" className="ghost tiny" onClick={onCancel}>{t.knowledge.list.cancel}</button>
           <button type="submit" className="primary tiny" disabled={busy || !name.trim()}>{C.submit}</button>
+          <button type="button" className="ghost tiny" onClick={onCancel}>{t.knowledge.list.cancel}</button>
         </div>
       </form>
     </div>

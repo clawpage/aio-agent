@@ -64,8 +64,6 @@ export const app: typeof zh = {
     description: "任務完成、需要你補充或確認時，在這台裝置上提醒你。每台裝置分別開啟。",
     install: "新增到主螢幕後，可在這裡開啟手機通知",
     denied: "通知已被拒絕，請在系統設定裡允許「一站」傳送通知",
-    on: "已開啟",
-    off: "已關閉",
     unavailable: "通知暫不可用",
     enableFailed: "開啟失敗",
     disableFailed: "關閉失敗",
@@ -165,9 +163,7 @@ export const app: typeof zh = {
   },
   debug: {
     title: "除錯模式",
-    description: "開啟後，主對話裡每條訊息下方多一個「派單日誌」按鈕，可以看到這條訊息是怎樣分配的：主對話時間軸、候選任務、Jev 的判斷、派單器每一輪的提示詞和回答、最終計畫。只在目前瀏覽器生效。",
-    on: "已開啟",
-    off: "已關閉",
+    description: "開啟後，主對話裡每條訊息下方多一個「派單日誌」按鈕，可以看到這條訊息是怎樣分配的。只在目前瀏覽器生效。",
   },
   /** The older console (conversation list), served to an older control plane. */
   legacy: {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import type { RecallStats } from "../types";
 import { locale, t } from "../i18n";
+import { ListSkeleton, LoadError } from "./Page";
 
 const pct = (v: number | null) => (v === null ? "—" : `${Math.round(v * 100)}%`);
 
@@ -10,6 +11,7 @@ export function RecallSettings() {
   const [days, setDays] = useState(7);
   const [stats, setStats] = useState<RecallStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -19,7 +21,7 @@ export function RecallSettings() {
       (err) => { if (!cancelled) setError(err instanceof Error ? err.message : t.settings.recall.loadFailed); },
     );
     return () => { cancelled = true; };
-  }, [days]);
+  }, [days, attempt]);
 
   const rows: Array<[string, string]> = stats
     ? [
@@ -44,7 +46,8 @@ export function RecallSettings() {
           <button key={d} type="button" className="ghost" aria-pressed={days === d} onClick={() => setDays(d)}>{t.settings.recall.lastDays(d)}</button>
         ))}
       </div>
-      {error && <p className="banner error" role="alert">{error}</p>}
+      {error && <LoadError text={error} onRetry={() => setAttempt((n) => n + 1)}/>}
+      {!stats && !error && <ListSkeleton label={t.common.loading}/>}
       {stats && (
         <dl className="recall-stats">
           {rows.map(([k, v]) => (

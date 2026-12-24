@@ -1,11 +1,13 @@
 export const gadget = {
+  unboundTitle: "配件没有自己的账号",
+  emptyHint: "对着配件说一句话，问答就会出现在这里。",
   /** Shown while the gadget's account is unknown or unbound. */
   fallbackTitle: "语音配件",
   subtitle: "语音配件的对话记录 · 只读",
   logLabel: (title: string) => `${title} 的对话`,
   readFailed: "对话记录读取失败",
   loading: "正在读取对话…",
-  unbound: "语音配件没有绑定独立账号，它的消息在主会话里。",
+  unbound: "它的对话在主会话里。绑定独立账号后，会单独显示在这里。",
   empty: "还没有对话。",
   loadingOlder: "正在加载…",
   loadOlder: "加载更早的对话",

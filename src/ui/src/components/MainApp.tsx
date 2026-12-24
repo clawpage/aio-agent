@@ -17,7 +17,7 @@ import { BrandMark, LoadingMark, PageLoading } from "./Brand";
 import { NavIcon } from "./NavIcon";
 import { devicePushEndpoint } from "./PushSettings";
 import { Chat } from "./Chat";
-import { Login } from "./Login";
+import { ForeignAccount, Login } from "./Login";
 import { Settings } from "./Settings";
 import { MemberSettings } from "./LanguageSettings";
 import { AnalyticsDashboard } from './AnalyticsDashboard';
@@ -32,7 +32,7 @@ import { ScheduleList } from "./ScheduleList";
 import { VaultList } from "./VaultList";
 import { KnowledgeList } from "./KnowledgeList";
 import { ProfileOnboarding } from "./ProfileOnboarding";
-import {taskStatusLabels,type TaskFeed} from '../taskStatus';
+import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { syncDeviceToolsAccount } from "../deviceTools";
@@ -123,6 +123,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     const [taskFeed,setTaskFeed]=useState<TaskFeed>({tasks:[],nextBefore:null,connected:false});
     const [detailReturn,setDetailReturn]=useState<DetailFrom>('main');
     const [detailTask,setDetailTask]=useState<Task|null>(null);
+    /** The opened task as the feed last saw it, for its status. */
+    const detailNow = taskFeed.tasks.find(t => t.id === detailTask?.id) ?? detailTask;
     const [detail, setDetail] = useState<Conversation | null>(null);
     const detailRequest = useRef(0);
     const [workspace, setWorkspace] = useState(false);
@@ -345,14 +347,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     if (!auth)
         return <Login notice={notice} onSuccess={check} username={pathUser() ?? undefined}/>;
     if (foreign && username)
-        return <div className="boot foreign-account" role="alert">
-          <h2>{t.auth.foreign.title(foreign)}</h2>
-          <p>{t.auth.foreign.body(username)}</p>
-          <div className="foreign-account-actions">
-            <button className="primary" onClick={() => void logout(true)}>{t.auth.foreign.switchTo(foreign)}</button>
-            <button className="ghost" onClick={() => { history.replaceState(null, "", homePath(username)); setForeign(null); applyRoute({ view: "main" }, { owner: role === "owner", username }); }}>{t.auth.foreign.backHome}</button>
-          </div>
-        </div>;
+        return <ForeignAccount owner={foreign} current={username} onSwitch={() => void logout(true)}
+          onHome={() => { history.replaceState(null, "", homePath(username)); setForeign(null); applyRoute({ view: "main" }, { owner: role === "owner", username }); }}/>;
     // An environment that is starting or waking says nothing: the wait is part of the first request. Only a start that failed is reported.
     const startFailed = status && !status.agent.sessionReady && !status.sandbox.idle ? status.sandbox.setupError ?? null : null;
     const notices = [
@@ -368,11 +364,13 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
       <button className="mobile-menu-close ghost" aria-label={t.nav.close} onClick={closeMenu}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18"/></svg></button><div className="brand"><BrandMark/><div><strong>{t.app.brand.name}</strong><span className="muted tiny">{t.app.brand.tagline}</span></div></div>
       <button className={`ghost block ${view === "main" && !workspace ? "active" : ""}`} aria-current={view === "main" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "main" })}><NavIcon name="chat"/>{t.nav.main}</button>
       <button className={`ghost block ${view === "tasks" && !workspace ? "active" : ""}`} aria-current={view === "tasks" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "tasks" })}><NavIcon name="tasks"/>{t.nav.tasks}</button>
+      <button className={`ghost block ${view === "schedules" && !workspace ? "active" : ""}`} aria-current={view === "schedules" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "schedules" })}><NavIcon name="schedule"/>{t.nav.schedules}</button>
+      <h3 className="sidebar-group">{t.nav.groups.library}</h3>
       <button className={`ghost block ${view === "files" && !workspace ? "active" : ""}`} aria-current={view === "files" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "files" })}><NavIcon name="files"/>{t.library.title}</button>
       <button className={`ghost block ${view === "clawpages" && !workspace ? "active" : ""}`} aria-current={view === "clawpages" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "clawpages" })}><NavIcon name="clawpages"/>{t.clawpages.title}</button>
-      <button className={`ghost block ${view === "schedules" && !workspace ? "active" : ""}`} aria-current={view === "schedules" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "schedules" })}><NavIcon name="schedule"/>{t.nav.schedules}</button>
       <button className={`ghost block ${view === "knowledge" && !workspace ? "active" : ""}`} aria-current={view === "knowledge" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "knowledge" })}><NavIcon name="knowledge"/>{t.nav.knowledge}</button>
       <button className={`ghost block ${view === "vault" && !workspace ? "active" : ""}`} aria-current={view === "vault" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "vault" })}><NavIcon name="vault"/>{t.nav.vault}</button>
+      {role === 'owner' && <h3 className="sidebar-group">{t.nav.groups.manage}</h3>}
       {role === 'owner' && gadgetAccount && <button className={`ghost block ${view === 'gadget' && !workspace ? 'active' : ''}`} aria-current={view === "gadget" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "gadget" })}><NavIcon name="gadget"/>{accountLabel(gadgetAccount)}</button>}
       {role === 'owner' && <button className={`ghost block ${view === 'analytics' && !workspace ? 'active' : ''}`} aria-current={view === "analytics" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "analytics" })}><NavIcon name="analytics"/>{t.nav.analytics}</button>}
       <div className="sidebar-foot"><span className="sidebar-status muted tiny"><span className={`dot ${!status || startFailed ? "warn" : "ok"}`}/>{!status || startFailed ? t.nav.agentConnecting : t.nav.agentOnline}</span><button className="ghost block" onClick={() => setTheme(t => t === "dark" ? "light" : "dark")}><NavIcon name={theme === "dark" ? "sun" : "moon"}/>{theme === "dark" ? t.nav.lightMode : t.nav.darkMode}</button>{<button className={`ghost block ${view === "settings" && !workspace ? "active" : ""}`} aria-current={view === "settings" && !workspace ? "page" : undefined} onClick={() => navigate({ view: "settings" })}><NavIcon name="settings"/>{t.nav.settings}</button>}</div>
@@ -383,10 +381,10 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
       {/* Notices sit at the bottom, where the chat shows its own errors: above its composer, or at the foot of another view. */}
       {(view !== "main" || workspace) && notices.length > 0 && <div className="app-notices">{notices.map(n => <div key={n.key} className={`banner${n.error ? " error" : ""}`} role="alert">{n.text}{n.onClose && <button onClick={n.onClose}>{t.common.close}</button>}</div>)}</div>}
       <div className="view-slot" hidden={view !== "main"}><TaskChat notices={view === "main" && !workspace ? notices : []} debug={role === "owner" && debug} member={role === "member"} greeting={greeting} onFeed={setTaskFeed} onDetails={t => void details(t)} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired} onRevealBrowser={revealBrowser}/></div>
-      <div className="view-slot" hidden={view !== 'tasks'}><TaskList feed={taskFeed} active={view === 'tasks'} onDetails={t=>void details(t,'tasks')} onExpired={expired}/></div>
-      <div className="view-slot" hidden={view !== 'clawpages'}><ClawpageList active={view === 'clawpages' && !workspace} onExpired={expired}/></div>
-      <div className="view-slot" hidden={view !== 'files'}><FileLibrary active={view === 'files' && !workspace} onOpenTask={id => void details(id, 'files')} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired}/></div>
-      <div className="view-slot" hidden={view !== 'schedules'}><ScheduleList active={view === 'schedules'} onExpired={expired} onOpenTask={id => void details(id, 'schedules')}/></div>
+      <div className="view-slot" hidden={view !== 'tasks'}><TaskList feed={taskFeed} active={view === 'tasks'} onDetails={t=>void details(t,'tasks')} onStart={()=>navigate({view:'main'})} onExpired={expired}/></div>
+      <div className="view-slot" hidden={view !== 'clawpages'}><ClawpageList active={view === 'clawpages' && !workspace} onStart={() => navigate({ view: 'main' })} onExpired={expired}/></div>
+      <div className="view-slot" hidden={view !== 'files'}><FileLibrary active={view === 'files' && !workspace} onStart={() => navigate({ view: 'main' })} onOpenTask={id => void details(id, 'files')} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired}/></div>
+      <div className="view-slot" hidden={view !== 'schedules'}><ScheduleList active={view === 'schedules'} onStart={() => navigate({ view: 'main' })} onExpired={expired} onOpenTask={id => void details(id, 'schedules')}/></div>
       <div className="view-slot" hidden={view !== 'knowledge'}><KnowledgeList active={view === 'knowledge' && !workspace} onExpired={expired} onOpenTask={id => void details(id, 'knowledge')} onOpenLink={u => void openLink(u)}/></div>
       <div className="view-slot" hidden={view !== 'vault'}><VaultList active={view === 'vault'} onExpired={expired}/></div>
       {view === "settings" && (role === "owner"
@@ -394,7 +392,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         : <MemberSettings section={settingsSection} onOpen={openSettings} onBack={() => go({ view: "main" })} onProfile={greet} onLogout={() => void logout()}/>)}
       {role === 'owner' && view === 'analytics' && <AnalyticsDashboard onExpired={expired}/>}
       {role === 'owner' && view === 'gadget' && <GadgetHistory active={!workspace} onExpired={expired}/>}
-      {view === "detail" && detail && <div className="task-detail"><div className="task-detail-bar"><button className="ghost" onClick={() => { if ((history.state as { aio?: boolean; from?: DetailFrom } | null)?.from) history.back(); else go({ view: detailReturn }); }}>{detailReturn === 'tasks' ? t.nav.backTo.tasks : detailReturn === 'files' ? t.library.back : detailReturn === 'schedules' ? t.nav.backTo.schedules : detailReturn === 'knowledge' ? t.nav.backTo.knowledge : t.nav.backTo.main}</button><span className="muted tiny">{taskStatusLabels[(taskFeed.tasks.find(t=>t.id===detailTask?.id)??detailTask)?.status??'']??t.app.detail.fallbackStatus}</span></div><Chat key={detail.id} readOnly conversation={detail} status={status} onConversationChanged={() => { }} onStatusChanged={() => void refreshStatus()} onOpenWorkspace={openWorkspace} onOpenBrowserLink={u => void openLink(u)} onOpenBrowserFile={p => void openFileInBrowser(p)}/></div>}
+      {view === "detail" && detail && <div className="task-detail"><Chat key={detail.id} readOnly open={!!detailNow && ["working", "attention"].includes(taskStatusTone(detailNow))} back={<div className="task-detail-bar"><button className="ghost" onClick={() => { if ((history.state as { aio?: boolean; from?: DetailFrom } | null)?.from) history.back(); else go({ view: detailReturn }); }}><NavIcon name="back"/><span>{detailReturn === 'tasks' ? t.nav.backTo.tasks : detailReturn === 'files' ? t.library.back : detailReturn === 'schedules' ? t.nav.backTo.schedules : detailReturn === 'knowledge' ? t.nav.backTo.knowledge : t.nav.backTo.main}</span></button></div>} state={<span className={`task-status-badge ${detailNow ? taskStatusTone(detailNow) : ""}`}>{taskStatusLabels[detailNow?.status ?? ""] ?? t.app.detail.fallbackStatus}</span>} conversation={detail} status={status} onConversationChanged={() => { }} onStatusChanged={() => void refreshStatus()} onOpenWorkspace={openWorkspace} onOpenBrowserLink={u => void openLink(u)} onOpenBrowserFile={p => void openFileInBrowser(p)}/></div>}
     </main>
     <PopupPresence>{opening && <PopupSurface className="task-console-overlay opening-overlay" role="presentation">
       <div className="opening-card" role="status" aria-live="polite">

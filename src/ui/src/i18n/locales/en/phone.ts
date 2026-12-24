@@ -2,6 +2,9 @@ import type { phone as zh } from "../zh/phone";
 
 export const phone: typeof zh = {
   keys: {
+    backLabel: "Back",
+    homeLabel: "Home",
+    recentsLabel: "Recent",
     back: "Back",
     home: "Home",
     recents: "Recent apps",
@@ -13,9 +16,10 @@ export const phone: typeof zh = {
     power: "Lock / wake screen",
   },
   screen: {
+    noDecoderTitle: "The phone can't be shown here",
     unavailable: "Phone unavailable",
     pasted: "Pasted into the phone's current text field",
-    noDecoder: "This browser can't decode the live screen (needs WebCodecs: Safari 16.4+ or Chrome).",
+    noDecoder: "This browser can't decode the live screen. Open this page in Safari 16.4 or later, or in Chrome (it needs WebCodecs).",
     fallbackName: "Phone",
     reconnecting: "Disconnected, reconnecting…",
     connecting: "Connecting to the phone…",
@@ -45,6 +49,8 @@ export const phone: typeof zh = {
     hidePreview: "Hide phone screen",
   },
   link: {
+    browserMore: "How the AI uses the browser on this Mac",
+    howTo: "On the Mac you want to use, open the Clawpage Agent app, sign in, go to Phone in the workspace and choose \"Link this Mac\". It then shows up here.",
     manage: "Phones on a Mac",
     back: "← Back to the phone screen",
     title: "Phones and browser on a Mac",

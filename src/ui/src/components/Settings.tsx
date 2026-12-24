@@ -50,15 +50,15 @@ export function Settings({ section, onOpen, onBack, onSaved, onProfile, onLogout
   const iphone = useIphoneEntry();
   const android = useAndroidEntry();
   const sections: SettingsSection[] = [
-    { id: "profile", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
-    { id: "soul", title: t.settings.soul.title, note: "SOUL.md", page: () => <SoulSettings/> },
-    { id: "run", title: t.settings.run.title, page: () => <RunSettings onSaved={onSaved}/> },
-    { id: "invites", title: t.settings.invite.title, page: () => <InviteSettings/> },
-    { id: "support", title: t.support.queue, page: () => <SupportSettings/> },
-    { id: "recall", title: t.settings.recall.title, page: () => <RecallSettings/> },
-    ...(iphone ? [{ id: "iphone", title: t.app.iphone.label, page: () => <IphoneSettings/> }] : []),
-    ...(android ? [{ id: "android", title: t.app.android.label, page: () => <AndroidSettings/> }] : []),
-    { id: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },
+    { id: "profile", icon: "user", group: "assistant", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
+    { id: "soul", icon: "sparkle", group: "assistant", title: t.settings.soul.title, note: "SOUL.md", page: () => <SoulSettings/> },
+    { id: "run", icon: "sliders", group: "assistant", title: t.settings.run.title, page: () => <RunSettings onSaved={onSaved}/> },
+    { id: "invites", icon: "ticket", group: "admin", title: t.settings.invite.title, page: () => <InviteSettings/> },
+    { id: "support", icon: "chat", group: "admin", title: t.support.queue, page: () => <SupportSettings/> },
+    { id: "recall", icon: "history", group: "admin", title: t.settings.recall.title, page: () => <RecallSettings/> },
+    ...(iphone ? [{ id: "iphone", icon: "phone", group: "devices", title: t.app.iphone.label, page: () => <IphoneSettings/> } satisfies SettingsSection] : []),
+    ...(android ? [{ id: "android", icon: "phone", group: "devices", title: t.app.android.label, page: () => <AndroidSettings/> } satisfies SettingsSection] : []),
+    { id: "account", icon: "shield", group: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },
   ];
   return <SettingsPages sections={sections} section={section} onOpen={onOpen} onBack={onBack} onLogout={onLogout}
     switches={<><PushSettings/><LanguageSettings/><DebugSettings/></>}/>;

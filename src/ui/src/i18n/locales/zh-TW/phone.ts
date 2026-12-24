@@ -1,6 +1,9 @@
 import type { phone as zh } from '../zh/phone';
 export const phone: typeof zh = {
   keys: {
+    backLabel: "返回",
+    homeLabel: "主頁",
+    recentsLabel: "最近",
     back: "返回",
     home: "主螢幕",
     recents: "最近使用的應用程式",
@@ -12,9 +15,10 @@ export const phone: typeof zh = {
     power: "鎖定 / 喚醒螢幕",
   },
   screen: {
+    noDecoderTitle: "這裡看不了手機畫面",
     unavailable: "手機無法使用",
     pasted: "已貼上到手機目前的輸入框",
-    noDecoder: "這個瀏覽器不能解碼即時畫面（需要 WebCodecs，Safari 16.4+ 或 Chrome）。",
+    noDecoder: "這個瀏覽器不能解碼即時畫面。請用 Safari 16.4 以上版本或 Chrome 開啟（需要 WebCodecs）。",
     fallbackName: "手機",
     reconnecting: "連線已中斷，正在重新連線…",
     connecting: "正在連線手機…",
@@ -44,6 +48,8 @@ export const phone: typeof zh = {
     hidePreview: "收起手機畫面",
   },
   link: {
+    browserMore: "AI 怎麼用這台 Mac 上的瀏覽器",
+    howTo: "在要用的 Mac 上開啟一站 App 並登入，進入工作區的「手機」，點「連線這台 Mac」。連上後會出現在這裡。",
     manage: "Mac 上的手機",
     back: "← 返回手機畫面",
     title: "Mac 上的手機和瀏覽器",

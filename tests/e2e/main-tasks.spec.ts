@@ -345,7 +345,7 @@ test("clarification stays inline, answers target the right task and unrelated wo
     await page.reload();
     const question=page.locator('.task-entry[data-task-id="task-2"] .task-question');
     await expect(question).toContainText(second.clarification);
-    await expect(question).toHaveAttribute('role','status');await expect(question).toContainText('需要你补充');await expect(question).toContainText('直接在下方输入回复即可');
+    await expect(question).toHaveAttribute('role','status');await expect(question).toHaveAttribute('aria-label','需要你补充');await expect(page.locator('.task-entry[data-task-id="task-2"] .task-progress-label')).toHaveText('等待你补充');await expect(question).toContainText('直接在下方输入回复即可');
     await expect(page.getByRole("button",{name:/回答问题|补充此任务|继续此任务|补充任务/})).toHaveCount(0);
     await expect(page.locator(".composer .chip")).toHaveCount(0);
     await send(page,"演示虚构的待办产品");
@@ -1128,7 +1128,7 @@ test("card titles lead in the text colour, and a failure's status word is red, i
         const text = await token("--text");
         for (const id of ["task-1", "task-2", "task-3", "task-4"]) {
             const title = await style(page.locator(`.task-report[data-task-id="${id}"] .task-report-title`));
-            expect(title.size).toBe(14);
+            expect(title.size).toBe(15);
             expect(title.weight).toBeGreaterThanOrEqual(600);
             expect(title.color).toBe(text);
         }
@@ -1138,7 +1138,7 @@ test("card titles lead in the text colour, and a failure's status word is red, i
         expect((await style(status("task-4"))).color).toBe(await token("--text-dim"));
         const running = page.locator('.task-progress.turn-ai[data-progress-for="task-5"]');
         const progressTitle = await style(running.locator(".task-progress-title"));
-        expect(progressTitle.size).toBe(14);
+        expect(progressTitle.size).toBe(15);
         expect(progressTitle.color).toBe(text);
         expect((await style(running.locator(".task-progress-label"))).size).toBeLessThanOrEqual(12);
         // Only the person's turn stays loud.
@@ -1165,4 +1165,26 @@ test("card titles lead in the text colour, and a failure's status word is red, i
         }
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     }
+});
+test("a waiting card's reply answers that task, one to approve leads to its details, and one without steps so far says so", async ({ page }) => {
+    const { bodies } = await setup(page, [{ ...task(1, "needs_input"), clarification: "几位用餐？" }, { ...task(2), approvals: 1 }]);
+    await page.locator('[data-progress-for="task-1"]').getByRole("button", { name: "回复任务：任务 1", exact: true }).click();
+    await expect(page.locator(".task-reference")).toContainText("任务 1");
+    await send(page, "四位");
+    expect(bodies[0]?.relatedTaskId).toBe("task-1");
+    await page.locator('[data-progress-for="task-2"]').getByRole("button", { name: "查看并确认", exact: true }).click();
+    await expect(page.locator(".task-detail h2")).toHaveText("任务 2");
+    await expect(page.locator(".task-detail .empty")).toContainText("还没有执行过程");
+    await expect(page.locator(".task-detail .empty")).not.toContainText("结果");
+});
+test("an empty task list leads to the conversation, and one that cannot be read says so and tries again", async ({ page }) => {
+    await setup(page, []);
+    let failing = true;
+    await page.route(url => url.pathname === "/api/tasks", r => failing ? r.fulfill({ status: 503, json: { error: "unavailable", message: "服务暂时不可用" } }) : r.fallback());
+    await page.goto("/u/owner/tasks");
+    await expect(page.locator(".task-list-page").getByRole("alert")).toContainText("服务暂时不可用");
+    failing = false;
+    await page.locator(".task-list-page").getByRole("button", { name: "重试", exact: true }).click();
+    await page.getByRole("button", { name: "交代第一件事", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "消息", exact: true })).toBeVisible();
 });

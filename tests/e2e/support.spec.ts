@@ -12,12 +12,14 @@ test('native account policy links use the system browser and preserve the dialog
   if(info.project.name.startsWith('mobile'))await page.getByRole('button',{name:'打开导航'}).click();
   await page.locator('.sidebar').getByRole('button',{name:'配置',exact:true}).click();
   await page.getByRole('navigation',{name:'配置项'}).getByRole('button',{name:'账户与隐私',exact:true}).click();
-  await page.locator('.settings-card').getByRole('button',{name:'账户与隐私',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'账户与隐私',exact:true}),before=page.url();
+  const card=page.getByRole('region',{name:'账户与隐私',exact:true}),before=page.url();
+  await card.getByRole('link',{name:'隐私政策',exact:true}).click();
+  await card.getByRole('button',{name:'申请删除账户',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'申请删除账户',exact:true});
   await dialog.getByLabel('说明',{exact:true}).fill('Keep this unsent request.');
   await dialog.getByRole('link',{name:'隐私政策',exact:true}).click();
-  await dialog.getByRole('link',{name:'申请删除账户',exact:true}).click();
-  expect(await page.evaluate(()=>(window as any).nativePolicyUrls.filter((url:string)=>/^https?:/.test(url)))).toEqual([new URL('/privacy.html',before).href,new URL('/account-deletion.html',before).href]);
+  await dialog.getByRole('link',{name:'账户删除说明',exact:true}).click();
+  expect(await page.evaluate(()=>(window as any).nativePolicyUrls.filter((url:string)=>/^https?:/.test(url)))).toEqual([new URL('/privacy.html',before).href,new URL('/privacy.html',before).href,new URL('/account-deletion.html',before).href]);
   await expect(page).toHaveURL(before); await expect(dialog.getByRole('textbox',{name:'说明',exact:true})).toHaveValue('Keep this unsent request.');
   expect(page.context().pages()).toHaveLength(1);
 });
@@ -103,13 +105,11 @@ test('members can request deletion from settings without leaving the app',async(
   if(info.project.name.startsWith('mobile')) await page.getByRole('button',{name:'打开导航'}).click();
   await page.locator('.sidebar').getByRole('button',{name:'配置',exact:true}).click();
   await page.getByRole('navigation',{name:'配置项'}).getByRole('button',{name:'账户与隐私',exact:true}).click();
-  await page.locator('.settings-card').getByRole('button',{name:'账户与隐私',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'账户与隐私',exact:true});
-  // A question or feedback is what it sends unless deleting the account is chosen.
-  await expect(dialog.getByRole('radio',{name:'咨询或反馈'})).toBeChecked();
-  await expect(dialog.getByRole('button',{name:'提交',exact:true})).toBeVisible();
-  await expect(dialog).not.toContainText('不会立即删除数据');
-  await dialog.getByRole('radio',{name:'删除账户'}).check();
+  // Deleting the account is an entry of its own, which says before it is opened that nothing goes at once.
+  const card=page.getByRole('region',{name:'账户与隐私',exact:true}), entry=card.getByRole('button',{name:'申请删除账户',exact:true});
+  await expect(entry).toHaveAccessibleDescription('管理员核验身份后处理，不会立即删除数据');
+  await entry.click();
+  const dialog=page.getByRole('dialog',{name:'申请删除账户',exact:true});
   await expect(dialog).toContainText('不会立即删除数据');
   await expect(dialog.getByRole('link',{name:'隐私政策'})).toHaveAttribute('href','/privacy.html');
   await dialog.getByLabel('说明',{exact:true}).fill('Please delete my account and data.');
@@ -129,8 +129,9 @@ test('a question or feedback from settings goes to the administrator as one',asy
   if(info.project.name.startsWith('mobile')) await page.getByRole('button',{name:'打开导航'}).click();
   await page.locator('.sidebar').getByRole('button',{name:'配置',exact:true}).click();
   await page.getByRole('navigation',{name:'配置项'}).getByRole('button',{name:'账户与隐私',exact:true}).click();
-  await page.locator('.settings-card').getByRole('button',{name:'账户与隐私',exact:true}).click();
-  const dialog=page.getByRole('dialog',{name:'账户与隐私',exact:true});
+  await page.getByRole('region',{name:'账户与隐私',exact:true}).getByRole('button',{name:'咨询或反馈',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'咨询或反馈',exact:true});
+  await expect(dialog).not.toContainText('不会立即删除数据');
   await dialog.getByLabel('说明',{exact:true}).fill('语音输入能不能支持粤语？');
   await expect(dialog.getByRole('button',{name:'申请删除账户'})).toHaveCount(0);
   await dialog.getByRole('button',{name:'提交',exact:true}).click();

@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { apiUrl } from "../api";
 import { t } from "../i18n";
+import { InlineLoading } from "./Brand";
+import { NavIcon, type NavIconName } from "./NavIcon";
+import { EmptyState } from "./Page";
 
 /**
  * The account's phone, live: the H.264 stream from bin/phone-bridge.mjs decoded
@@ -12,17 +15,20 @@ interface Props {
   /** The console is visible; a hidden one drops the stream and the phone stops encoding. */
   active: boolean;
   onNotify?: (message: string, level?: "info" | "error") => void;
+  /** Shown at the end of the bar above the screen. */
+  action?: ReactNode;
 }
 
-type State = "connecting" | "live" | "closed" | "unsupported";
+/** `closed` comes back on its own; `refused` (the server said no) waits for the person. */
+type State = "connecting" | "live" | "closed" | "refused" | "unsupported";
 
-const KEYS: Array<{ k: string; label: string; title: string }> = [
-  { k: "back", label: "◁", title: t.phone.keys.back },
-  { k: "home", label: "○", title: t.phone.keys.home },
-  { k: "recents", label: "▢", title: t.phone.keys.recents },
-  { k: "voldown", label: t.phone.keys.volDownLabel, title: t.phone.keys.volDown },
-  { k: "volup", label: t.phone.keys.volUpLabel, title: t.phone.keys.volUp },
-  { k: "power", label: t.phone.keys.powerLabel, title: t.phone.keys.power },
+const KEYS: Array<{ k: string; icon: NavIconName; label: string; title: string }> = [
+  { k: "back", icon: "back", label: t.phone.keys.backLabel, title: t.phone.keys.back },
+  { k: "home", icon: "home", label: t.phone.keys.homeLabel, title: t.phone.keys.home },
+  { k: "recents", icon: "recents", label: t.phone.keys.recentsLabel, title: t.phone.keys.recents },
+  { k: "voldown", icon: "volumeDown", label: t.phone.keys.volDownLabel, title: t.phone.keys.volDown },
+  { k: "volup", icon: "volumeUp", label: t.phone.keys.volUpLabel, title: t.phone.keys.volUp },
+  { k: "power", icon: "power", label: t.phone.keys.powerLabel, title: t.phone.keys.power },
 ];
 
 /** `avc1.PPCCLL` from the first SPS in an Annex B config packet. */
@@ -44,7 +50,7 @@ function screenUrl(): string {
   return url.toString();
 }
 
-export function PhoneScreen({ active, onNotify }: Props) {
+export function PhoneScreen({ active, onNotify, action }: Props) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const [state, setState] = useState<State>(() => (typeof VideoDecoder === "undefined" ? "unsupported" : "connecting"));
@@ -66,7 +72,6 @@ export function PhoneScreen({ active, onNotify }: Props) {
     let needKey = true;
     let reconnect: number | undefined;
     setState("connecting");
-    setError(null);
 
     const draw = (frame: VideoFrame) => {
       const canvas = canvasRef.current;
@@ -105,6 +110,7 @@ export function PhoneScreen({ active, onNotify }: Props) {
           canvasRef.current.width = msg.width!;
           canvasRef.current.height = msg.height!;
           setState("live");
+          setError(null);
         } else if (msg.type === "error") setError(msg.message ?? t.phone.screen.unavailable);
         return;
       }
@@ -133,7 +139,7 @@ export function PhoneScreen({ active, onNotify }: Props) {
     ws.onclose = (event) => {
       if (disposed) return;
       resetDecoder();
-      setState("closed");
+      setState(event.code === 1008 ? "refused" : "closed");
       // The bridge restarts the phone's encoder on demand; come back on our own after a drop.
       if (event.code !== 1008) reconnect = window.setTimeout(() => setRetry((n) => n + 1), 3000);
     };
@@ -178,13 +184,15 @@ export function PhoneScreen({ active, onNotify }: Props) {
   };
 
   if (state === "unsupported") {
-    return <div className="phone"><p className="muted">{t.phone.screen.noDecoder}</p></div>;
+    return <div className="phone"><EmptyState icon="phone" title={t.phone.screen.noDecoderTitle} action={action}>{t.phone.screen.noDecoder}</EmptyState></div>;
   }
+  const waiting = state === "refused" ? t.phone.screen.unavailable : retry > 0 || state === "closed" ? t.phone.screen.reconnecting : t.phone.screen.connecting;
   return (
     <div className="phone">
       <div className="phone-bar">
         <span className={`phone-dot ${state === "live" ? "live" : ""}`} aria-hidden="true" />
-        <span className="phone-name">{state === "live" ? device || t.phone.screen.fallbackName : state === "closed" ? t.phone.screen.reconnecting : t.phone.screen.connecting}</span>
+        <span className="phone-name">{state === "live" ? device || t.phone.screen.fallbackName : waiting}</span>
+        {action}
       </div>
       <div className="phone-stage">
         <canvas
@@ -199,12 +207,20 @@ export function PhoneScreen({ active, onNotify }: Props) {
           onPointerCancel={touch("cancel")}
           onContextMenu={(e) => e.preventDefault()}
         />
-        {error && <div className="frame-hint error">{error}</div>}
+        {state !== "live" && (
+          <div className="phone-wait">
+            {error && <p role="alert">{error}</p>}
+            {state === "refused"
+              ? <button type="button" className="ghost" onClick={() => setRetry((n) => n + 1)}>{t.common.retry}</button>
+              : <InlineLoading label={waiting}/>}
+          </div>
+        )}
+        {state === "live" && error && <div className="frame-hint error">{error}</div>}
       </div>
-      <div className="phone-keys" role="toolbar" aria-label={t.phone.screen.keysToolbar}>
+      <div className="phone-keys phone-hard-keys" role="toolbar" aria-label={t.phone.screen.keysToolbar}>
         {KEYS.map((key) => (
-          <button key={key.k} type="button" className="ghost" title={key.title} aria-label={key.title} onClick={() => send({ t: "key", k: key.k })}>
-            {key.label}
+          <button key={key.k} type="button" className="ghost" title={key.title} aria-label={key.title} disabled={state !== "live"} onClick={() => send({ t: "key", k: key.k })}>
+            <NavIcon name={key.icon}/><span>{key.label}</span>
           </button>
         ))}
       </div>

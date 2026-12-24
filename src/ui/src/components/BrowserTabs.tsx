@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { t } from "../i18n";
 import type { OverviewPage } from "../types";
+import { NavIcon } from "./NavIcon";
+import { LoadError } from "./Page";
 import { PopupSurface } from "./PopupMotion";
 
 /** How often the open overview refreshes its list. */
@@ -87,10 +89,10 @@ export function BrowserTabs({ onClose, onNotify }: { onClose: () => void; onNoti
       <header className="browser-tabs-head">
         <strong>{t.browser.tabs.title}{pages ? ` · ${pages.length}` : ""}</strong>
         <span className="muted tiny">{t.browser.tabs.hint}</span>
-        <button type="button" className="ghost" onClick={onClose} aria-label={t.browser.tabs.close}>✕</button>
+        <button type="button" className="ghost" onClick={onClose} aria-label={t.browser.tabs.close}><NavIcon name="close"/></button>
       </header>
       {pages === null
-        ? <p className="browser-tabs-empty muted">{failed ? t.browser.tabs.failed : <InlineLoading label={t.browser.tabs.loading}/>}</p>
+        ? failed ? <LoadError text={t.browser.tabs.failed} onRetry={() => void load()}/> : <p className="browser-tabs-empty muted"><InlineLoading label={t.browser.tabs.loading}/></p>
         : !pages.length
           ? <p className="browser-tabs-empty muted">{t.browser.tabs.empty}</p>
           : <ul className="browser-tabs-grid">
@@ -100,7 +102,7 @@ export function BrowserTabs({ onClose, onNotify }: { onClose: () => void; onNoti
                 <span className="browser-tab-title">{page.title || hostOf(page.url) || t.browser.tabs.blank}</span>
                 <span className="browser-tab-meta"><span className="browser-tab-host">{hostOf(page.url)}</span><span className={`browser-tab-owner ${page.owner ?? "none"}${page.holder === "human" ? " human" : ""}`}>{ownerLabel(page)}</span></span>
               </button>
-              {page.closable && <button type="button" className="browser-tab-close" disabled={!!closing || !!switching} onClick={() => void close(page)} aria-label={t.browser.tabs.closePage(page.title || hostOf(page.url) || t.browser.tabs.blank)}>✕</button>}
+              {page.closable && <button type="button" className="browser-tab-close" disabled={!!closing || !!switching} onClick={() => void close(page)} aria-label={t.browser.tabs.closePage(page.title || hostOf(page.url) || t.browser.tabs.blank)}><NavIcon name="close"/></button>}
             </li>)}
           </ul>}
     </div>

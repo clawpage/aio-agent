@@ -70,6 +70,7 @@ export const browser: typeof zh = {
     input: "Type into the desktop",
   },
   console: {
+    openFailed: "Couldn't open the desktop",
     close: "Close",
     closePanel: "Close the control panel",
     desktopTitle: "Sandbox desktop",

@@ -5,6 +5,7 @@ export const knowledge: typeof zh = {
     title: 'Conocimiento',
     count: (n: number) => `${n} ${n === 1 ? 'entrada' : 'entradas'}`,
     loading: 'Cargando…',
+    about: "De dónde sale",
     hint: 'El gestor de conocimiento lo ordena a partir de las tareas que has hecho, y cada elemento indica su fuente. Puedes eliminar lo que no quieras que se recuerde.',
     enabled: 'Recopilar y usar conocimiento',
     disabledHint: 'Desactivado: las tareas nuevas no se ordenan y las tareas no reciben conocimiento. Lo que ya hay se conserva para consultarlo y eliminarlo.',
@@ -98,7 +99,8 @@ export const knowledge: typeof zh = {
   shared: {
     switcher: "Elige una base de conocimiento",
     personal: "Personal",
-    newLibrary: "+ Nueva biblioteca compartida",
+    newLibrary: "+ Compartida",
+    about: "Cómo funciona una biblioteca compartida",
     hint: "Se mantiene con la familia o el equipo: el gestor de conocimiento de cada miembro añade lo que encaja con las reglas, y los miembros pueden editar directamente. Cada cambio queda registrado y se puede deshacer.",
     sub: (members: number, entries: number) => `${members} ${members === 1 ? "miembro" : "miembros"} · ${entries} ${entries === 1 ? "entrada" : "entradas"}`,
     tabs: { entries: "Entradas", rules: "Reglas", members: "Miembros", history: "Historial" },

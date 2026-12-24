@@ -13,6 +13,7 @@ export const chat: typeof zh = {
     loading: "正在載入更早的過程…",
     retry: "更早的過程沒載入出來，點此重試",
   },
+  noProcess: { title: "沒有過程記錄", openTitle: "還沒有執行過程", body: "這個任務沒有留下執行過程，結果在主對話裡。" },
   empty: {
     title: "開始新的對話",
     body: "這是一個常駐的 Codex 代理，在你自己的 AIO 沙箱裡執行。它可以讀寫沙箱檔案、執行指令、操作真實瀏覽器並檢視桌面。",

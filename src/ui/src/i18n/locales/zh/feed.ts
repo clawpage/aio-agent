@@ -41,6 +41,7 @@ export const feed = {
   phoneDone: "我已在手机上操作完成，请继续。",
   actions: {
     quote: "引用任务",
+    reply: "回复", replyLabel: (title: string) => `回复任务：${title}`, review: "查看并确认",
     helpful: "有帮助", notHelpful: "没帮助", quoteLabel: (title: string) => `引用任务：${title}`,
     retryPlanning: "重试分配",
     retry: "重试",

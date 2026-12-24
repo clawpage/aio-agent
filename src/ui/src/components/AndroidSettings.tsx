@@ -139,7 +139,7 @@ export function AndroidSettings() {
             </label>
             <span className="muted tiny">{ability === "photos" ? t.app.android.hints.photos : t.app.android.hints.calendar}</span>
             {ability === "calendar" && (enabled || permission === "denied") && <span className="muted tiny" role="status">{t.app.android.permission[permission === "authorized" || permission === "denied" ? permission : "notDetermined"]}</span>}
-            {ability === "calendar" && permission === "denied" && <button type="button" onClick={() => void askDeviceTools({ type: "settings" })}>{t.app.android.openSettings}</button>}
+            {ability === "calendar" && permission === "denied" && <button type="button" className="ghost" onClick={() => void askDeviceTools({ type: "settings" })}>{t.app.android.openSettings}</button>}
             {ability === "photos" && enabled && <>
               <span className="muted tiny" role="status">{shared ? t.app.android.photosShared(shared) : t.app.android.photosNone}</span>
               {photos && photos.length > 0 && <ul className="android-photos">
@@ -148,7 +148,7 @@ export function AndroidSettings() {
                   <button type="button" className="link danger-text" disabled={busy} onClick={() => void change(() => askDeviceTools({ type: "photosRemove", ids: [p.id] }))}>{t.app.android.photosRemove}</button>
                 </li>)}
               </ul>}
-              <button type="button" disabled={busy} onClick={() => void change(() => askDeviceTools({ type: "photosAdd" }))}>{t.app.android.photosAdd}</button>
+              <button type="button" className="ghost" disabled={busy} onClick={() => void change(() => askDeviceTools({ type: "photosAdd" }))}>{t.app.android.photosAdd}</button>
             </>}
           </li>;
         })}
@@ -161,7 +161,7 @@ export function AndroidSettings() {
           <li key={l.id}>
             <div className="invite-main">
               <strong>{l.name || t.app.android.unnamed}</strong>
-              <span className="muted tiny" role="status">
+              <span className={`muted tiny state-dot${l.online ? " on" : ""}`} role="status">
                 {l.online ? t.app.android.online : l.lastSeenAt ? t.app.android.lastSeen(day(l.lastSeenAt)) : t.app.android.neverSeen} · {t.app.android.linkedOn(day(l.createdAt))}
               </span>
             </div>
@@ -191,9 +191,9 @@ function PhoneControlItem({ control, busy, act }: { control: PhoneControl; busy:
       <span className="muted tiny" role="status">{words.state[control.state]}</span>
       {control.error && <p className="banner error" role="alert">{words.errors[control.error]}</p>}
       <div className="invite-actions">
-        {!control.paired && <button type="button" disabled={busy || control.state === "connecting"} onClick={() => act("pair")}>{words.pair}</button>}
-        {control.paired && !running && <button type="button" disabled={busy || control.state === "connecting"} onClick={() => act("start")}>{words.start}</button>}
-        {running && <button type="button" disabled={busy} onClick={() => act("stop")}>{words.stop}</button>}
+        {!control.paired && <button type="button" className="ghost" disabled={busy || control.state === "connecting"} onClick={() => act("pair")}>{words.pair}</button>}
+        {control.paired && !running && <button type="button" className="ghost" disabled={busy || control.state === "connecting"} onClick={() => act("start")}>{words.start}</button>}
+        {running && <button type="button" className="ghost" disabled={busy} onClick={() => act("stop")}>{words.stop}</button>}
       </div>
     </li>
   );

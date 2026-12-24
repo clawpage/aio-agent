@@ -34,6 +34,18 @@ export function useRevealTypedBox() {
   }, []);
 }
 
+/** An address that names another account than the one signed in: whose it is, and the two ways on. */
+export function ForeignAccount({ owner, current, onSwitch, onHome }: { owner: string; current: string; onSwitch: () => void; onHome: () => void }) {
+  return <div className="login">
+    <div className="login-card" role="alert">
+      <div className="login-brand"><BrandMark size={36}/><span>{t.auth.brand}</span></div>
+      <header className="login-heading"><h1>{t.auth.foreign.title(owner)}</h1><p>{t.auth.foreign.body(current)}</p></header>
+      <button type="button" className="primary block" onClick={onSwitch}>{t.auth.foreign.switchTo(owner)}</button>
+      <button type="button" className="ghost block" onClick={onHome}>{t.auth.foreign.backHome}</button>
+    </div>
+  </div>;
+}
+
 type Mode = "login" | "register";
 /** A Google or Apple sign-in verified by the server that has no account yet: it registers next. */
 type Pending = { provider: "google" | "apple"; email: string };
@@ -392,7 +404,7 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
         )}
         {sessionError && <div className="banner warn" role="status">{t.auth.sessionUnverified}</div>}
         {notice && <div className="banner warn">{notice}</div>}
-        {error && <div className="banner error">{error}</div>}
+        {error && <div className="banner error" role="alert">{error}</div>}
         <button type="submit" className="primary block" disabled={busy || (pendingEmail ? requiresInvite && !inviteCode.trim() : !account.trim() || !password || (register && (!confirm || (requiresInvite && !inviteCode.trim()) || (needCode && emailCode.length !== 6))))}>
           <span>{pendingEmail ? (busy ? t.auth.google.activating : requiresInvite ? t.auth.google.activate : t.auth.google.activateOpen) : register ? (busy ? t.auth.submit.registering : t.auth.submit.register) : (busy ? t.auth.submit.loggingIn : t.auth.submit.login)}</span><AuthIcon name="arrow" size={18}/>
         </button>

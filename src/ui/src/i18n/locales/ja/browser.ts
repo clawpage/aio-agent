@@ -70,6 +70,7 @@ export const browser: typeof zh = {
     input: "デスクトップに入力",
   },
   console: {
+    openFailed: "デスクトップを開けませんでした",
     close: "閉じる",
     closePanel: "操作パネルを閉じる",
     desktopTitle: "サンドボックスのデスクトップ",

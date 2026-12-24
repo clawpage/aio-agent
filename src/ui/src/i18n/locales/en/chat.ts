@@ -13,6 +13,7 @@ export const chat: typeof zh = {
     loading: "Loading earlier steps…",
     retry: "Earlier steps didn't load. Tap to retry",
   },
+  noProcess: { title: "No steps recorded", openTitle: "No steps yet", body: "This task left no record of its steps. Its result is in the main chat." },
   empty: {
     title: "Start a new conversation",
     body: "This is an always-on Codex agent running in your own AIO sandbox. It can read and write sandbox files, run commands, drive a real browser, and see the desktop.",

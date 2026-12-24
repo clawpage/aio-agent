@@ -141,20 +141,18 @@ export function PushSettings() {
   const { state, busy, message, enable, disable, app } = usePush();
   if (state === "loading" || state === "unsupported") return null;
   return (
-    <section className="settings-card" aria-label={t.app.push.label}>
-      <div className="settings-section-head">
+    <section className="settings-row switch-row" aria-label={t.app.push.label}>
+      <div className="settings-row-text">
         <h3>{t.app.push.label}</h3>
         <p>{t.app.push.description}</p>
+        {state === "install" && <p className="settings-row-note">{t.app.push.install}</p>}
+        {state === "denied" && <p className="settings-row-note">{t.app.push.denied}</p>}
+        {/* The app can open its own page in Settings, where a refusal is undone. */}
+        {state === "denied" && app && <button type="button" className="ghost" onClick={() => appBridge()?.postMessage("settings")}>{t.app.push.openSettings}</button>}
+        {message && <p className="settings-row-note" role="status">{message}</p>}
       </div>
-      {state === "install" && <p className="muted tiny">{t.app.push.install}</p>}
-      {state === "denied" && <p className="muted tiny">{t.app.push.denied}</p>}
-      {/* The app can open its own page in Settings, where a refusal is undone. */}
-      {state === "denied" && app && <button type="button" onClick={() => appBridge()?.postMessage("settings")}>{t.app.push.openSettings}</button>}
-      {(state === "on" || state === "off") && <label className="debug-toggle">
-        <input type="checkbox" checked={state === "on"} disabled={busy} onChange={(event) => void (event.target.checked ? enable() : disable())} />
-        <span>{state === "on" ? t.app.push.on : t.app.push.off}</span>
-      </label>}
-      {message && <span className="muted tiny" role="status">{message}</span>}
+      {(state === "on" || state === "off") &&
+        <input type="checkbox" aria-label={t.app.push.label} checked={state === "on"} disabled={busy} onChange={(event) => void (event.target.checked ? enable() : disable())} />}
     </section>
   );
 }

@@ -1,5 +1,6 @@
 import type { nav as zh } from '../zh/nav';
 export const nav: typeof zh = {
+  groups: { library: "資料", manage: "管理" },
   label: "導覽",
   open: "開啟導覽",
   close: "關閉導覽",
