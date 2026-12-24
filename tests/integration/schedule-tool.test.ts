@@ -38,6 +38,10 @@ it("gives every account a schedule tool that creates and manages its own schedul
     expect(tools.map((t) => t.name)).toEqual(["schedule_create", "schedule_list", "schedule_change", "schedule_update", "feed_get", "feed_update"]);
     // The description says what the session-bound timers never could.
     expect(tools[0]!.description).toContain("not in the current conversation or session");
+    // Times go in as the person says them: pointing at the sandbox's clock once had 9:00 in UTC+8 stored as 01:00.
+    const when = (tools[0] as unknown as { inputSchema: { properties: { schedule: { description: string } } } }).inputSchema.properties.schedule.description;
+    expect(when).toContain("Never convert them to UTC");
+    expect(when).not.toContain("the same zone the date command shows");
 
     const call = async (url: string, name: string, args: unknown) => (await (await rpc(url, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name, arguments: args } })).json()).result as { content: Array<{ text: string }>; isError?: boolean };
     const until = new Date(Date.now() + 20 * 86400_000).toISOString().slice(0, 10);

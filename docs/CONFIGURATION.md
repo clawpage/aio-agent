@@ -100,7 +100,7 @@
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `PA_BROWSER_TIMEZONE` | `America/Los_Angeles` | 部署时区：沙箱浏览器、定时任务、用量统计与智能体进程的时钟都用它；应与出口网络所在地一致 |
+| `PA_BROWSER_TIMEZONE` | `America/Los_Angeles` | 部署时区：沙箱浏览器、owner 的定时任务、用量统计与智能体进程的时钟都用它（成员的定时任务与时间按其控制台报告的时区，没有报告过时才用它）；应与出口网络所在地一致 |
 | `PA_BROWSER_BUILD` | `on` | 是否使用控制面下发的较新 Chromium；`off` 用镜像自带浏览器 |
 | `PA_BROWSER_BUILD_ARCH` | `aarch64` | 启用较新 Chromium 的架构 |
 | `PA_BROWSER_BUILD_PACKAGES` | 内置 | 替换 Chromium 包（逗号分隔的 `url#sha256`） |

@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { startHarness } from "../helpers/harness.js";
+import { login, startHarness } from "../helpers/harness.js";
 import { createMember } from "../../src/control/auth/owner.js";
 import { loginTimezone } from "../../src/control/auth/loginTimezone.js";
 
@@ -41,6 +41,16 @@ it("moves an account's daily feed to the time zone its browser signed in from", 
     await settle();
     expect(feedZone(member.ctx.db, user.id)).toBe("Europe/Berlin");
     expect(feedZone(root.ctx.db, "owner_1")).toBe("Asia/Shanghai");
+
+    // Still signed in somewhere else: opening the console is enough, and the zone is not kept with the event.
+    delete root.ctx.runtimeForUser;
+    const auth = await login(root);
+    const opened = await root.request("/api/analytics", { method: "POST", headers: { cookie: auth.cookie, "x-csrf-token": auth.csrf, "content-type": "application/json" },
+      body: JSON.stringify({ name: "app_open", props: { lang: "en", timeZone: "Asia/Tokyo", ui: "1" } }) });
+    expect(opened.status).toBe(204);
+    await settle();
+    expect(feedZone(root.ctx.db, "owner_1")).toBe("Asia/Tokyo");
+    expect(root.ctx.db.prepare("SELECT props FROM analytics_events WHERE name='app_open'").all()).toEqual([{ props: JSON.stringify({ lang: "en", ui: "1" }) }]);
   } finally {
     await member.shutdown();
     await root.shutdown();

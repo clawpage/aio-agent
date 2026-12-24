@@ -300,7 +300,7 @@ export function startTaskNotifications(ctx: AppContext, push: PushService, inter
   };
   // Written for the account whatever runs when the news comes (a task, an event, this timer): in its language.
   const m = () => t(ctx.tasks.locale()).http.push;
-  ctx.tasks.setNotifier((task) => send(taskNotification(task, ctx.tasks.locale())));
+  ctx.tasks.setNotifier((task) => send(taskNotification(task, ctx.tasks.locale())), () => push.count(ownerId) > 0);
   const onEvent = (event: { type: string; conversationId: string }) => {
     if (event.type !== "approval.requested") return;
     const task = ctx.tasks.taskForConversation(event.conversationId);

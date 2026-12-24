@@ -97,6 +97,9 @@ export const tasks: typeof zh = {
     limitRestart: (active: number, max: number) => `已有 ${active} 個進行中的排程任務（上限 ${max} 個），這個已結束的不能再開始。請先暫停或刪除不需要的。`,
     created: (title: string, rule: string, timezone: string, next: string) => `已建立排程任務「${title}」：${rule}（按 ${timezone} 時間），下次執行 ${next}。`,
     eachRun: (instruction: string) => `每次會做：${instruction}`,
+    /** A rule kept in another zone than the person's present one. */
+    inZone: (rule: string, timezone: string) => `${rule}（${timezone} 時間）`,
+    unreachable: "這個帳號還沒有裝置開啟通知，到點後結果只會出現在主工作階段裡。想在裝置上收到提醒，請在那台裝置的「設定」裡開啟「手機通知」。",
     manageHint: "可以在「排程任務」頁暫停、立即執行或刪除，也可以直接告訴我。",
     createdRunningNow: (rule: string, next: string) => `已建立排程任務（${rule}，下次 ${next}），現在先執行一次。`,
     updated: (title: string, rule: string, timezone: string, when: string) => `已更新排程任務「${title}」：${rule}（按 ${timezone} 時間），${when}`,

@@ -97,6 +97,9 @@ export const tasks: typeof zh = {
     limitRestart: (active: number, max: number) => `有効な定期タスクがすでに ${active} 件あるため（上限 ${max} 件）、終了したこのタスクは再開できません。先に不要なものを一時停止するか削除してください。`,
     created: (title: string, rule: string, timezone: string, next: string) => `定期タスク「${title}」を作成しました：${rule}（${timezone} の時刻）。次回の実行は ${next} です。`,
     eachRun: (instruction: string) => `毎回行うこと：${instruction}`,
+    /** A rule kept in another zone than the person's present one. */
+    inZone: (rule: string, timezone: string) => `${rule}（${timezone} の時刻）`,
+    unreachable: "このアカウントには通知をオンにした端末がないため、実行結果はメインセッションにだけ表示されます。端末で受け取るには、その端末の「設定」で「プッシュ通知」をオンにしてください。",
     manageHint: "「定期タスク」ページで一時停止・今すぐ実行・削除ができます。私に直接伝えてもかまいません。",
     createdRunningNow: (rule: string, next: string) => `定期タスクを作成しました（${rule}、次回 ${next}）。まず今すぐ 1 回実行します。`,
     updated: (title: string, rule: string, timezone: string, when: string) => `定期タスク「${title}」を更新しました：${rule}（${timezone} の時刻）。${when}`,

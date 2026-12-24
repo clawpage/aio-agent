@@ -100,6 +100,9 @@ export const tasks: typeof zh = {
     limitRestart: (active: number, max: number) => `${plural(active, "scheduled task is", "scheduled tasks are")} already active (the limit is ${max}), so this ended one can't start again. Pause or delete the ones you don't need first.`,
     created: (title: string, rule: string, timezone: string, next: string) => `Created the scheduled task "${title}": ${rule} (${timezone} time), next run ${next}.`,
     eachRun: (instruction: string) => `Each run will: ${instruction}`,
+    /** A rule kept in another zone than the person's present one. */
+    inZone: (rule: string, timezone: string) => `${rule} (${timezone} time)`,
+    unreachable: "No device of this account has notifications on, so when it runs the result only shows in the main session. To be reminded on a device, turn on \"Phone notifications\" in Settings there.",
     manageHint: "You can pause it, run it now or delete it on the Scheduled tasks page, or just tell me.",
     createdRunningNow: (rule: string, next: string) => `Created a scheduled task (${rule}, next ${next}); running it once now.`,
     updated: (title: string, rule: string, timezone: string, when: string) => `Updated the scheduled task "${title}": ${rule} (${timezone} time). ${when}`,

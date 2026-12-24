@@ -312,7 +312,9 @@ export class TaskService {
     setLocale(locale: Locale): void { writeLocale(this.db, locale, "manual"); }
     /** The language a console opened in: taken once per account, and never over a choice. */
     syncLocale(locale: Locale): boolean { return writeLocale(this.db, locale, "open"); }
-    setNotifier(notifier: ((task: ReturnType<TaskService["view"]>) => void) | null): void { this.#notifier = notifier; }
+    setNotifier(notifier: ((task: ReturnType<TaskService["view"]>) => void) | null, reachable: (() => boolean) | null = null): void { this.#notifier = notifier; this.#reachable = reachable; }
+    /** Whether any device of the account gets notifications; null when nothing sends them. */
+    #reachable: (() => boolean) | null = null;
     /** The account's clawpages, so its executor knows what it already built and what their data holds. */
     /** The personal knowledge base's best matches, then each shared library's, under its name. */
     knowledgeBrief(userId: string, query: string): { text: string; version: string } | null {
@@ -340,7 +342,7 @@ export class TaskService {
         try { pages = this.#clawpages?.(this.ownerId(row)) ?? []; } catch { return null; }
         if (!pages.length) return null;
         const active = (p: SharePage) => Math.max(p.updatedAt, ...p.tables.map(t => t.updatedAt));
-        const when = (ts: number) => formatWhen(ts, this.cfg.browser.timezone);
+        const when = (ts: number) => formatWhen(ts, this.accountZone());
         const shown = [...pages].sort((a, b) => active(b) - active(a)).slice(0, CLAWPAGES_SHOWN);
         const lines = shown.map(p => `- ${p.name} "${p.title}" ${p.url} (published ${when(p.updatedAt)}${p.updatedBy ? ` by collaborator "${p.updatedBy}"` : ""}${p.restoredFrom ? `, restored from the version of ${when(p.restoredFrom)}` : ""}${p.collaborators ? `; ${p.collaborators} collaborator${p.collaborators > 1 ? "s" : ""}` : ""}${p.offlineAt ? `; OFFLINE since ${when(p.offlineAt)}: the user took it down in the console, so its link answers 404; publishing keeps it offline, and only the user can put it back online there` : ""})${p.tables.length
             ? `; tables: ${p.tables.map(t => `${t.name} (${t.permission}, ${t.records} records${t.records ? `, last change ${when(t.updatedAt)}` : ""})`).join(", ")}`
@@ -369,9 +371,12 @@ export class TaskService {
         const status = this.#quota?.();
         return status?.exceeded ? status.resetsAt : null;
     }
-    /** The zone the account signed in from, for saying when the day's tokens come back. */
+    /**
+     * The zone the person's times are in: a member's as their console last reported it (their daily
+     * feed keeps it), the deployment's for the owner, who set that one.
+     */
     private accountZone(): string {
-        return accountTimezone(this.db) ?? this.cfg.browser.timezone;
+        return (this.cfg.memberRuntime ? accountTimezone(this.db) : null) ?? this.cfg.browser.timezone;
     }
     setWidgets(list: ((userId: string) => Widget[]) | null): void { this.#widgets = list; }
     #widgets: ((userId: string) => Widget[]) | null = null;
@@ -829,8 +834,8 @@ export class TaskService {
                 const lead = owner ? sessions.get(this.executor(owner))?.at(-1) : undefined;
                 return lead && lead.id !== entry.taskId ? { ...entry, taskId: lead.id, title: lead.title, status: lead.status, ask: lastQuestion(lead), session: true } : entry;
             });
-            const timelineText = formatTimeline(lines, row.created_at);
-            const scheduling = { now: Date.now(), timezone: this.cfg.browser.timezone, schedules: this.planningSchedules(trace.ownerId) };
+            const timelineText = formatTimeline(lines, row.created_at, null, this.accountZone());
+            const scheduling = { now: Date.now(), timezone: this.accountZone(), schedules: this.planningSchedules(trace.ownerId) };
             steps.push({ kind: "context", at: Date.now(), timeline: timelineText, candidates: candidates.size });
             let relevance: JevRelevance | null = null;
             let effort: EffortDecision | undefined;
@@ -882,7 +887,7 @@ export class TaskService {
             const zeroIds = new Set(previous.filter(t => relevance?.scores?.[t.id] === 0).map(t => t.id));
             const lunaCandidates = previous.filter(t => !zeroIds.has(t.id));
             const lunaTimeline = zeroIds.size
-                ? formatTimeline(lines.filter(entry => entry.current || !zeroIds.has(entry.taskId)), row.created_at)
+                ? formatTimeline(lines.filter(entry => entry.current || !zeroIds.has(entry.taskId)), row.created_at, null, this.accountZone())
                 : timelineText;
             trace.rounds = 1;
             const prompt = planningPrompt(planningInput, lunaCandidates, row.related_task_id, { timeline: lunaTimeline, jev: relevance, now: describeNow(scheduling.now, scheduling.timezone), timezone: scheduling.timezone, schedules: scheduling.schedules, locale: this.locale() });
@@ -1122,7 +1127,7 @@ export class TaskService {
                     const handed=await this.handBackTabs(this.executor(parent));
                     if(this.#closed) return;
                     const result=await this.agent.appendTurnInput(this.executor(parent),parent.turn_id,
-                        `${handed ? `When the user sent this supplement, ${handed} browser tab(s) were still waiting on them (taken over, or where you had asked them to act); they have now been handed back to you automatically, and a browser_request_human that was waiting has returned, so you can carry on directly as the supplement says. Ask for a takeover again only if they really must act by hand.\n\n` : ""}This is the user's supplement to the current task, sent at ${new Date(row.created_at).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })} (the same matter, not a new task). First work out what they mean, then carry on: if they corrected something or changed a condition (date, place, subject, quantity, etc.), adjust to the new requirement, and the approach and conclusions based on the old condition no longer hold; if they added a requirement or information, fold it in and complete everything together; if they ask you to stop or do something else, do so. Parts already done that are still valid need not be redone. The final reply follows the latest requirement and gives the complete result: carry over content you sent before that is still valid, and leave out anything that has been overturned. Use whatever files, browser and tools the user's request needs; the dispatcher's resource hints do not limit you.\n\nRecent conversation in the main session (in time order; ▶ is this supplement):\n${formatTimeline(timeline(this.rows().filter(t => this.ownerId(t) === this.ownerId(row)), row, 6), Date.now(), plan.jev)}${plan.jev ? `\n\nJev's per-task relevance and routing suggestion (background only):\n${formatRelevance(plan.jev, id => this.get(id)) ?? "none"}` : ''}\n\nThe dispatcher's judgment (background only): ${JSON.stringify({title:plan.title,description:plan.description,decision:plan.decision})}${dependencies.length ? `\n\nResults of the completed tasks this supplement needs: ${JSON.stringify(dependencies.map(t => ({id:t!.id,result:t!.result?.slice(0,16000)})))}` : ''}\n\nThe user's supplement:\n\n${row.input_text}\n\n${answerLanguage(this.locale(), true)}`,
+                        `${handed ? `When the user sent this supplement, ${handed} browser tab(s) were still waiting on them (taken over, or where you had asked them to act); they have now been handed back to you automatically, and a browser_request_human that was waiting has returned, so you can carry on directly as the supplement says. Ask for a takeover again only if they really must act by hand.\n\n` : ""}This is the user's supplement to the current task, sent at ${new Date(row.created_at).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })} (the same matter, not a new task). First work out what they mean, then carry on: if they corrected something or changed a condition (date, place, subject, quantity, etc.), adjust to the new requirement, and the approach and conclusions based on the old condition no longer hold; if they added a requirement or information, fold it in and complete everything together; if they ask you to stop or do something else, do so. Parts already done that are still valid need not be redone. The final reply follows the latest requirement and gives the complete result: carry over content you sent before that is still valid, and leave out anything that has been overturned. Use whatever files, browser and tools the user's request needs; the dispatcher's resource hints do not limit you.\n\nRecent conversation in the main session (in time order; ▶ is this supplement):\n${formatTimeline(timeline(this.rows().filter(t => this.ownerId(t) === this.ownerId(row)), row, 6), Date.now(), plan.jev, this.accountZone())}${plan.jev ? `\n\nJev's per-task relevance and routing suggestion (background only):\n${formatRelevance(plan.jev, id => this.get(id)) ?? "none"}` : ''}\n\nThe dispatcher's judgment (background only): ${JSON.stringify({title:plan.title,description:plan.description,decision:plan.decision})}${dependencies.length ? `\n\nResults of the completed tasks this supplement needs: ${JSON.stringify(dependencies.map(t => ({id:t!.id,result:t!.result?.slice(0,16000)})))}` : ''}\n\nThe user's supplement:\n\n${row.input_text}\n\n${answerLanguage(this.locale(), true)}`,
                         JSON.parse(row.attachments_json),resources.includes("browser"));
                     if(this.#closed) return;
                     if(result==='browser_unavailable') this.db.prepare("UPDATE tasks SET status='merge_failed',error=? WHERE id=?").run(t().tasks.errors.supplementNeedsBrowser,row.id);
@@ -1144,16 +1149,16 @@ export class TaskService {
     /** The fixed rules every delegated executor turn runs under; `taskId` names its own directory. */
     private executorRules(taskId: string): string[] {
         const dir = `${this.cfg.sandbox.containerWorkspaceDir}/tasks/${taskId}`;
-        const tz = this.cfg.browser.timezone;
+        const tz = this.accountZone();
         return [
             "[How to work]",
             "Match the effort to what the request actually needs: ordinary chat, greetings, introducing yourself, explaining concepts and questions you can answer directly are answered right in the message, with no directories, no files, no environment checks and no screenshot checks. Use tools only when the answer needs outside facts, attachments or existing material; when you need the user's past information, look up the relevant records specifically. Identity and style follow the injected SOUL.md; do not search memory or look for SOUL.md to introduce yourself. When the user asks for a real action or a file deliverable, actually carry it out and verify it in proportion to the risk; a verbal answer is no substitute.",
             "Use files, the browser and other tools as the task needs; the dispatcher's resource hints do not limit you. aio_tabs restores the browser on demand and manages which task owns which tab. Sandbox commands need no approval, but that does not mean the user authorized them: do only what the user asked for and authorized.",
-            `Understand and state times in the user's time zone (${tz}): the sandbox system clock is UTC; do not take it as the user's time, and do not say "my time zone is UTC". "Today", "tomorrow" and clock times all mean the user's time zone; the user's current time is given at the start of each turn.`,
+            `Understand and state times in the user's time zone (${tz}): the sandbox system clock is UTC, and commands there may print yet another zone; never take either as the user's time, and do not say "my time zone is UTC". "Today", "tomorrow" and clock times all mean the user's time zone; the user's current time is given at the start of each turn.`,
             "[Files and directories]",
             `Create the task directory ${dir}/ only when you actually need to write files, and put every new file there instead of scattering files in the workspace root. The workspace is shared with other sub-agents: do not overwrite unrelated files, and update existing outputs only within the paths authorized this time; if you notice concurrent changes, check the current state first.`,
             `Put temporary files, render output, caches and tool configuration produced while running tools in ${dir}/.tmp/, and point TMPDIR at it; LibreOffice uses its own UserInstallation inside that directory. Do not reuse or clean shared paths such as /tmp/verify or /tmp/lo-final. Before finishing, wait for this task's writing subprocesses to complete; leave no background writes.`,
-            "By default answer right in the message, without creating files. Make a file only when the user wants a file or a downloadable deliverable, or the content truly needs its own document or page; content being an explanation, a list or a plan is not in itself a reason for a document. Choose the format the content needs: plain text, lists and simple tables as well-structured Markdown (.md); guides, plans and explanations that need complex layout, charts, multi-column cards or interaction as a self-contained, phone-friendly HTML file (.html). Check how it actually renders before delivering, deliver it once it passes, and keep revising and re-checking only when you find a specific defect. When the user names Word, Excel, PPT or another format, use it. When delivering a file, give the key points in the message and link the file with a meaningful title, e.g. [Full three-day itinerary](absolute file path), not just \"download file\", and without exposing a long file name.",
+            "By default answer right in the message, without creating files. Make a file only when the user wants a file or a downloadable deliverable, or the content truly needs its own document or page; content being an explanation, a list or a plan is not in itself a reason for a document. Choose the format the content needs: plain text, lists and simple tables as well-structured Markdown (.md); guides, plans and explanations that need complex layout, charts, multi-column cards or interaction as a self-contained, phone-friendly HTML file (.html). When the user asks for an app, tool or page to use, show it working in the message itself with a widget block (or publish it as a clawpage when it must keep data or be opened by others): a link to an .html file alone looks to them as if nothing appeared. Check how it actually renders before delivering, deliver it once it passes, and keep revising and re-checking only when you find a specific defect. When the user names Word, Excel, PPT or another format, use it. When delivering a file, give the key points in the message and link the file with a meaningful title, e.g. [Full three-day itinerary](absolute file path), not just \"download file\", and without exposing a long file name.",
             "[Final reply]",
             "You deliver as the user's personal assistant: the final reply leads with the most useful conclusion, recommendation, arrangement or deliverable; do not just say what you are about to do. Keep the necessary sources, unfinished items and limitations that affect the user's decisions (e.g. not booked yet, date still to be confirmed); do not drop useful evidence, links or uncertainty to make the result look more certain.",
             "The user does not care how it was done: the final reply does not report which skills, tools, commands, APIs or sub-agents you used, or the steps of creating and checking files, unless the user asks for those technical details. Execution and verification details worth noting go in the commentary, and not into deliverable documents either. Keep the commentary short; it is collapsed in the main session.",
@@ -1178,7 +1183,7 @@ export class TaskService {
             "This is an ongoing gadget session that keeps the earlier gadget conversation; when the user says \"just now\" or \"that one\", look for what they mean here first. The user's other tasks in the main session are not here: when asked about something earlier, a task's progress or result, or what was done recently, find it with aio_task_kb's history_search (a few keywords), then read the full content with history_get, instead of answering from impression; skip the lookup when it is not needed.",
             "Answer in plain spoken text: no Markdown, bullets, tables, code blocks, links or emoji, and none of the cards or code blocks such as cards, products, map, choices, form or ask_user. By default one to three sentences, within about 100 Chinese characters or 60 English words, conclusion first; expand only when the user asks for detail, and even then stay within about 300 Chinese characters or 180 English words. Write numbers, times and units so they read aloud naturally.",
             `Do not ask follow-up questions: when information is missing, go with the most reasonable default and state the assumption in half a sentence. Use tools as usual when you need to look things up, use the browser or work with files, without describing the process in the answer; files you need to write go in ${this.cfg.sandbox.containerWorkspaceDir}/tasks/${row.id}/.`,
-            `It is now ${describeNow(row.created_at, this.cfg.browser.timezone)}. This time the user says: ${this.taskContext(row)}`,
+            `It is now ${describeNow(row.created_at, this.accountZone())}. This time the user says: ${this.taskContext(row)}`,
             answerLanguage(this.locale(), true),
         ].join("\n\n");
     }
@@ -1219,7 +1224,7 @@ export class TaskService {
                 continue;
             if (active.some(t => this.executor(t) === this.executor(row))) continue;
             const related = plan.related.map(id => this.get(id)).filter((t): t is TaskRow => !!t);
-            const clock = (ts: number) => new Date(ts).toLocaleString("sv-SE", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+            const clock = (ts: number) => new Date(ts).toLocaleString("sv-SE", { timeZone: this.accountZone(), month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
             // A pointer and the gist, not the whole record: the executor reads the rest with history_get when it needs it.
             const gist = (text: string | null | undefined, n: number, id: string) => text && text.length > n ? `${text.slice(0, n)}… (truncated; read the full content of ${id} with aio_task_kb's history_get)` : text ?? null;
             const context = related.map(t => ({ id: t.id, createdAt: clock(t.created_at), message: gist(t.input_text, 1500, t.id), status: t.status, lastQuestionToUser: lastQuestion(t), result: gist(t.result, 2500, t.id) }));
@@ -1256,7 +1261,7 @@ export class TaskService {
             const lastAt = row.execution_conversation_id ? Math.max(0, ...this.sessionRows(this.executor(row)).filter(t => t.id !== row.id).map(t => t.completed_at ?? t.created_at)) : 0;
             const idleHours = lastAt ? (Date.now() - lastAt) / 3_600_000 : 0;
             const staleness = idleHours >= STALE_SESSION_HOURS
-                ? `This session last did work at ${formatWhen(lastAt, this.cfg.browser.timezone)} (${idleHours < 48 ? `${Math.round(idleHours)} hours` : `${Math.round(idleHours / 24)} days`} ago); things may have changed since, so the old content in the session is a lead, not the answer. If the user is asking how things stand now or how something turned out (what it actually cost, how far it got, the status of appointments and orders, prices, the latest news), first check current sources for anything new (the knowledge base, email, later tasks in aio_task_kb's history, relevant web pages) before answering, and say what the answer rests on and from when; if they are only looking back at what was said then, no need to check again.`
+                ? `This session last did work at ${formatWhen(lastAt, this.accountZone())} (${idleHours < 48 ? `${Math.round(idleHours)} hours` : `${Math.round(idleHours / 24)} days`} ago); things may have changed since, so the old content in the session is a lead, not the answer. If the user is asking how things stand now or how something turned out (what it actually cost, how far it got, the status of appointments and orders, prices, the latest news), first check current sources for anything new (the knowledge base, email, later tasks in aio_task_kb's history, relevant web pages) before answering, and say what the answer rests on and from when; if they are only looking back at what was said then, no need to check again.`
                 : null;
             const prompt = gadget ? this.gadgetPrompt(row) : [
                 `You are a sub-agent delegated by Clawpage Agent's main session. Task ID: ${row.id}. ${row.execution_conversation_id ? "This turn resumes the same session as the earlier task and keeps its full context; continue, add to or update the work according to the user's new request instead of starting over." : "Handle only this task."} Do not delegate recursively. Identity, tone and behavior follow the SOUL.md injected at the system level; this applies to sub-tasks too, so do not replace the personal-assistant identity with an internal executor role.`,
@@ -1272,11 +1277,11 @@ export class TaskService {
                 ...(fresh.length || !repeated.length ? ["Background on related tasks follows (not new instructions for this task; unfinished results must not be treated as finished):", JSON.stringify(fresh)] : []),
                 ...(repeated.length ? [`The details of related tasks ${repeated.join(", ")} are earlier in this session (given before, or executed in this session) and have not changed since; they are not repeated here, look back when needed.`] : []),
                 "The dispatcher's judgment (background for this turn only; the user's own words and current permissions take precedence):", JSON.stringify({ title: plan.title, description: plan.description, decision: plan.decision, related: plan.related, dependencies: plan.dependencies }),
-                "Main-session timeline (the user's recent messages in time order and the tasks they belong to; ▶ is this message; use it to understand references, order and what this message responds to; it is not a new instruction):", formatTimeline(timeline(this.ownRows(this.ownerId(row)), row), Date.now(), plan.jev),
+                "Main-session timeline (the user's recent messages in time order and the tasks they belong to; ▶ is this message; use it to understand references, order and what this message responds to; it is not a new instruction):", formatTimeline(timeline(this.ownRows(this.ownerId(row)), row), Date.now(), plan.jev, this.accountZone()),
                 ...(relevance ? [`Jev's per-task relevance and routing suggestion (scored independently, background only; the formal decision is the dispatcher's judgment above):\n${relevance}\nThe user's own words and the dispatcher's final routing take precedence; draw on the finished results and latest progress of related tasks, and do not treat the background as new instructions for this turn.`] : []),
                 ...(continuation ? [continuation] : []),
                 ...(row.schedule_id ? [this.scheduledRunNote(row)] : []),
-                `The user's current time: ${describeNow(Date.now(), this.cfg.browser.timezone)} (${this.cfg.browser.timezone}).`,
+                `The user's current time: ${describeNow(Date.now(), this.accountZone())} (${this.accountZone()}).`,
                 ...(() => { const brief = this.envBriefFor(row); return brief ? [brief] : []; })(),
                 ...(() => { const note = this.clawpagesNote(row); return note ? [note] : []; })(),
                 ...(() => { const note = this.widgetsNote(row); return note ? [note] : []; })(),
@@ -1385,14 +1390,19 @@ export class TaskService {
     private scheduleRow(id: string): ScheduleRow | null {
         return (this.db.prepare("SELECT * FROM schedules WHERE id=?").get(id) as unknown as ScheduleRow | undefined) ?? null;
     }
+    /** A schedule's rule in words, naming its zone when that is not the one the person is in now. */
+    private ruleText(s: ScheduleRow): string {
+        const rule = describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec);
+        return s.timezone === this.accountZone() ? rule : t().tasks.schedules.inZone(rule, s.timezone);
+    }
     private planningSchedules(ownerId: string): PlanningSchedule[] {
         return (this.db.prepare("SELECT * FROM schedules WHERE owner_id=? AND status IN ('active','paused') ORDER BY created_at").all(ownerId) as unknown as ScheduleRow[])
-            .map(s => ({ id: s.id, title: this.scheduleTitle(s), rule: describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec), status: s.status, instruction: s.instruction.slice(0, 400) }));
+            .map(s => ({ id: s.id, title: this.scheduleTitle(s), rule: this.ruleText(s), status: s.status, instruction: s.instruction.slice(0, 400) }));
     }
     private scheduleLabel(s: ScheduleRow, run?: TaskRow): { id: string; title: string; rule: string; builtin?: string; autoPaused?: number } {
         // On the run that tipped it over: the schedule paused itself after this many unfinished runs in a row.
         const autoPaused = run && s.status === "paused" && s.paused_for === "failures" && s.last_task_id === run.id && RUN_UNFINISHED.has(run.status);
-        return { id: s.id, title: this.scheduleTitle(s), rule: describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec), ...(s.builtin ? { builtin: s.builtin } : {}), ...(autoPaused ? { autoPaused: SCHEDULE_MAX_FAILURES } : {}) };
+        return { id: s.id, title: this.scheduleTitle(s), rule: this.ruleText(s), ...(s.builtin ? { builtin: s.builtin } : {}), ...(autoPaused ? { autoPaused: SCHEDULE_MAX_FAILURES } : {}) };
     }
     /** How many of the schedule's latest runs in a row ended unfinished, since it was last resumed or changed. */
     private scheduleFailures(s: ScheduleRow): number {
@@ -1482,7 +1492,7 @@ export class TaskService {
     private feedBrief(row: TaskRow): string {
         const ownerId = this.ownerId(row);
         const s = row.schedule_id ? this.scheduleRow(row.schedule_id) : null;
-        const tz = s?.timezone ?? this.cfg.browser.timezone;
+        const tz = s?.timezone ?? this.accountZone();
         const date = (ts: number) => describeNow(ts, tz);
         const cut = (text: string | null, n: number) => { const c = [...(text ?? "").replace(/\s+/g, " ").trim()]; return c.length > n ? c.slice(0, n - 1).join("") + "…" : c.join(""); };
         // A window of days, not of tasks: on a busy account a fixed count covered barely one day.
@@ -1563,10 +1573,10 @@ export class TaskService {
     /** The daily feed as the person's tasks see and change it. */
     feedSettings(userId: string) {
         const s = this.feedSchedule(userId);
-        const tz = this.cfg.browser.timezone;
+        const tz = this.accountZone();
         return {
-            title: this.scheduleTitle(s), rule: describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec), status: s.status,
-            nextRun: s.next_run_at && s.status === "active" ? formatWhen(s.next_run_at, s.timezone) : null,
+            title: this.scheduleTitle(s), rule: this.ruleText(s), status: s.status,
+            nextRun: s.next_run_at && s.status === "active" ? formatWhen(s.next_run_at, this.accountZone()) : null,
             instruction: this.scheduleInstruction(s), customized: !isDefaultFeedInstruction(s.instruction),
             memory: this.feedMemory(userId).map(m => ({ id: m.id, kind: m.kind, text: m.text, source: m.source, date: describeNow(m.created_at, tz) })),
         };
@@ -1651,21 +1661,21 @@ export class TaskService {
         const id = randomId("sched");
         const now = Date.now();
         this.db.prepare("INSERT INTO schedules (id,owner_id,title,instruction,spec_json,timezone,resources_json,status,next_run_at,source_task_id,created_at,updated_at,condition_json) VALUES (?,?,?,?,?,?,?,'active',?,?,?,?,?)")
-            .run(id, ownerId, s.title, s.instruction, JSON.stringify(s.spec), this.cfg.browser.timezone, JSON.stringify(s.resources), s.nextRunAt, s.sourceTaskId, now, now, s.condition ? JSON.stringify(s.condition) : null);
+            .run(id, ownerId, s.title, s.instruction, JSON.stringify(s.spec), this.accountZone(), JSON.stringify(s.resources), s.nextRunAt, s.sourceTaskId, now, now, s.condition ? JSON.stringify(s.condition) : null);
         return { id };
     }
     /** What was set up, for the person. */
     private scheduleCreated(title: string, instruction: string, spec: ScheduleSpec, nextRunAt: number, conditional = false): string {
-        const tz = this.cfg.browser.timezone;
+        const tz = this.accountZone();
         const words = t().tasks.schedules;
-        return [words.created(title, describeSchedule(spec), tz, formatWhen(nextRunAt, tz)), words.eachRun(instruction), ...(conditional ? [words.conditional] : []), words.manageHint].join("\n\n");
+        return [words.created(title, describeSchedule(spec), tz, formatWhen(nextRunAt, tz)), words.eachRun(instruction), ...(conditional ? [words.conditional] : []), ...(this.#reachable?.() === false ? [words.unreachable] : []), words.manageHint].join("\n\n");
     }
     /** Store the schedule a plan asked for; the sentence that tells the person what was set up. */
     private createSchedule(row: TaskRow, plan: TaskPlan, runningNow = false): string {
         const planned = plan.schedule!;
         const stored = this.insertSchedule(this.ownerId(row), { title: plan.title, instruction: planned.instruction, spec: planned.spec, nextRunAt: planned.nextRunAt, resources: plan.resources, sourceTaskId: row.id });
         if ("refused" in stored) return stored.refused;
-        if (runningNow) return t().tasks.schedules.createdRunningNow(describeSchedule(planned.spec), formatWhen(planned.nextRunAt, this.cfg.browser.timezone));
+        if (runningNow) return t().tasks.schedules.createdRunningNow(describeSchedule(planned.spec), formatWhen(planned.nextRunAt, this.accountZone()));
         return this.scheduleCreated(plan.title, planned.instruction, planned.spec, planned.nextRunAt);
     }
     /**
@@ -1678,7 +1688,7 @@ export class TaskService {
         const instruction = typeof input.instruction === "string" ? input.instruction.trim().slice(0, 2000) : "";
         if (!title) return { ok: false, error: words.emptyTitle };
         if (!instruction) return { ok: false, error: words.emptyInstruction };
-        const checked = validateSchedule(input.schedule, Date.now(), this.cfg.browser.timezone);
+        const checked = validateSchedule(input.schedule, Date.now(), this.accountZone());
         if ("error" in checked) return { ok: false, error: checked.error };
         const condition = input.condition === undefined ? { condition: null } : validateCondition(input.condition);
         if ("error" in condition) return { ok: false, error: condition.error };
@@ -1716,9 +1726,16 @@ export class TaskService {
             if (next !== condition) { condition = next; lastCheck = null; }
         }
         const now = Date.now();
-        let spec = JSON.parse(s.spec_json) as ScheduleSpec, next = s.next_run_at, status = s.status, runCount = s.run_count;
+        let spec = JSON.parse(s.spec_json) as ScheduleSpec, next = s.next_run_at, status = s.status, runCount = s.run_count, tz = s.timezone;
         if (input.schedule !== undefined) {
-            const checked = validateSchedule(input.schedule, now, s.timezone);
+            // A new rule is meant in the zone the person is in now; the same rule sent back keeps the zone it had.
+            const own = this.accountZone();
+            let checked = validateSchedule(input.schedule, now, own);
+            if (own !== tz) {
+                const rule = (r: ScheduleSpec) => JSON.stringify({ ...r, anchorAt: 0 });
+                const kept = validateSchedule(input.schedule, now, tz);
+                if (!("error" in kept) && rule(kept.spec) === rule(spec)) checked = kept; else tz = own;
+            }
             if ("error" in checked) return { ok: false, error: checked.error };
             ({ spec, next } = checked);
             runCount = 0;
@@ -1729,9 +1746,8 @@ export class TaskService {
             }
         }
         // A changed schedule starts over: earlier unfinished runs no longer count against it.
-        this.db.prepare("UPDATE schedules SET title=?,instruction=?,spec_json=?,resources_json=?,status=?,next_run_at=?,run_count=?,condition_json=?,last_check_json=?,paused_for=?,streak_from=?,updated_at=? WHERE id=?")
-            .run(title, instruction, JSON.stringify(spec), resources, status, status === "done" ? null : next, runCount, condition, lastCheck, status === "paused" ? s.paused_for : null, now, now, s.id);
-        const tz = s.timezone;
+        this.db.prepare("UPDATE schedules SET title=?,instruction=?,spec_json=?,timezone=?,resources_json=?,status=?,next_run_at=?,run_count=?,condition_json=?,last_check_json=?,paused_for=?,streak_from=?,updated_at=? WHERE id=?")
+            .run(title, instruction, JSON.stringify(spec), tz, resources, status, status === "done" ? null : next, runCount, condition, lastCheck, status === "paused" ? s.paused_for : null, now, now, s.id);
         const when = status === "paused" ? words.updatedPaused : status === "done" ? words.updatedDone : words.updatedNext(formatWhen(next!, tz));
         return { ok: true, message: [words.updated(title, describeSchedule(spec), tz, when), words.eachRun(instruction), ...(condition ? [words.conditional] : [])].join("\n\n"), schedule: this.viewSchedule(this.scheduleRow(s.id)!) };
     }
@@ -1761,7 +1777,7 @@ export class TaskService {
         }
         // Resumed by the person: the unfinished runs before this no longer count.
         this.db.prepare("UPDATE schedules SET status='active',next_run_at=?,paused_for=NULL,streak_from=?,updated_at=? WHERE id=?").run(next, now, now, id);
-        return words.resumed(title, formatWhen(next, s.timezone));
+        return words.resumed(title, formatWhen(next, this.accountZone()));
     }
     private longAway(ownerId: string, now: number): boolean {
         if (!this.#lastOpened) return false;
@@ -1912,13 +1928,13 @@ export class TaskService {
         const rule = s ? ` (${describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec)})` : "";
         const plan = JSON.parse(row.plan_json!) as TaskPlan;
         const condition = plan.conditionOutput === undefined ? "" : ` It started because its condition check (a script run in the sandbox before each due time) was met${plan.conditionOutput ? `; the check printed:\n\`\`\`\n${plan.conditionOutput}\n\`\`\`\nUse this as the reason it fired.` : " (the check printed nothing)."}`;
-        return `This is run ${n} of the scheduled task "${row.title}"${rule}, started automatically at ${formatWhen(row.created_at, s?.timezone ?? this.cfg.browser.timezone)}. The user is not in the conversation right now: finish the work and report the result directly, write anything that needs the user's decision or confirmation into the result, do not ask a question and wait, and do not create another schedule. When the task or the user's standing agreements say to stay quiet unless something is found (a threshold not reached, nothing new), and this run found nothing to tell: do the whole check all the same, then make the final answer one or two lines on what you checked and found, ending with a line that is exactly <!--nothing-to-report-->. The user is then not notified and the run is kept in the schedule's history only. A check you could not do is not nothing found: when the site refused access, the page would not load or the figure could not be read even after the other sources the task allows, say in one or two lines what could not be checked and what the user could do about it (another store or link, opening the site once themselves), and end with a line that is exactly <!--could-not-check--> instead; the system decides whether this run notifies the user.${blind ? ` The previous ${blind === 1 ? "run" : `${blind} runs in a row`} could not do the check either.` : ""} Never end with an empty final answer.${plan.related.length ? " The background includes the previous run's result, so you can say what changed since then." : ""}${condition}`;
+        return `This is run ${n} of the scheduled task "${row.title}"${rule}, started automatically at ${formatWhen(row.created_at, s?.timezone ?? this.accountZone())}. The user is not in the conversation right now: finish the work and report the result directly, write anything that needs the user's decision or confirmation into the result, do not ask a question and wait, and do not create another schedule. When the task or the user's standing agreements say to stay quiet unless something is found (a threshold not reached, nothing new), and this run found nothing to tell: do the whole check all the same, then make the final answer one or two lines on what you checked and found, ending with a line that is exactly <!--nothing-to-report-->. The user is then not notified and the run is kept in the schedule's history only. A check you could not do is not nothing found: when the site refused access, the page would not load or the figure could not be read even after the other sources the task allows, say in one or two lines what could not be checked and what the user could do about it (another store or link, opening the site once themselves), and end with a line that is exactly <!--could-not-check--> instead; the system decides whether this run notifies the user.${blind ? ` The previous ${blind === 1 ? "run" : `${blind} runs in a row`} could not do the check either.` : ""} Never end with an empty final answer.${plan.related.length ? " The background includes the previous run's result, so you can say what changed since then." : ""}${condition}`;
     }
     private viewSchedule(s: ScheduleRow) {
         const last = s.last_task_id ? this.get(s.last_task_id) : null;
         return {
-            id: s.id, title: this.scheduleTitle(s), instruction: this.scheduleInstruction(s), rule: describeSchedule(JSON.parse(s.spec_json) as ScheduleSpec), spec: JSON.parse(s.spec_json) as ScheduleSpec, needsBrowser: (JSON.parse(s.resources_json) as string[]).includes("browser"), status: s.status,
-            timezone: s.timezone, nextRunAt: s.next_run_at, nextRunText: s.next_run_at ? formatWhen(s.next_run_at, s.timezone) : null,
+            id: s.id, title: this.scheduleTitle(s), instruction: this.scheduleInstruction(s), rule: this.ruleText(s), spec: JSON.parse(s.spec_json) as ScheduleSpec, needsBrowser: (JSON.parse(s.resources_json) as string[]).includes("browser"), status: s.status,
+            timezone: s.timezone, nextRunAt: s.next_run_at, nextRunText: s.next_run_at ? formatWhen(s.next_run_at, this.accountZone()) : null,
             lastRunAt: s.last_run_at, lastTask: last ? { id: last.id, status: last.status } : null, runCount: s.run_count, createdAt: s.created_at,
             builtin: s.builtin,
             condition: s.condition_json ? JSON.parse(s.condition_json) as ScheduleCondition : null,
@@ -1955,7 +1971,7 @@ export class TaskService {
     }
     /** One task in a search result: a summary, and where the query hit when it did. */
     private historyEntry(t: TaskRow, standing: TaskRow[], terms: string[]) {
-        const tz = this.cfg.browser.timezone;
+        const tz = this.accountZone();
         const cut = (text: string | null, n: number) => { const c = [...(text ?? "").replace(/\s+/g, " ").trim()]; return c.length > n ? c.slice(0, n - 1).join("") + "…" : c.join(""); };
         const result = this.shownResult(t) ?? "";
         // Where the query shows up in the result, when it does: that part, not the opening lines.
@@ -1977,7 +1993,7 @@ export class TaskService {
     historyDetailFor(userId: string, id: string, opts: { process?: boolean } = {}) {
         const row = this.get(id);
         if (!row || row.merged_into || this.ownerId(row) !== userId) return null;
-        const tz = this.cfg.browser.timezone;
+        const tz = this.accountZone();
         const supplements = (this.db.prepare("SELECT input_text FROM tasks WHERE merged_into=? AND status='merged' ORDER BY created_at").all(row.id) as { input_text: string }[]).map(r => r.input_text);
         const plan = row.plan_json ? JSON.parse(row.plan_json) as TaskPlan : null;
         const chain = this.sessionRows(this.executor(row)).filter(t => !t.merged_into && this.ownerId(t) === userId);

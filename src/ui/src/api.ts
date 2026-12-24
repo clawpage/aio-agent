@@ -65,7 +65,7 @@ export class ApiError extends Error {
 }
 
 /** The browser's IANA time zone, e.g. "Asia/Shanghai"; empty when it cannot tell. */
-function browserTimeZone(): string {
+export function browserTimeZone(): string {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
   } catch {

@@ -100,6 +100,9 @@ export const tasks: typeof zh = {
     limitRestart: (active: number, max: number) => `Ya hay ${active} ${active === 1 ? "tarea programada activa" : "tareas programadas activas"} (el límite es ${max}), así que esta, que ya terminó, no puede volver a empezar. Antes, pausa o elimina las que no necesites.`,
     created: (title: string, rule: string, timezone: string, next: string) => `Se creó la tarea programada «${title}»: ${rule} (hora de ${timezone}); próxima ejecución: ${next}.`,
     eachRun: (instruction: string) => `En cada ejecución: ${instruction}`,
+    /** A rule kept in another zone than the person's present one. */
+    inZone: (rule: string, timezone: string) => `${rule} (hora de ${timezone})`,
+    unreachable: "Ningún dispositivo de esta cuenta tiene las notificaciones activadas, así que el resultado solo aparecerá en la sesión principal. Para recibir el aviso en un dispositivo, activa «Notificaciones del teléfono» en los Ajustes de ese dispositivo.",
     manageHint: "Puedes pausarla, ejecutarla ahora o eliminarla en la página Tareas programadas, o simplemente decírmelo.",
     createdRunningNow: (rule: string, next: string) => `Se creó la tarea programada (${rule}; próxima: ${next}); ahora se ejecuta una vez.`,
     updated: (title: string, rule: string, timezone: string, when: string) => `Se actualizó la tarea programada «${title}»: ${rule} (hora de ${timezone}). ${when}`,

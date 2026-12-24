@@ -33,12 +33,15 @@ export function track(name: ClientEvent, props?: Record<string, string | number 
 
 const REOPEN_MS = 30 * 60_000;
 let lastOpen = 0;
-/** Opening the console, and coming back to it after half an hour away (a phone app is rarely reloaded). */
-export function trackOpen(lang: string): void {
+/**
+ * Opening the console, and coming back to it after half an hour away (a phone app is rarely reloaded).
+ * The browser's time zone goes along so the account's times follow the person; it is not kept with the event.
+ */
+export function trackOpen(lang: string, timeZone: string): void {
   const now = Date.now();
   if (now - lastOpen < REOPEN_MS) return;
   lastOpen = now;
-  track("app_open", { lang, ui: String(import.meta.env.VITE_AIO_UI_VERSION ?? "dev") });
+  track("app_open", { lang, timeZone, ui: String(import.meta.env.VITE_AIO_UI_VERSION ?? "dev") });
 }
 
 const CAMPAIGN_KEY = "aio.campaign";

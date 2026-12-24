@@ -108,17 +108,22 @@ describe("what triggers a notification", () => {
   it("task news, approvals and a browser hand-over, each once, in the account's language", async () => {
     vi.useFakeTimers();
     try {
-      let notifier: ((t: unknown) => void) | null = null;
+      let notifier: ((t: unknown) => void) | null = null, reachable: (() => boolean) | null = null;
       const tabs = [{ id: "t3", key: "conv-1", title: "Target", holder: "ai", request: { reason: "请完成人机验证", at: 1 } }];
       const ctx = {
         cfg: { runtimeUserId: "owner_1" },
         agent: { events: new EventEmitter() },
-        tasks: { setNotifier: (n: typeof notifier) => { notifier = n; }, taskForConversation: () => ({ id: "task-1", title: "比价" }), hasRunning: () => true, locale: () => "zh-CN" },
+        tasks: { setNotifier: (n: typeof notifier, r: typeof reachable = null) => { notifier = n; reachable = r; }, taskForConversation: () => ({ id: "task-1", title: "比价" }), hasRunning: () => true, locale: () => "zh-CN" },
         tabs: { list: async () => tabs },
       } as unknown as AppContext;
       const sent: Array<{ title: string; tag?: string }> = [];
-      const push = { notify: async (_: string, p: { title: string; tag?: string }) => { sent.push(p); return 1; } } as unknown as PushService;
+      let devices = 0;
+      const push = { count: () => devices, notify: async (_: string, p: { title: string; tag?: string }) => { sent.push(p); return 1; } } as unknown as PushService;
       const handle = startTaskNotifications(ctx, push, 1000);
+      // The task service can tell whether anything would reach the person.
+      expect(reachable!()).toBe(false);
+      devices = 1;
+      expect(reachable!()).toBe(true);
       notifier!({ id: "task-1", title: "比价", status: "completed", result: "Target 便宜 $3", error: null, clarification: null });
       ctx.agent.events.emit("event", { type: "approval.requested", conversationId: "conv-1" });
       ctx.agent.events.emit("event", { type: "turn.started", conversationId: "conv-1" });
