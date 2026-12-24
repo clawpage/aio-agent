@@ -2579,6 +2579,37 @@ def test_capture_marks_snapshots_for_release_tracking() -> None:
 
 
 @test
+def test_capture_heals_a_dead_tab_api_before_saving() -> None:
+    from unittest.mock import patch
+
+    rows = [{"url": "https://example.com/a", "title": "A", "index": 0, "is_active": True}]
+    for healed in (True, False):
+        state = {"alive": False, "heals": 0}
+
+        def heal(_deadline: Any = None) -> bool:
+            state["heals"] += 1
+            state["alive"] = healed
+            return healed
+
+        def export(*_a: Any, **_k: Any) -> dict[str, Any]:
+            # The storage helper reads the same tab list to keep the focus.
+            if not state["alive"]:
+                raise rt.StorageError("focus_unavailable")
+            return {"schema": 1, "capturedAt": 1, "state": {"cookies": [], "origins": []}, "counts": {}}
+
+        with tempfile.TemporaryDirectory() as tmp, _capture_env(), \
+                patch.object(rt, "aio_tabs", lambda: (rows, "") if state["alive"] else (None, "AIO tabs API did not return an array")), \
+                patch.object(rt, "heal_aio_api", heal), patch.object(rt, "export_storage_state", export):
+            path = os.path.join(tmp, "snapshot.json")
+            result = rt.capture_snapshot(path)
+            assert_eq(state["heals"], 1, "标签列表不应答时只自愈一次")
+            assert_eq(result["ok"], healed, f"自愈后同一次就保存成功，救不回来就保留浏览器：{result}")
+            assert_eq(os.path.exists(path), healed, "失败时不写快照")
+            if not healed:
+                assert_true("focus_unavailable" in result["message"], "日志里要能看到具体错误码")
+
+
+@test
 def test_capture_refuses_while_a_restore_is_owed() -> None:
     with tempfile.TemporaryDirectory() as tmp, _capture_env():
         path = os.path.join(tmp, "snapshot.json")

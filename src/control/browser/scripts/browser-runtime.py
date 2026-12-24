@@ -1290,6 +1290,7 @@ def aio_tabs() -> tuple[list[dict[str, Any]] | None, str]:
 
 
 AIO_HEAL_DEADLINE_S = 45.0
+CAPTURE_HEAL_S = 20.0  # shorter: the capture after it must still fit the caller's timeout
 
 
 def _python_server_idle() -> bool:
@@ -1796,6 +1797,10 @@ def capture_snapshot(
         )
 
     aio_rows, aio_error = aio_tabs()
+    # Without the tab list the storage helper below refuses every capture, so a python-server that lost its
+    # Playwright driver kept the owner's browser unsaved and running for eight days (2026-12-16).
+    if aio_rows is None and heal_aio_api(time.monotonic() + CAPTURE_HEAL_S):
+        aio_rows, aio_error = aio_tabs()
     plan, warnings, order_verified, blocked_reason = tab_plan(pages, aio_rows, aio_error)
     if blocked_reason == "ambiguous_duplicate_tabs" and aio_rows:
         try:
@@ -1903,7 +1908,7 @@ def capture_snapshot(
         storage = export_storage_state(storage_origins, timeout=max(timeout, 45.0))
     except StorageError as exc:
         return err(
-            "cannot export browser storage (cookies/localStorage/IndexedDB); release abandoned so sign-ins are not lost",
+            f"cannot export browser storage (cookies/localStorage/IndexedDB): {exc}; release abandoned so sign-ins are not lost",
             blocked=True,
             reason="storage_unavailable",
             detail=str(exc),
