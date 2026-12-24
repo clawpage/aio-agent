@@ -69,6 +69,7 @@ export const browser: typeof zh = {
     input: "輸入到桌面",
   },
   console: {
+    openFailed: "無法開啟桌面",
     close: "關閉",
     closePanel: "關閉操作面板",
     desktopTitle: "沙箱桌面",

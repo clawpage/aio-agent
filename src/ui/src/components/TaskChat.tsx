@@ -579,7 +579,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
               {/* The person's move: answering leads, filled unless the card already holds the answers to tap. */}
               {t.approvals ? <button className="primary task-reply" onClick={() => onDetails(t)}>{i18n.feed.actions.review}</button>
                 : ["needs_input", "blocked"].includes(t.status) ? <button className={t.form || t.options?.length ? "ghost" : "primary task-reply"} onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.replyLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.reply}</button>
-                : t.status === "planning_failed" ? <button className="ghost task-retry" onClick={() => void act(() => api.retryTaskPlanning(t.id))}><NavIcon name="retry"/>{i18n.feed.actions.retryPlanning}</button> : null}
+                : t.status === "planning_failed" ? <button className="ghost task-retry" onClick={() => void act(() => api.retryTaskPlanning(t.id))}><NavIcon name="refresh"/>{i18n.feed.actions.retryPlanning}</button> : null}
               {!["needs_input", "blocked"].includes(t.status) && <button className="ghost" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.quote}</button>}
               {!["planning_failed", "blocked"].includes(t.status) && <button className="ghost task-stop" disabled={t.status === "stopping"} onClick={() => void act(() => api.stopTask(t.id))}><NavIcon name="stop"/>{i18n.feed.actions.stop}</button>}
             </div>
@@ -652,7 +652,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         {t.userBrowser && !t.mergedInto && <TaskUserBrowser task={t}/>}
         <div className="task-foot"><div className="task-actions">
           {/* Until something follows it up: a retry (or any reply) then carries the task on. */}
-          {t.status === "failed" && !replyTo(t) && <button className="ghost task-retry" disabled={!!choosing[`${t.id}:${t.revision}`]} onClick={() => void retryTask(t)} aria-label={i18n.feed.actions.retryLabel(t.title)}><NavIcon name="retry"/>{i18n.feed.actions.retry}</button>}
+          {t.status === "failed" && !replyTo(t) && <button className="ghost task-retry" disabled={!!choosing[`${t.id}:${t.revision}`]} onClick={() => void retryTask(t)} aria-label={i18n.feed.actions.retryLabel(t.title)}><NavIcon name="refresh"/>{i18n.feed.actions.retry}</button>}
           <button className="ghost" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.quote}</button><button className="ghost" onClick={() => onDetails(t)}><NavIcon name="tasks"/>{i18n.feed.actions.details}</button>
           {/* Out of the way at the end of the row; 👎 also leads to reporting the reply, if the person wants. */}
           {t.result && !t.support && <span className="message-feedback">

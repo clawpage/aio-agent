@@ -1,12 +1,14 @@
 import type { gadget as zh } from '../zh/gadget';
 export const gadget: typeof zh = {
+  unboundTitle: "配件沒有自己的帳號",
+  emptyHint: "對著配件說一句話，問答就會出現在這裡。",
   /** Shown while the gadget's account is unknown or unbound. */
   fallbackTitle: "語音配件",
   subtitle: "語音配件的對話記錄 · 唯讀",
   logLabel: (title: string) => `${title} 的對話`,
   readFailed: "對話記錄讀取失敗",
   loading: "正在讀取對話…",
-  unbound: "語音配件沒有綁定獨立帳號，它的訊息在主對話裡。",
+  unbound: "它的訊息在主對話裡。綁定獨立帳號後，會單獨顯示在這裡。",
   empty: "還沒有對話。",
   loadingOlder: "正在載入…",
   loadOlder: "載入更早的對話",

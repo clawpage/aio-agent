@@ -1,4 +1,4 @@
-import { InlineLoading } from "./Brand";
+import { ListSkeleton, LoadError, PageHead } from "./Page";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api';
@@ -391,18 +391,20 @@ export function AnalyticsDashboard({ onExpired }: { onExpired: () => void }) {
   const cur = p?.current, prev = p?.previous;
   const engaged = p?.accounts?.filter(x => x.activeDays > 0) ?? [];
   const now = p?.generatedAt ?? Date.now();
+  const retry = () => setRefresh(v => v + 1);
+  // Figures still on screen may be old; with none there is only the failure to report. The same failure is said once.
+  const problems = [...new Set([errors.product && (p ? a().stale(errors.product) : errors.product), errors.usage && (u ? a().stale(errors.usage) : errors.usage)].filter(Boolean) as string[])];
 
   return <section className="usage-dashboard" aria-labelledby="analytics-title">
-    <header className="chat-head"><div className="chat-title"><h2 id="analytics-title">{a().title}</h2><span className="task-list-sub muted tiny">{a().subtitle}</span></div><div className="chat-head-actions"><button className="ghost" onClick={() => setRefresh(v => v + 1)}>{a().refresh}</button></div></header>
+    <PageHead id="analytics-title" title={a().title} note={a().subtitle}><button className="ghost" onClick={retry}>{a().refresh}</button></PageHead>
     <div className="usage-body dash-body">
       <div className="dash-toolbar">
         <div className="dash-range" role="radiogroup" aria-label={a().range}>{RANGES.map(n => <button key={n} type="button" role="radio" aria-checked={days === n} className={days === n ? 'on' : undefined} onClick={() => setDays(n)}>{a().lastDays(n)}</button>)}</div>
         {tz && <span className="dash-updated muted tiny">{a().updated(new Date(generated).toLocaleTimeString(locale, { timeZone: tz, hour: '2-digit', minute: '2-digit' }))}</span>}
       </div>
-      {errors.product && <p className="banner error" role="alert">{a().stale(errors.product)}</p>}
-      {errors.usage && <p className="banner error" role="alert">{a().stale(errors.usage)}</p>}
+      {problems.map(text => <LoadError key={text} text={text} onRetry={retry}/>)}
       {p && !cur && <p className="banner">{a().olderControl}</p>}
-      {!p && !u ? <p><InlineLoading label={a().loading}/></p> : <div className={`dash-content${stale ? ' is-refreshing' : ''}`} aria-busy={stale ? true : undefined}>
+      {!p && !u ? !problems.length && <ListSkeleton label={a().loading} rows={5}/> : <div className={`dash-content${stale ? ' is-refreshing' : ''}`} aria-busy={stale ? true : undefined}>
 
         <section className="dash-overview" aria-labelledby="dash-overview"><h2 id="dash-overview" className="dash-sr-only">{a().sections.overview}</h2><div className="dash-kpis">
           {p && cur && prev && <>

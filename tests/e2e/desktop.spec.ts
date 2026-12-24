@@ -114,6 +114,8 @@ test("the workspace is a desktop: a menu bar, one app window, a Dock, and minimi
   await desk.getByRole("button", { name: "全屏" }).click();
   await expect(page.locator(".workspace.fullscreen")).toBeVisible();
   await expect(dock).toBeHidden();
+  const screen = page.viewportSize()!;
+  await expect.poll(() => desk.locator(".window").boundingBox()).toEqual({ x: 0, y: 0, width: screen.width, height: screen.height });
   await desk.getByRole("button", { name: "退出全屏" }).click();
   await expect(dock).toBeVisible();
 

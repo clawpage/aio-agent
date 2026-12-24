@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { DeviceLink } from "../types";
 import { locale, t } from "../i18n";
+import { EmptyState, ListSkeleton, LoadError } from "./Page";
 import { hasDeviceLink, linkThisMac, listenDeviceLink, unlinkThisMac, type NativeLink } from "../deviceLink";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale);
@@ -17,10 +18,11 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
   const [native, setNative] = useState<NativeLink | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    try { setLinks((await api.deviceLinks()).links); }
-    catch (err) { setError(err instanceof Error ? err.message : t.phone.link.loadFailed); }
+    try { setLinks((await api.deviceLinks()).links); setLoadError(null); }
+    catch (err) { setLoadError(err instanceof Error ? err.message : t.phone.link.loadFailed); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   // The app reports its bridge; a change in the connection shows in the list too.
@@ -73,16 +75,18 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
           <button type="button" className="primary" disabled={busy || !native} onClick={() => void link()}>{busy ? t.phone.link.linking : t.phone.link.link}</button>
         </div>
       )}
-      {inApp && thisMac && <p className="muted tiny" role="note">{t.phone.link.usbHint}</p>}
-      {inApp && thisMac && <p className="muted tiny" role="note">{t.phone.link.browserHint}</p>}
       {error && <p className="banner error" role="alert">{error}</p>}
-      {links && links.length === 0 && <p className="muted tiny">{t.phone.link.empty}</p>}
+      {loadError && <LoadError text={loadError} onRetry={() => void load()}/>}
+      {!links && !loadError && <ListSkeleton label={t.common.loading} rows={2}/>}
+      {links && links.length === 0 && (inApp
+        ? <p className="muted">{t.phone.link.empty}</p>
+        : <EmptyState icon="laptop" title={t.phone.link.empty}>{t.phone.link.howTo}</EmptyState>)}
       {links && links.length > 0 && (
         <ul className="invite-list">
           {links.map((l) => (
             <li key={l.id}>
               <div className="invite-main">
-                <strong>{l.name || t.phone.link.unnamed}{l.id === thisMac ? ` ${t.phone.link.thisMac}` : ""}</strong>
+                <strong><span className={`phone-dot ${l.online ? "live" : ""}`} aria-hidden="true"/>{l.name || t.phone.link.unnamed}{l.id === thisMac ? ` ${t.phone.link.thisMac}` : ""}</strong>
                 <span className="muted tiny" role="status">{stateText(l)} · {t.phone.link.linkedOn(day(l.createdAt))}</span>
               </div>
               <div className="invite-actions">
@@ -92,6 +96,13 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
           ))}
         </ul>
       )}
+      {inApp && thisMac && <>
+        <p className="muted tiny" role="note">{t.phone.link.usbHint}</p>
+        <details className="phone-link-more">
+          <summary>{t.phone.link.browserMore}</summary>
+          <p className="muted tiny">{t.phone.link.browserHint}</p>
+        </details>
+      </>}
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { InlineLoading } from "./Brand";
+import { EmptyState, ListSkeleton, LoadError, PageHead } from "./Page";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, ApiError, type GadgetMessage } from '../api';
 import { MessageTime, useDisplayClock } from './MessageTime';
@@ -15,6 +15,7 @@ export function GadgetHistory({ active, onExpired }: { active: boolean; onExpire
   /** Oldest first. */
   const [messages, setMessages] = useState<GadgetMessage[]>([]);
   const [more, setMore] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState('');
   const [loadingOlder, setLoadingOlder] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -49,7 +50,7 @@ export function GadgetHistory({ active, onExpired }: { active: boolean; onExpire
     void load();
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 5000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [active, fail]);
+  }, [active, attempt, fail]);
 
   const older = async () => {
     const oldest = messages[0];
@@ -79,12 +80,12 @@ export function GadgetHistory({ active, onExpired }: { active: boolean; onExpire
 
   const title = account ? accountLabel(account) : t.gadget.fallbackTitle;
   return <section className="gadget-history" aria-labelledby="gadget-title">
-    <header className="chat-head"><div className="chat-title"><h2 id="gadget-title">{title}</h2><span className="task-list-sub muted tiny">{t.gadget.subtitle}</span></div></header>
-    {error && <p className="banner error" role="alert">{error}</p>}
+    <PageHead id="gadget-title" title={title} note={t.gadget.subtitle}/>
+    {error && <LoadError text={error} onRetry={() => setAttempt(n => n + 1)}/>}
     <div className="gadget-log" ref={scroller} onScroll={onScroll} role="log" aria-label={t.gadget.logLabel(title)}>
-      {account === undefined && !error ? <p><InlineLoading label={t.gadget.loading}/></p>
-        : account === null ? <p className="muted">{t.gadget.unbound}</p>
-        : messages.length === 0 ? <p className="muted">{t.gadget.empty}</p>
+      {account === undefined ? !error && <ListSkeleton label={t.gadget.loading}/>
+        : account === null ? <EmptyState icon="gadget" title={t.gadget.unboundTitle}>{t.gadget.unbound}</EmptyState>
+        : messages.length === 0 ? <EmptyState icon="gadget" title={t.gadget.empty}>{t.gadget.emptyHint}</EmptyState>
         : <>
           {more && <button className="ghost gadget-older" disabled={loadingOlder} onClick={() => void older()}>{loadingOlder ? t.gadget.loadingOlder : t.gadget.loadOlder}</button>}
           {messages.map(m => <div key={m.id} className="gadget-exchange">

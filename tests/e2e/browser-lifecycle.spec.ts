@@ -193,12 +193,12 @@ test("failed focus recovery keeps an honest retry state and retry reveals the br
   });
   await page.goto('/');
   await page.getByRole('button',{name:'工作区'}).first().click();
-  await expect(page.locator('.frame-hint')).toContainText('浏览器恢复尚未完成，现有标签和快照已保留');
+  await expect(page.locator('.ws-state')).toContainText('浏览器恢复尚未完成，现有标签和快照已保留');
   await expect(page.locator('.workspace iframe')).toHaveCount(0);
   fail=false;
   await page.getByRole('button',{name:'重试恢复浏览器',exact:true}).click();
   await expect(page.locator('.workspace iframe')).toBeVisible();
-  await expect(page.locator('.frame-hint')).toHaveCount(0);
+  await expect(page.locator('.ws-state')).toHaveCount(0);
 });
 
 test("the workspace browser is the sandbox desktop (noVNC), with no separate desktop tab or input bar", async ({ page }, info) => {
