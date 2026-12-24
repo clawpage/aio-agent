@@ -49,12 +49,12 @@ export function MemberSettings({ section, onOpen, onBack, onProfile, onLogout }:
   const iphone = useIphoneEntry();
   const android = useAndroidEntry();
   const sections: SettingsSection[] = [
-    { id: "profile", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
-    ...(iphone ? [{ id: "iphone", title: t.app.iphone.label, page: () => <IphoneSettings/> }] : []),
-    ...(android ? [{ id: "android", title: t.app.android.label, page: () => <AndroidSettings/> }] : []),
-    { id: "models", title: t.settings.modelKeys.title, page: () => <ModelKeySettings/> },
-    { id: "security", title: t.settings.security.title, page: () => <SecuritySettings/> },
-    { id: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },
+    { id: "profile", icon: "user", group: "assistant", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
+    ...(iphone ? [{ id: "iphone", icon: "phone", group: "devices", title: t.app.iphone.label, page: () => <IphoneSettings/> } satisfies SettingsSection] : []),
+    ...(android ? [{ id: "android", icon: "phone", group: "devices", title: t.app.android.label, page: () => <AndroidSettings/> } satisfies SettingsSection] : []),
+    { id: "models", icon: "sliders", group: "assistant", title: t.settings.modelKeys.title, page: () => <ModelKeySettings/> },
+    { id: "security", icon: "vault", group: "account", title: t.settings.security.title, page: () => <SecuritySettings/> },
+    { id: "account", icon: "shield", group: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },
   ];
   return <SettingsPages sections={sections} section={section} onOpen={onOpen} onBack={onBack} onLogout={onLogout} top={<QuotaSettings/>} switches={<><PushSettings/><LanguageSettings/></>}/>;
 }

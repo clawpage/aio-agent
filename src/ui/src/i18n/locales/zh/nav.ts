@@ -1,4 +1,5 @@
 export const nav = {
+  groups: { library: "资料", manage: "管理" },
   label: "导航",
   open: "打开导航",
   close: "关闭导航",

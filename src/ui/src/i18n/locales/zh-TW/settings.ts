@@ -1,6 +1,21 @@
 import type { settings as zh } from '../zh/settings';
 export const settings: typeof zh = {
   page: {
+    groups: { assistant: "助理", devices: "裝置", account: "帳戶", admin: "管理" },
+    thisDevice: "這台裝置",
+    about: {
+      profile: "助理怎麼稱呼你、該留意什麼",
+      soul: "助理的身分、語氣和做事方式",
+      run: "執行器、模型與思考強度",
+      models: "用平台提供的模型，或換成自己的 key",
+      iphone: "讓 AI 使用相簿、提醒事項與行事曆",
+      android: "讓 AI 檢視和操作這支手機",
+      security: "修改登入信箱和密碼",
+      account: "聯絡管理員、隱私權政策與刪除帳戶",
+      invites: "產生一次性註冊碼，查看誰用過",
+      support: "處理使用者的意見與申請",
+      recall: "派單時找回舊任務的效果",
+    },
     title: "設定",
     back: "← 返回對話",
     backToSettings: "← 設定",

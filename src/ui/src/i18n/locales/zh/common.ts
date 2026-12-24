@@ -1,4 +1,5 @@
 export const common = {
+  retry: "重试",
   cancel: "取消",
   close: "关闭",
   save: "保存",

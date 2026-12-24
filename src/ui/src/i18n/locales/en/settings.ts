@@ -2,6 +2,21 @@ import type { settings as zh } from "../zh/settings";
 
 export const settings: typeof zh = {
   page: {
+    groups: { assistant: "Assistant", devices: "Devices", account: "Account", admin: "Administration" },
+    thisDevice: "This device",
+    about: {
+      profile: "What to call you and what to keep in mind",
+      soul: "Its identity, tone and way of working",
+      run: "Executor, model and reasoning effort",
+      models: "Use the included model or your own key",
+      iphone: "Let the AI use your photos, reminders and calendar",
+      android: "Let the AI see and operate your phone",
+      security: "Change your sign-in email and password",
+      account: "Contact the admin, privacy policy, delete account",
+      invites: "Create one-time sign-up codes and see who used them",
+      support: "Handle feedback and requests from users",
+      recall: "How well past tasks are found when dispatching",
+    },
     title: "Settings",
     back: "← Back to chat",
     backToSettings: "← Settings",

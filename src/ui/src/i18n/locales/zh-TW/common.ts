@@ -1,5 +1,6 @@
 import type { common as zh } from '../zh/common';
 export const common: typeof zh = {
+  retry: "重試",
   cancel: "取消",
   close: "關閉",
   save: "儲存",

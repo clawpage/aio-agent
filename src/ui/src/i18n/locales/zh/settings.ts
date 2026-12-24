@@ -1,5 +1,20 @@
 export const settings = {
   page: {
+    groups: { assistant: "助理", devices: "设备", account: "账户", admin: "管理" },
+    thisDevice: "这台设备",
+    about: {
+      profile: "助理怎么称呼你、该留意什么",
+      soul: "助理的身份、语气和做事方式",
+      run: "执行器、模型与思考强度",
+      models: "用平台提供的模型，或换成自己的 key",
+      iphone: "让 AI 使用相册、提醒事项与日历",
+      android: "让 AI 查看和操作这台手机",
+      security: "修改登录邮箱和密码",
+      account: "联系管理员、隐私政策与删除账户",
+      invites: "生成一次性注册码，查看谁用过",
+      support: "处理用户的反馈与申请",
+      recall: "派单时找回旧任务的效果",
+    },
     title: "配置",
     back: "← 返回会话",
     backToSettings: "← 配置",
