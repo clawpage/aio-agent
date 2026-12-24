@@ -40,6 +40,7 @@ export const clawpages = {
     allowing: "正在继续…",
     deny: "不允许",
     missing: "这个页面不存在或已删除。",
+    home: "打开一站",
     failed: "没能完成，请重试。",
     retry: "重试",
   },

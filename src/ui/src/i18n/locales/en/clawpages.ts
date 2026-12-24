@@ -42,6 +42,7 @@ export const clawpages: typeof zh = {
     allowing: "Continuing…",
     deny: "Don't allow",
     missing: "This page doesn't exist or was deleted.",
+    home: "Open Clawpage Agent",
     failed: "That didn't work; please try again.",
     retry: "Try again",
   },

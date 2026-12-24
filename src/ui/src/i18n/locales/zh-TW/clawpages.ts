@@ -42,6 +42,7 @@ export const clawpages: typeof zh = {
     allowing: "正在繼續…",
     deny: "不允許",
     missing: "這個頁面不存在或已刪除。",
+    home: "打開一站",
     failed: "沒能完成，請重試。",
     retry: "重試",
   },

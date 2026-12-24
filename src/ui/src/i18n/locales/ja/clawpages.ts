@@ -42,6 +42,7 @@ export const clawpages: typeof zh = {
     allowing: "続行中…",
     deny: "許可しない",
     missing: "このページは存在しないか、削除されています。",
+    home: "Clawpage Agent を開く",
     failed: "完了できませんでした。もう一度お試しください。",
     retry: "再試行",
   },

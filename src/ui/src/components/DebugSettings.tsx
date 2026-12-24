@@ -5,15 +5,12 @@ import { t } from "../i18n";
 export function DebugSettings() {
   const [on, setOn] = useDebugMode();
   return (
-    <section className="settings-card debug-settings" aria-label={t.app.debug.title}>
-      <div className="settings-section-head">
-        <h3>{t.app.debug.title}</h3>
-        <p>{t.app.debug.description}</p>
-      </div>
-      <label className="debug-toggle">
-        <input type="checkbox" checked={on} onChange={(event) => setOn(event.target.checked)} />
-        <span>{on ? t.app.debug.on : t.app.debug.off}</span>
-      </label>
-    </section>
+    <label className="settings-row switch-row">
+      <span className="settings-row-text">
+        <span id="debug-title" className="settings-row-title">{t.app.debug.title}</span>
+        <span id="debug-about" className="settings-row-about">{t.app.debug.description}</span>
+      </span>
+      <input type="checkbox" checked={on} aria-labelledby="debug-title" aria-describedby="debug-about" onChange={(event) => setOn(event.target.checked)} />
+    </label>
   );
 }

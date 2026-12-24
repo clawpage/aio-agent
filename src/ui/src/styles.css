@@ -116,10 +116,6 @@ pre {
   padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   color: var(--text-dim);
 }
-.foreign-account { align-content: center; gap: 12px; padding: 16px; text-align: center; }
-.foreign-account h2 { margin: 0; color: var(--text); overflow-wrap: anywhere; }
-.foreign-account p { margin: 0; overflow-wrap: anywhere; }
-.foreign-account-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 
 .sidebar {
   display: flex;
@@ -444,6 +440,11 @@ pre {
   letter-spacing: 0.01em;
 }
 
+/* The way back to the entries comes first, where a page's way back is looked for. */
+.settings-head > button.settings-back { flex: none; margin-left: -8px; padding: 0 10px 0 6px; gap: 2px; border-color: transparent; background: transparent; color: var(--text-dim); }
+.settings-head > button.settings-back:hover { background: var(--hover); color: var(--text); }
+.settings-back + h2 { padding-left: 12px; border-left: 1px solid var(--border); }
+
 .settings-body {
   display: flex;
   flex-direction: column;
@@ -483,25 +484,40 @@ pre {
 .settings-card .field select { min-height: 40px; width: 100%; }
 .settings-section-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .settings-section-head p { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: var(--text-dim); }
-.recall-range { display: flex; gap: 8px; }
-.recall-stats { display: grid; gap: 10px; margin: 0; }
-.recall-stats div { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 12px; font-size: 13px; line-height: 1.6; }
+/* A field's name reads as a label, its hint stays quiet under it. */
+.settings-card .field > :is(span, label):first-child, .model-key > label { font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
+.settings-card > p, .settings-fields > p { margin: 0; line-height: 1.6; }
+.settings-card .field > .tiny { line-height: 1.6; }
+/* The ranges as one control: the one in use stands out. */
+.recall-range { display: inline-flex; align-self: flex-start; max-width: 100%; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.recall-range button.ghost { min-height: var(--control-h-sm); padding: 0 14px; border-color: transparent; border-radius: var(--radius-sm); background: none; color: var(--text-dim); font-size: var(--fs-sm); }
+.recall-range button.ghost[aria-pressed="true"] { background: var(--bg-soft); color: var(--text); font-weight: 600; box-shadow: var(--shadow-card); }
+.recall-stats { display: grid; margin: 0; }
+.recall-stats div { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); line-height: 1.6; }
 .recall-stats dt { color: var(--text-dim); }
 .recall-stats dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 480px) { .recall-stats div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+@media (max-width: 480px) { .recall-stats div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 .invite-new { display: flex; gap: 8px; }
 .invite-new input { flex: 1; min-width: 0; }
 .invite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .invite-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
-.invite-list li.done { opacity: 0.6; }
+.invite-list code { white-space: nowrap; }
+@media (max-width: 400px) { .invite-list li { flex-wrap: wrap; } .invite-list li > :first-child { flex-basis: 100%; } }
+/* A code that is spent stays readable; it only steps back. */
+.invite-list li:is(.used, .revoked) { background: var(--bg-raised); }
+.invite-list li:is(.used, .revoked) code { color: var(--text-dim); }
+.invite-list li.revoked code { text-decoration: line-through; }
+/* A small dot before a state: green once it is there (online, used, saved). */
+.state-dot::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--border-strong); vertical-align: 1px; }
+.state-dot.on::before { background: var(--done); }
 .invite-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .invite-main code { font-size: 15px; letter-spacing: 0.06em; }
 .invite-main span { overflow-wrap: anywhere; }
-.invite-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.invite-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 @media (max-width: 480px) { .invite-new { flex-direction: column; } }
-.security-form { display: grid; gap: 16px; }
+/* Its boxes are short: they keep a width that reads as a form, not the whole card's. */
+.security-form { display: grid; gap: 16px; max-width: 520px; }
 .security-form > p.tiny { margin: -8px 0 0; line-height: 1.6; }
-.security-form .field > label { font-size: 12px; color: var(--text-dim); }
 .security-code-row { display: flex; gap: 8px; }
 .security-code-row > input { flex: 1; min-width: 0; }
 .security-send-code { flex: none; min-width: 104px; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -509,14 +525,25 @@ pre {
 input.security-code-input { font-family: var(--mono); letter-spacing: 0.3em; }
 input.security-code-input::placeholder { font-family: var(--font); letter-spacing: normal; }
 .settings-file-label { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.settings-card > .list-skeleton { width: 100%; margin: 0; }
+.settings-card > .list-skeleton > span { height: 60px; border-radius: var(--radius); }
 .settings-fields { display: grid; gap: 18px; }
+.model-key { display: grid; gap: 6px; }
+.model-key-row { display: flex; gap: 8px; }
+.model-key-row input { flex: 1; min-width: 0; }
+.model-key-row button { flex: none; min-width: 104px; }
+.model-key-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
 .settings-card .banner { margin: 0; }
 .settings-card .settings-actions { border-top: 1px solid var(--border); padding-top: 16px; }
 .settings-actions button { min-height: var(--control-h); font-size: var(--fs-md); }
 @media (max-width: 900px) {
+  .settings-head { flex: none; padding-block: 8px; }
+  .settings-head > button.settings-back { width: 40px; margin-right: -8px; padding: 0; justify-content: center; color: var(--text); }
+  .settings-back span { display: none; }
+  .settings-back + h2 { padding-left: 0; border: 0; }
   .settings-body { padding: 16px 12px 24px; gap: 16px; }
   .settings-card { padding: 16px; gap: 16px; }
-  .settings-card .field select { font-size: 16px; }
+  .settings-card :is(.field, .settings-row) select { font-size: 16px; }
   .soul-actions { display: grid !important; grid-template-columns: 1fr 1fr; }
   .soul-actions .spacer { display: none; }
   .soul-actions .primary { grid-column: 1 / -1; }
@@ -527,6 +554,14 @@ input.security-code-input::placeholder { font-family: var(--font); letter-spacin
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+@media (pointer: coarse) {
+  .settings-head > button.ghost, .settings-actions button, .recall-range button.ghost, .invite-new button, .invite-actions button, .security-send-code, .model-key button,
+  .settings-row button, .iphone-abilities button, .support-request button, .support-actions button { min-height: 40px; }
+  .settings-card .banner button { min-height: 40px; margin-block: -6px; padding-inline: 8px; }
+  .settings-row input[type="checkbox"]::after { content: ""; position: absolute; inset: -9px; }
+  .settings-card :is(input:not([type="checkbox"]), select) { min-height: 44px; }
 }
 
 .banner.ok {
@@ -787,7 +822,7 @@ textarea:focus {
 .login-identity { display: flex; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); padding: 14px; background: var(--bg-raised); }
 .login-identity-check { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: var(--done-soft); color: var(--done); }
 .login-identity > div { min-width: 0; }
-.login-identity > div > span { font-size: 11px; color: var(--text-dim); }
+.login-identity > div > span { font-size: var(--fs-xs); color: var(--text-dim); }
 .login-google-email { margin: 1px 0 0; overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 500; color: var(--text); }
 .login-invite { display: flex; align-items: flex-start; gap: 8px; margin: -2px 0 0; line-height: 1.7; }
 .login-invite > svg { flex: none; margin-top: 3px; }
@@ -804,9 +839,13 @@ textarea:focus {
 .login-card input.login-code-input::placeholder { font-family: var(--font); letter-spacing: normal; }
 .login-code-sent { margin: -8px 0 0; line-height: 1.6; }
 .login-card > button.link { align-self: center; min-height: 36px; font-size: var(--fs-sm); }
-.login-card .banner { font-size: var(--fs-sm); border-radius: 12px; line-height: 1.6; }
+.login-card .banner { margin: 0; font-size: var(--fs-sm); border-radius: 12px; line-height: 1.6; }
+.login-card :is(button.ghost, a).block { display: grid; place-items: center; min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-raised); color: var(--text); font-size: var(--fs-md); text-decoration: none; }
+.login-card button.primary.block + button.ghost.block { margin-top: -6px; }
 @media (hover: none) and (pointer: coarse) {
   .login-card input { font-size: 16px; }
+  .login-switch button.link { min-height: 40px; }
+  .login-policy a { padding-block: 12px; }
 }
 @media (max-width: 600px) {
   .login { align-items: start; background: var(--bg-soft); padding: calc(clamp(48px, 10dvh, 88px) + var(--safe-top)) calc(28px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(28px + var(--safe-left)); }
@@ -814,6 +853,25 @@ textarea:focus {
   .login-brand { margin-bottom: 16px; }
   .login-heading h1 { font-size: 29px; }
   .login-card input { background: var(--bg); }
+}
+/* A short screen (a small phone, a laptop window) spends its height on the form, not on air. */
+@media (max-height: 940px) and (min-width: 601px) {
+  .login { padding-block: calc(20px + var(--safe-top)) calc(20px + var(--safe-bottom)); }
+  .login-card { gap: 14px; padding: 28px 36px; }
+  .login-brand { margin-bottom: 2px; }
+  .login-heading { margin-bottom: 2px; }
+  .login-heading h1 { font-size: 25px; }
+  .login-heading p { margin-top: 6px; }
+  .login-card :is(input, button.primary.block, button.login-google, button.login-apple, button.login-send-code) { min-height: 44px; padding-block: 8px; }
+}
+@media (max-width: 360px) { .onboarding-card .login-brand { font-size: 18px; } }
+@media (max-height: 700px) and (max-width: 600px) {
+  .login { padding-block: calc(24px + var(--safe-top)) calc(20px + var(--safe-bottom)); }
+  .login-card { gap: 14px; }
+  .login-brand { margin-bottom: 4px; }
+  .login-heading { margin-bottom: 0; }
+  .login-heading h1 { font-size: 25px; }
+  .login-heading p { margin-top: 6px; }
 }
 
 /* ------------------------------------------------------------------ chat */
@@ -3896,6 +3954,7 @@ button.ghost.clawpage-danger:hover { background:color-mix(in srgb, var(--error) 
 .clawpage-segment[aria-checked="true"] { background:var(--bg-raised); color:var(--text); font-weight:600; box-shadow:var(--shadow-card); }
 .clawpage-segment.public[aria-checked="true"] { color:var(--warn); }
 .clawpage-permission-hint { margin:-4px 2px 0; }
+.clawpage-sso h1 { font-size:24px; overflow-wrap:anywhere; }
 .clawpage-sso-intro { margin:0; }
 .clawpage-sso-list { margin:0; padding-left:20px; display:grid; gap:6px; overflow-wrap:anywhere; }
 .clawpage-export { padding:5px 10px; }
@@ -4074,9 +4133,12 @@ button.clawpage-version-restore.danger { background:var(--error); border-color:v
 .debug-toggle input[type="checkbox"]:checked::before, .switch-row input[type="checkbox"]:checked::before { transform: translateX(16px); background: var(--on-accent); }
 .debug-toggle input[type="checkbox"]:focus-visible, .switch-row input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* iPhone abilities: one switch per ability, its hint and what iOS allows underneath. */
-.iphone-abilities { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.iphone-abilities { list-style: none; margin: 0; padding: 0; display: grid; }
+.iphone-abilities > li { padding: 14px 0; border-top: 1px solid var(--border); }
 .iphone-abilities li { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.iphone-abilities li button { margin-top: 2px; }
+.iphone-abilities .debug-toggle { width: 100%; flex-direction: row-reverse; justify-content: space-between; gap: 16px; font-size: var(--fs-md); font-weight: 500; }
+.iphone-abilities > li > .tiny { line-height: 1.6; }
+.iphone-abilities > li > button { margin-top: 6px; font-size: var(--fs-sm); }
 .iphone-abilities .android-photos { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 260px; overflow-y: auto; }
 .iphone-abilities .android-photos li { flex-direction: column; align-items: center; gap: 2px; }
 .iphone-abilities .android-photos img, .android-photo-blank { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--bg-soft); display: block; }
@@ -5222,11 +5284,22 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 .support-dialog { border:1px solid var(--border); border-radius:20px; background:var(--bg-raised); color:var(--text); padding:24px; width:min(520px, calc(100vw - 32px)); inset-block:0 calc(100dvh - var(--viewport-height)); max-height:calc(var(--viewport-height) - var(--safe-top) - 24px); overflow:auto; box-shadow:var(--shadow-dialog); }
 .support-dialog::backdrop { background:color-mix(in srgb, var(--shadow-ink) 40%, transparent); backdrop-filter:blur(5px); }
 .support-dialog h2 { margin:0 0 16px; font-size:20px; }
-.support-dialog p { line-height:1.65; overflow-wrap:anywhere; }
+.support-dialog p { margin:0 0 14px; line-height:1.65; overflow-wrap:anywhere; }
 .support-dialog code { display:block; margin-top:12px; font-size:12px; }
-.support-actions { display:flex; justify-content:flex-end; gap:12px; margin-top:20px; }
-.support-dialog textarea,.support-settings textarea { width:100%; min-height:100px; resize:vertical; }
-.support-request { border-top:1px solid var(--border); padding:20px 0; }
+.support-actions { display:flex; flex-wrap:wrap-reverse; justify-content:flex-end; gap:12px; margin-top:20px; }
+.support-dialog textarea { min-height:100px; }
+.support-dialog .banner { margin:14px 0 0; }
+.support-dialog .support-links { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 0; font-size:var(--fs-sm); }
+.support-links a { color:var(--accent); }
+.support-settings { display:grid; gap:24px; }
+.support-settings p { margin:0; }
+.support-request { display:grid; gap:8px; padding-top:18px; border-top:1px solid var(--border); font-size:var(--fs-md); }
+.support-request-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.support-request-head .pill { flex:none; }
+.support-request form { display:grid; gap:10px; justify-items:start; margin-top:4px; }
+.support-request form .field { width:100%; }
+.support-request summary { color:var(--text-dim); font-size:var(--fs-sm); cursor:pointer; overflow-wrap:anywhere; }
+.support-request .support-decision { padding-left:12px; border-left:2px solid var(--done); }
 .support-request pre { max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
 .support-note { white-space:pre-wrap; overflow-wrap:anywhere; }
 /* 👍 / 👎 on a reply: quiet at the end of the row; a vote given stays only a little stronger. */
@@ -5237,19 +5310,19 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 .task-actions .feedback-button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 18%, transparent); }
 .support-dialog .check-row { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; font-size: 14px; line-height: 1.5; }
 .support-dialog .check-row input { flex: none; width: auto; margin-top: 3px; }
-.support-dialog .support-kind { border: 0; margin: 0 0 4px; padding: 0; }
-.support-dialog .support-kind legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--text-dim); }
-.login-policy { text-align:center; margin:18px 0 0; }
+.login-policy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; margin: 0; color: var(--text-dim); }
+.login-policy a { padding: 8px 2px; color: inherit; text-decoration: none; }
+.login-policy a:hover { color: var(--text); text-decoration: underline; }
 
 /* ------------------------------------------------------------ profile (settings page) */
-.profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin: 4px 0 12px; }
+.profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; margin: 0 0 18px; }
 .profile-fields .profile-wide { grid-column: 1 / -1; }
 .profile-fields input, .profile-fields textarea { width: 100%; min-width: 0; }
 .profile-fields textarea { min-height: 72px; resize: vertical; }
 .profile-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .profile-fields small { line-height: 1.4; }
 @media (max-width: 560px) {
-  .profile-fields { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .profile-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
 
 /* A new account's first page (ProfileOnboarding.tsx): the sign-in page's look, covering the console
@@ -5367,13 +5440,23 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 .settings-entry:focus-visible { outline-offset: -2px; }
 .settings-entry:hover, .settings-entry:focus-visible { background: var(--bg-raised); }
 .settings-entry-chevron { color: var(--text-dim); font-size: 20px; line-height: 1; }
+/* A setting of this device: what it is on the left, its switch or list on the right. */
+.settings-row { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 14px 18px; }
+.settings-row + .settings-row { border-top: 1px solid var(--border); }
+.settings-row-text { flex: 1; display: grid; justify-items: start; gap: 2px; }
+.settings-row :is(h3, .settings-row-title) { margin: 0; font-size: var(--fs-md); font-weight: 500; }
+.settings-row :is(p, .settings-row-about) { margin: 0; font-size: var(--fs-xs); line-height: 1.6; color: var(--text-dim); overflow-wrap: anywhere; }
+.settings-row p.settings-row-note { color: var(--text); }
+.settings-row button.ghost { margin-top: 6px; font-size: var(--fs-sm); }
+.settings-row select { flex: none; width: auto; min-width: 120px; min-height: 36px; }
+label.settings-row { cursor: pointer; }
+a.settings-entry { text-decoration: none; }
+.settings-entry .danger-text { color: var(--error); }
+.account-signed-in, .account-limitations { margin: 0 4px; line-height: 1.7; overflow-wrap: anywhere; }
 .settings-logout { justify-content: center; min-height: 48px; color: var(--error); }
 .settings-version { margin: 0; text-align: center; }
 /* Behind an entry the page header carries the title. */
-.settings-subpage .settings-section-head h3 { display: none; }
-.settings-subpage .settings-section-head p { margin-top: 0; }
-.settings-subpage .support-settings > h3 { display: none; }
-.support-feedback { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
-.support-feedback h3 { margin: 0 0 4px; }
+.settings-subpage .settings-section-head:not(.own-title) h3 { display: none; }
+.settings-subpage .settings-section-head:not(.own-title) p { margin-top: 0; }
 .settings-subpage[data-swiping] { box-shadow: var(--shadow-dialog); background: var(--bg); }
 .dash-restore-detail { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }

@@ -49,10 +49,9 @@ test("the configuration page has one switch for phone notifications", async ({ p
   await page.locator(".sidebar-foot button", { hasText: "配置" }).click();
   const card = page.getByRole("region", { name: "手机通知" });
   const toggle = card.getByRole("checkbox");
-  await expect(card).toContainText("已关闭");
+  await expect(toggle).not.toBeChecked();
   await expect(card.getByRole("button")).toHaveCount(0);
   await toggle.click();
-  await expect(card).toContainText("已开启");
   await expect(toggle).toBeChecked();
   await card.screenshot({ path: info.outputPath("push-settings.png") });
   // Permission comes first, straight from the tap; then the worker, then the subscription.
@@ -60,7 +59,7 @@ test("the configuration page has one switch for phone notifications", async ({ p
   expect(await page.evaluate(() => (window as unknown as Calls).pushCalls)).toEqual(["register:/sw.js", "permission", "register:/sw.js", "subscribe:65"]);
   expect(bodies.subscribe).toEqual({ subscription: { endpoint: "https://web.push.apple.com/fake", keys: { p256dh: "p", auth: "a" } } });
   await toggle.click();
-  await expect(card).toContainText("已关闭");
+  await expect(toggle).not.toBeChecked();
   expect(bodies.unsubscribe).toEqual({ endpoint: "https://web.push.apple.com/fake" });
 });
 
@@ -142,16 +141,16 @@ test("in the iOS app the switch asks the app, and the server gets the device tok
   const { bodies, presence } = await setupApp(page, { permission: "default" });
   const card = await openSettings(page, info.project.name.startsWith("mobile"));
   const toggle = card.getByRole("checkbox");
-  await expect(card).toContainText("已关闭");
+  await expect(toggle).not.toBeChecked();
   await toggle.click();
-  await expect(card).toContainText("已开启");
+  await expect(toggle).toBeChecked();
   expect(bodies.subscribe).toEqual({ apns: { token: "ab".repeat(32), environment: "production" } });
   expect(await page.evaluate(() => (window as unknown as Calls).pushCalls)).toContain("enable");
   await card.screenshot({ path: info.outputPath("push-app-settings.png") });
   // The console on screen names this device (in its next presence beat, every 20 s), so its own notifications wait while it is open.
   await expect.poll(() => presence.some((body) => (body as { endpoint?: string }).endpoint === `apns:production:${"ab".repeat(32)}`), { timeout: 45_000 }).toBe(true);
   await toggle.click();
-  await expect(card).toContainText("已关闭");
+  await expect(toggle).not.toBeChecked();
   expect(bodies.unsubscribe).toEqual({ endpoint: `apns:production:${"ab".repeat(32)}` });
 });
 
