@@ -13,4 +13,5 @@
     <string name="screen_take_over">我来操作</string>
     <string name="screen_taken">已移到你的屏幕。操作完后告诉 AI 一声。</string>
     <string name="screen_nothing">现在还没有可接手的 App。</string>
+    <string name="screen_black">这里看不到画面：页面受保护，或 App 还在加载。点「我来操作」可在你的屏幕上查看。</string>
 </resources>

@@ -35,16 +35,16 @@ class PhoneToolError(message: String) : Exception(message)
  * tests/devices/android-full.e2e.test.ts asks both on the emulator and compares.
  *
  * From Android 13 the apps open on a hidden display of the helper's (HiddenScreen.kt) and every `screen` tool works
- * there, so the phone's own screen stays the person's. Older phones, and any that will not make such a display, use
- * the phone's own screen.
+ * there, so the phone's own screen stays the person's: a phone that will not make such a display says so, and nothing
+ * opens. Older phones use the phone's own screen.
  */
 class PhoneTools(private val app: Context, private val helper: HelperClient) {
   private val main = Handler(Looper.getMainLooper())
 
-  private class Screen(val id: Int, val width: Int, val height: Int)
+  private class Screen(val id: Int, val width: Int, val height: Int, val awake: Boolean)
 
-  /** Whether this phone has hidden displays (until making one failed). */
-  @Volatile private var able = Build.VERSION.SDK_INT >= 33
+  /** Whether this phone has hidden displays. */
+  private val able = Build.VERSION.SDK_INT >= 33
   /** A debug build's tests ask for the phone's own screen with a file of this name. */
   private val hides get() = able && !(BuildConfig.DEBUG && File(app.noBackupFilesDir, "own-screen").exists())
   /** The app the person took over to their own screen (PhoneScreen.kt), until the agent opens one again. */
@@ -57,20 +57,54 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
   fun call(tool: String, args: JSONObject): JSONObject {
     if (tool.startsWith("screen_")) {
       taken?.let { throw PhoneToolError("The user took over $it on the phone's own screen. Wait until they say they are done, then open it again with app_open.") }
-      screen = if (hides) hiddenScreen() ?: throw PhoneToolError("No app is open on your screen of this phone: open one with app_open first. (You cannot see the user's own screen.)") else null
+      screen = if (hides) hiddenScreen()?.takeIf { holdsApp(it) } ?: throw PhoneToolError("No app is open on your screen of this phone: open one with app_open first. (You cannot see the user's own screen.)") else null
     }
-    return answer(tool, args)
+    val on = screen
+    if (on == null || tool !in ACTIONS) return answer(tool, args)
+    // Asleep, the display shows nothing new and a touch goes nowhere.
+    if (!on.awake) throw PhoneToolError("Your screen of this phone is asleep and did not wake, so nothing was done. Open the app again with app_open; if that does not help, ask the user to unlock the phone.")
+    val before = pictures()
+    val done = answer(tool, args)
+    return done.put("text", done.getString("text") + outcome(on, before, leaving = args.optString("key") == "BACK"))
   }
+
+  /** What the agent should know after acting on the hidden display; nothing when its picture changed, as it should. */
+  private fun outcome(on: Screen, before: Int, leaving: Boolean): String {
+    val end = System.currentTimeMillis() + CHANGE_MS
+    while (pictures() == before) {
+      if (System.currentTimeMillis() > end) return "\nNothing on your screen has changed since: read it again before you go on, and do not just repeat this."
+      Thread.sleep(100)
+    }
+    // The picture changes as soon as the app starts to go.
+    if (leaving) Thread.sleep(500)
+    return if (holdsApp(on)) "" else "\nThe app has closed and your screen is empty: open the app you need with app_open."
+  }
+
+  /** How many pictures the hidden display has shown. */
+  private fun pictures(): Int = ok(ask("pictures")).toInt()
+
+  /** Whether an app shows there: one on its way out is still a task for a moment, and between two screens none shows. */
+  private fun holdsApp(on: Screen): Boolean {
+    for (attempt in 0 until 10) {
+      if (tasks().any { it.getInt("display") == on.id && it.getBoolean("visible") }) return true
+      Thread.sleep(100)
+    }
+    return false
+  }
+
+  /** Why the hidden display's picture is black. */
+  private fun blackness(on: Screen): String =
+    if (protectedOn(run("dumpsys", "window", "windows").text, on.id)) "The app protects this page: Android gives no picture of it. screen_read may still list what is on it; for anything you would need to see, ask the user to take the app over in the Clawpage Agent app."
+    else "Your screen is all black: the app may still be loading. Look again in a few seconds with screen_read; if it stays black, close the app and open it again. Do not tap by guess."
 
   private fun answer(tool: String, args: JSONObject): JSONObject = when (tool) {
     "apps_list" -> text("Found these apps on device: ${apps().joinToString(", ") { "${it.second} (${it.first})" }}")
     "app_open" -> {
       val app = packageName(args)
-      if (hides) openHidden(app)?.let { return text(it) }
-      if (run("monkey", "-p", app, "-c", "android.intent.category.LAUNCHER", "1").exit != 0) {
+      if (!hides && run("monkey", "-p", app, "-c", "android.intent.category.LAUNCHER", "1").exit != 0) {
         throw PhoneToolError("Failed launching app with package name \"$app\", please make sure it exists")
       }
-      text("Launched app $app")
+      text(if (hides) openHidden(app) else "Launched app $app")
     }
     "app_close" -> {
       val app = packageName(args)
@@ -146,12 +180,12 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
 
   /**
    * Opens an app on the hidden display (made if there is none), taking it along from the phone's own screen if it was
-   * open in the background there; never from under the person's fingers. Null: this phone does not make such displays.
+   * open in the background there; never from under the person's fingers, and never on the person's screen instead.
    */
-  private fun openHidden(name: String): String? {
+  private fun openHidden(name: String): String {
     if (name == app.packageName) throw PhoneToolError("That is the app you work through: it cannot open on your screen.")
     val entry = app.packageManager.getLaunchIntentForPackage(name)?.component
-      ?: throw PhoneToolError("Failed launching app with package name \"$name\", please make sure it exists")
+      ?: throw PhoneToolError("Failed launching app with package name \"$name\": it is not installed, or has nothing to open. Use a name from apps_list")
     val inUse = { tasks().any { it.getInt("display") == Display.DEFAULT_DISPLAY && it.getBoolean("visible") && it.getString("app") == name } }
     // An app they have just left still shows for the length of the animation.
     if (inUse() && run { Thread.sleep(1500); inUse() }) {
@@ -159,15 +193,19 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
     }
     val on = hiddenScreen() ?: try { makeScreen() } catch (e: PhoneToolError) {
       Log.i("aio-control", "no hidden display: ${e.message}")
-      able = false
-      return null
+      throw PhoneToolError("This phone could not make a screen of your own, so $name was not opened, and the user's own screen was left alone. Try once more; if it fails again, ask the user to do this step themselves.")
     }
     // As the launcher starts it: a new task, or the one it already has.
-    val out = ok(run("am", "start", "-W", "--display", "${on.id}", "-a", Intent.ACTION_MAIN, "-c", Intent.CATEGORY_LAUNCHER, "-f", "0x10200000", "-n", entry.flattenToString()))
-    if (out.contains("Error")) throw PhoneToolError("Failed launching app with package name \"$name\": ${out.lines().first { it.contains("Error") }}")
-    if (tasks().none { it.getInt("display") == on.id && it.getString("app") == name }) throw PhoneToolError("$name does not open on your screen of this phone. Ask the user to do this step themselves.")
+    val opens = {
+      val out = ok(run("am", "start", "-W", "--display", "${on.id}", "-a", Intent.ACTION_MAIN, "-c", Intent.CATEGORY_LAUNCHER, "-f", "0x10200000", "-n", entry.flattenToString()))
+      if (out.contains("Error")) throw PhoneToolError("Failed launching app with package name \"$name\": ${out.lines().first { it.contains("Error") }}")
+      tasks().any { it.getInt("display") == on.id && it.getString("app") == name }
+    }
+    // Right after the app was closed, Android may take the start for done and let it go with what it is still closing.
+    if (!opens() && !opens()) throw PhoneToolError("$name does not open on your screen of this phone. Ask the user to do this step themselves.")
     taken = null
-    return "Launched app $name on your own screen of this phone (${on.width}x${on.height}). The user's screen is not affected; they can watch yours in the Clawpage Agent app."
+    val black = ask("frame") { put("max", 64).put("settle", true) }.let { it.exit != 0 || it.err == "black" }
+    return "Launched app $name on your own screen of this phone (${on.width}x${on.height}). The user's screen is not affected; they can watch yours in the Clawpage Agent app.${if (black) " ${blackness(on)}" else ""}"
   }
 
   /**
@@ -202,7 +240,7 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
       ?: throw PhoneToolError("no display")
   }
 
-  private fun screenOf(answer: String): Screen? = if (answer.isEmpty()) null else JSONObject(answer).let { Screen(it.getInt("id"), it.getInt("width"), it.getInt("height")) }
+  private fun screenOf(answer: String): Screen? = if (answer.isEmpty()) null else JSONObject(answer).let { Screen(it.getInt("id"), it.getInt("width"), it.getInt("height"), it.getBoolean("awake")) }
 
   private fun packageName(args: JSONObject): String {
     val app = args.optString("app")
@@ -365,7 +403,8 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
 
   /** A JPEG at most 1024 pixels on its long side (quality 75), and how its positions map to the screen's. */
   private fun screenshot(): JSONObject {
-    val (jpeg, width, height) = if (screen != null) hiddenPicture() else ownPicture()
+    // A black picture shows the agent nothing: it gets the reason instead.
+    val (jpeg, width, height) = screen?.let { hiddenPicture() ?: return text("No picture. ${blackness(it)}") } ?: ownPicture()
     val (sw, sh) = screenSize()
     val mapping = when {
       width <= 0 || height <= 0 || sw <= 0 || sh <= 0 -> null
@@ -377,8 +416,11 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
     return result
   }
 
-  private fun hiddenPicture(): Triple<ByteArray, Int, Int> {
-    val jpeg = ask("frame") { put("max", SHOT_MAX.toInt()) }.also { ok(it) }.out
+  /** Null when it is all black. */
+  private fun hiddenPicture(): Triple<ByteArray, Int, Int>? {
+    val frame = ask("frame") { put("max", SHOT_MAX.toInt()).put("settle", true) }.also { ok(it) }
+    if (frame.err == "black") return null
+    val jpeg = frame.out
     val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, it) }
     return Triple(jpeg, size.outWidth, size.outHeight)
   }
@@ -417,12 +459,21 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
 
   companion object {
     private const val SHOT_MAX = 1024.0
+    private val ACTIONS = setOf("screen_tap", "screen_type", "screen_swipe", "screen_key")
+    /** How long the screen may take to answer an action before the agent hears that nothing changed. */
+    private const val CHANGE_MS = 1000L
     private const val SPLIT = "<!-- aio: active window -->"
     const val ELEMENTS_HEADER = "One element per line: @ref Type text= label= name= value= id= at=x,y size=WxH [focused] [selected] [checked] [disabled]"
     private val KEYS = mapOf(
       "BACK" to "KEYCODE_BACK", "HOME" to "KEYCODE_HOME", "VOLUME_UP" to "KEYCODE_VOLUME_UP",
       "VOLUME_DOWN" to "KEYCODE_VOLUME_DOWN", "ENTER" to "KEYCODE_ENTER",
     )
+
+    /** Whether a window showing on that display is one its app protects (FLAG_SECURE), by `dumpsys window windows`. */
+    fun protectedOn(dump: String, display: Int): Boolean = dump.split(Regex("(?m)^ {2}Window #\\d+ ")).drop(1).any { window ->
+      Regex("mDisplayId=(\\d+)").find(window)?.groupValues?.get(1) == "$display" && window.contains("isVisible=true") &&
+        Regex("(?m)^\\s*fl=(.*)$").find(window)?.groupValues?.get(1)?.split(' ')?.contains("SECURE") == true
+    }
 
     /** A number as JavaScript prints it (120, 120.5): mobile-mcp's texts are template strings. */
     fun js(value: Double): String = if (value == Math.floor(value) && !value.isInfinite() && Math.abs(value) < 1e15) value.toLong().toString() else value.toString()

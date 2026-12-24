@@ -149,7 +149,8 @@ export class EnvGateway extends McpGateway {
     const envId = typeof args.env === "string" ? args.env : "";
     delete args.env;
     const started = Date.now();
-    const done = (ok: boolean, extra: Record<string, unknown> = {}) => this.#log.info("environment tool call", { userId, env: envId, tool, ok, ms: Date.now() - started, ...extra });
+    let deviceMs: number | undefined;
+    const done = (ok: boolean, extra: Record<string, unknown> = {}) => this.#log.info("environment tool call", { userId, env: envId, tool, ok, ms: Date.now() - started, ...(deviceMs === undefined ? {} : { deviceMs }), ...extra });
 
     // What leaves for a device is checked here, before it goes.
     const prepared = await this.#prepare(userId, tool, args);
@@ -159,6 +160,7 @@ export class EnvGateway extends McpGateway {
     if (out.status === "missing") { done(false, { reason: "missing" }); return error(`There is no environment "${envId}" for this account: call env_list for the ids.`); }
     if (out.status === "refused") { done(false, { reason: out.reason, ...out.log }); return error(out.message); }
     let answer: EnvAnswer = out.answer;
+    if (typeof answer.ms === "number") deviceMs = answer.ms;
     if (tool === "files_pull" && answer.ok) answer = await this.#rest(userId, { username, headers }, envId, prepared.args, answer.result);
     if (!answer.ok) { done(false, { reason: answer.code ?? "error" }); return error(this.#explain(out.env.name, tool, answer)); }
     done(true);

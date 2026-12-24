@@ -276,8 +276,10 @@ object DeviceTools {
       val started = System.currentTimeMillis()
       val answer = call(request)
       // The tool and how it went, never what it returned.
-      trace("env call ${request.optString("tool", "-")} ok=${answer.optBoolean("ok")} code=${answer.optString("code", "-")} ms=${System.currentTimeMillis() - started}")
-      return 200 to answer
+      val ms = System.currentTimeMillis() - started
+      trace("env call ${request.optString("tool", "-")} ok=${answer.optBoolean("ok")} code=${answer.optString("code", "-")} ms=$ms")
+      // For the control plane's log: how much of a slow call was the phone, and how much the way there.
+      return 200 to answer.put("ms", ms)
     }
     return 404 to JSONObject()
   }

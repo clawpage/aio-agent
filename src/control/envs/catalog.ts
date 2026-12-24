@@ -24,7 +24,7 @@ export interface EnvInfo {
 }
 
 /** What a device answers for one call (`/env/call`, and the old iPhone's `/ios/call`). */
-export type EnvAnswer = { ok: true; result: unknown } | { ok: false; code?: string; message?: string };
+export type EnvAnswer = ({ ok: true; result: unknown } | { ok: false; code?: string; message?: string }) & { /** How long the device itself took. */ ms?: number };
 
 const ENV = { type: "string", description: "The environment to act in: an id from env_list" };
 const DATE = { type: "string", description: "ISO 8601 date or date-time, e.g. 2026-11-04 or 2026-11-04T15:30:00+08:00 (without an offset, the device's own time zone)" };
@@ -80,7 +80,7 @@ export const ENV_TOOLS: readonly EnvTool[] = [
   tool("screen_type", "Type", "screen", "Type text into the focused field; submit presses Enter.", { text: { type: "string" }, submit: { type: "boolean" } }, ["text"]),
   tool("screen_swipe", "Swipe", "screen", "Swipe on the screen.", { direction: { type: "string", enum: ["up", "down", "left", "right"] }, x: { type: "number" }, y: { type: "number" }, distance: { type: "number" } }, ["direction"]),
   tool("screen_key", "Press a key", "screen", "Press a button: BACK, HOME, ENTER, VOLUME_UP, VOLUME_DOWN. Your own screen has no HOME: open another app or close this one instead.", { key: { type: "string", enum: ["BACK", "HOME", "ENTER", "VOLUME_UP", "VOLUME_DOWN"] } }, ["key"]),
-  tool("screen_shot", "Screenshot", "screen", "A picture of the screen you are using, saved in the workspace and shown to you.", {}, [], READ),
+  tool("screen_shot", "Screenshot", "screen", "A picture of the screen you are using, saved in the workspace and shown to you. An all-black one tells you nothing: the page is protected by its app, still loading, or your screen went to sleep. Do not tap by guess then: use screen_read; if taps change nothing either, ask the user to unlock the phone, or to do that step themselves.", {}, [], READ),
 
   tool("shell_bash", "Run a command", "shell", "Run a shell command on the user's Mac (its terminal, which the user turned on in the Mac app). Only for work about that Mac or its files.", { command: { type: "string" }, timeout_sec: { type: "number" } }, ["command"]),
   tool("shell_read", "Read a file", "shell", "Read a text file on the user's Mac.", { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, ["path"], READ),

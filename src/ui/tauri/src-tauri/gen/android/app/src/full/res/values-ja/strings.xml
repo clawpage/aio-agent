@@ -13,4 +13,5 @@
     <string name="screen_take_over">自分で操作</string>
     <string name="screen_taken">あなたの画面に移しました。終わったら AI に知らせてください。</string>
     <string name="screen_nothing">まだ引き継げるアプリがありません。</string>
+    <string name="screen_black">表示できません。保護されたページか、アプリの読み込み中です。「自分で操作」を押すとあなたの画面で見られます。</string>
 </resources>

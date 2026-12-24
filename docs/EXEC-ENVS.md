@@ -292,8 +292,19 @@ so the agent cannot tell the two apart.
   virtual display: shaped as the phone's, in a display group of its own, always unlocked, so it goes on while the
   person uses another app or the phone sleeps. The other tools then act there; the person's own screen is neither
   read nor touched, and HOME is refused. An app the person has open on their own screen is not pulled away: the
-  call says so. The display goes away with its last app or after 10 minutes without a call. Windows an app marks
-  secure come out black. On an older Android, or where the display cannot be made, the tools use the phone's screen.
+  call says so. The display goes away with its last app or after 10 minutes without a call. On an older Android the
+  tools use the phone's screen; where Android 13+ cannot make the display, `app_open` says so and opens nothing, so the
+  agent never lands on the person's screen unasked.
+- **A black picture** has two causes, told apart for the agent (`PhoneTools.blackness`). A display group sleeps by
+  itself: on battery it dozed off after the phone's screen timeout, its picture black and touches lost while
+  `screen_read` still listed the page. The helper now holds a screen lock for that display alone (`HiddenScreen.wake`,
+  released with it), wakes it before each call, and refuses to act on one that stays asleep. A page its app marks
+  secure stays black by Android's design, and is left so: `screen_shot` answers without a picture, says the page is
+  protected and offers taking over. The live window says the same over a black picture.
+- **After an action** the answer adds a line when nothing on the display changed within a second, or when the app has
+  closed; otherwise it is worded as before.
+- **Where the time goes**: a device's answer carries `ms`, the time it took itself, and the control plane logs it as
+  `deviceMs` beside the whole call's `ms`.
 - **Watching and taking over** (`PhoneScreen.kt`). While an app is open there and the console is on screen, a small
   live picture floats over it; tapping it shows the whole screen with Take over, Minimize and Close. Take over moves
   the app, as it is, to the phone's screen; until it is handed back the agent's calls are answered with "the user

@@ -133,7 +133,7 @@ export class DeviceEnvs implements EnvProvider {
       } catch (err) {
         const error = err instanceof Error ? err.message : String(err);
         this.#log.warn("environment call failed", { userId, env: envId, tool, error });
-        if (known.routes.length) return { status: "refused", env, reason: "no answer", message: `${env.name} did not answer in time${/create|complete|push|click|type|tap|open|bash|write|edit/.test(tool) ? "; whether it was done is unknown: check before trying again" : ""}.` };
+        if (known.routes.length) return { status: "refused", env, reason: "no answer", message: `${env.name} did not answer in time${/create|complete|push|click|type|tap|swipe|key|open|bash|write|edit/.test(tool) ? "; whether it was done is unknown: check before trying again" : ""}.` };
         // The app left the screen under the call: wait for the person, then ask again only what is safe to ask twice.
         if (!(await this.#back(userId, known, until))) return this.#offline(known);
         if (!REPEATABLE.test(tool)) return { status: "refused", env, reason: "interrupted", message: `${known.name}'s app left the screen while this was being done, and is back now; whether it was done is unknown: look (read the page or the screen) before trying again.` };

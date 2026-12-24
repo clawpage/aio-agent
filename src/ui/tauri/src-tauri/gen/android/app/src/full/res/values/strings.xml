@@ -14,4 +14,5 @@
     <string name="screen_take_over">Take over</string>
     <string name="screen_taken">Moved to your screen. Tell the AI when you are done.</string>
     <string name="screen_nothing">Nothing to take over yet.</string>
+    <string name="screen_black">Nothing to show: this page is protected, or the app is still loading. \"Take over\" shows it on your screen.</string>
 </resources>

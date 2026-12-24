@@ -72,7 +72,7 @@ object PhoneScreen {
               activity.runOnUiThread {
                 val view = panel ?: Panel(activity).also { panel = it }
                 if (opens) view.show(expanded = false)
-                view.picture(picture, id, screen.getInt("width"))
+                view.picture(picture, id, screen.getInt("width"), black = picture == null || jpeg.err == "black")
               }
               wait = if (large) 100 else 500
             }
@@ -94,6 +94,8 @@ object PhoneScreen {
     @Volatile var open = false
       private set
     private val live = Live(activity)
+    /** Over a black picture: why there is nothing to see. */
+    private val note = TextView(activity).apply { setText(R.string.screen_black); setTextColor(0xffecebf3.toInt()); textSize = 17f; gravity = Gravity.CENTER; setPadding(dp(32).toInt(), 0, dp(32).toInt(), 0); visibility = View.GONE }
     private val frame = GradientDrawable()
     private val outline = GradientDrawable()
     // The console's colors (src/ui/src/theme.css), dark or light by the system's setting, as AIBrowser.kt's.
@@ -127,7 +129,8 @@ object PhoneScreen {
       action(R.string.aio_browser_close, tone(0x9d98ae, 0x6b6878)) { close() }
       card.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48).toInt()))
       card.addView(View(activity).apply { setBackgroundColor(tone(0x2d2939, 0xe6e3ee)) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
-      card.addView(live, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+      val screen = FrameLayout(activity).apply { addView(live); addView(note) }
+      card.addView(screen, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
       addView(card, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
       ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -138,7 +141,10 @@ object PhoneScreen {
       (activity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(back)
     }
 
-    fun picture(bitmap: Bitmap?, display: Int, width: Int) { if (bitmap != null) live.set(bitmap, display, width) }
+    fun picture(bitmap: Bitmap?, display: Int, width: Int, black: Boolean) {
+      if (bitmap != null) live.set(bitmap, display, width)
+      note.visibility = if (black) View.VISIBLE else View.GONE
+    }
 
     private fun takeOver() {
       thread(isDaemon = true) {
