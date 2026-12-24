@@ -5,7 +5,6 @@ import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { MAC_SHELL_TOOLS } from "../../src/control/macShell.js";
 import { macNativeMcpServers, macNativeThreadServers } from "../../src/control/macNative.js";
 import { macParts } from "../helpers/macNative.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { DeviceLinks, DEVICE_LINK_PATH } from "../../src/control/deviceLink.js";
 import { memberConfig } from "../../src/control/tenants.js";
 import { createMember } from "../../src/control/auth/owner.js";
@@ -82,12 +81,10 @@ it("offers an account the terminal on the Mac it linked, one shell per task, and
     expect(url).toMatch(/^http:\/\/host\.docker\.internal:0\/mac-native\/[a-f0-9]{64}\/mcp$/);
     expect(macNativeThreadServers(aliceCfg, { key: "conv_1", title: "t" })).toEqual({ aio_mac_native: { url, http_headers: { "X-AIO-Task": "conv_1" }, tool_timeout_sec: expect.any(Number) } });
     expect(macNativeMcpServers(aliceCfg, { key: "conv_1", title: "t" })).toEqual({ aio_mac_native: { type: "http", url, headers: { "X-AIO-Task": "conv_1" } } });
-    expect(codexRequirementsToml(aliceCfg)).toContain(`[mcp_servers.aio_mac_native.identity]\nurl = "${url}"\n`);
     gateway.provision(bobCfg);
     native.provision(cfg);
     expect(bobCfg.macNative).toBeUndefined();
     expect(cfg.macNative).toBeUndefined();
-    expect(codexRequirementsToml(bobCfg)).not.toContain("aio_mac_native");
 
     const rpc = async (body: unknown, task?: string, to = url) => {
       const res = await fetch(to.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`), {

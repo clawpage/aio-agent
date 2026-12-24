@@ -21,6 +21,7 @@ import type { BridgeModel } from "../bridgeModel.js";
 import { JsonRpcPeer, JsonRpcTimeoutError } from "./jsonrpc.js";
 import { DispatchTimeoutError, type DispatchTimingSink } from "./dispatchTiming.js";
 import type { HostTokenSource } from "./hostTokens.js";
+import { CODEX_REQUIREMENTS_TOML } from "../sandbox/seed.js";
 import type { UsageLedger } from '../usage.js';
 import { t } from "../i18n/index.js";
 
@@ -104,6 +105,8 @@ export class SandboxCodexSession {
   #onHello: ((hello: BridgeHello) => void) | null = null;
   #reattached = false;
   #stale = false;
+  /** Whether the last look found servers the person added; true at first, as a Codex joined after a restart may still run removed ones. */
+  #hadUserServers = true;
 
   constructor(
     cfg: Config,
@@ -307,7 +310,7 @@ export class SandboxCodexSession {
    * the hello; a hello with nothing lost from an initialized Codex means its turns carry on.
    */
   async #attachBridge(extraConfig: string[], secretEnv: Record<string, string>): Promise<JsonRpcPeer> {
-    const key = createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(extraConfig), secretEnv])).digest("hex").slice(0, 16);
+    const key = createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(extraConfig), secretEnv, CODEX_REQUIREMENTS_TOML])).digest("hex").slice(0, 16);
     let started = false;
     for (let attempt = 0; attempt < 40; attempt++) {
       const peer = this.#wire(new JsonRpcPeer(this.#container.attachCodexBridge(), "sandbox-codex"));
@@ -472,6 +475,9 @@ export class SandboxCodexSession {
     const model = requestedModel ?? ownModel ?? this.#cfg.agent.titleModel;
     if (requestedModel && (this.#bridge?.providerForModel(model) ?? "openai") === "openai") throw new Error(t().agent.turn.serviceUnavailable);
     const modelProvider = requestedModel ? this.#bridge!.providerForModel(model) : undefined;
+    // Without a server the person added: a classifier has no use for it and would wait for it to start. Its whole
+    // entry is repeated, as Codex cannot reload an entry without a transport once the person removes the server.
+    const off = Object.fromEntries(Object.entries(await this.#userServers()).map(([name, server]) => [name, { ...server, enabled: false }]));
     const threadStarted = Date.now();
     const threadRes = (await peer.request(
       "thread/start",
@@ -486,6 +492,7 @@ export class SandboxCodexSession {
         // Dispatch needs only supplied metadata. Do not initialize the legacy
         // shared browser MCP or load unrelated CLI memories during thread/start.
         config: { features: { memories: false }, mcp_servers: {
+          ...off,
           aio_browser: { enabled: false, url: "http://127.0.0.1:8080/mcp" },
           ...servers,
         } },
@@ -712,6 +719,31 @@ export class SandboxCodexSession {
   async resumeThread(threadId: string, developerInstructions?: string, browserTask?: BrowserTask): Promise<void> {
     await this.start();
     await this.#peer!.request("thread/resume", { threadId, approvalPolicy: "never", sandbox: "danger-full-access", ...(developerInstructions !== undefined ? {developerInstructions} : {}), ...this.#executionConfig(browserTask) }, 60_000);
+    if (browserTask) await this.#reloadUserServers();
+  }
+
+  /** The MCP servers the person added to their sandbox's Codex (`codex mcp add`), as its config has them now. */
+  async #userServers(): Promise<Record<string, Record<string, unknown>>> {
+    try {
+      const res = (await this.#peer!.request("config/read", { includeLayers: false, cwd: this.#cfg.sandbox.containerWorkspaceDir }, 10_000)) as { config?: { mcp_servers?: Record<string, Record<string, unknown>> } } | null;
+      return Object.fromEntries(Object.entries(res?.config?.mcp_servers ?? {}).filter(([name]) => !name.startsWith("aio_"))
+        .map(([name, server]) => [name, Object.fromEntries(Object.entries(server).filter(([, value]) => value !== null))]));
+    } catch (err) {
+      this.#log.warn("could not read the sandbox's own MCP servers", { error: err instanceof Error ? err.message : String(err) });
+      return {};
+    }
+  }
+
+  /**
+   * A loaded thread keeps the MCP servers it began with: have Codex read the person's again, so one
+   * added in a turn is there in the next. Unchanged servers stay connected.
+   */
+  async #reloadUserServers(): Promise<void> {
+    const any = Object.keys(await this.#userServers()).length > 0;
+    if (!any && !this.#hadUserServers) return;
+    this.#hadUserServers = any;
+    await this.#peer?.request("config/mcpServer/reload", undefined, 10_000)
+      .catch((err) => this.#log.warn("could not reload the sandbox's own MCP servers", { error: err instanceof Error ? err.message : String(err) }));
   }
 
   async startTurn(params: {
@@ -819,8 +851,8 @@ export class SandboxCodexSession {
   }
 
   /**
-   * Stop the app-server so the next use starts one that reads the sandbox's tool
-   * policy anew (Codex reads requirements.toml once, at start). Only while no
+   * Stop the app-server so the next use starts one that reads the sandbox's
+   * policy and each thread's tools anew. Only while no
    * dispatcher or title thread runs on it; the caller makes sure no turn does.
    */
   restartIdle(): boolean {

@@ -421,7 +421,7 @@ cd projects/personal-agent
 不能把已停止容器的 exec 失败当作目录权限损坏。
 
 构建并启动后运行 `npm run smoke:isolation`：使用真实沙箱与既有账号，只查询配置及工具元数据，
-验证强行开启 Apps/插件、添加外部 MCP、把 AIO 地址指向其他服务均无法突破受管理策略。
+验证强行开启 Apps/插件无法突破受管理策略，而用户自己添加的 MCP 可以启用。
 临时 app-server 与宿主机鉴权辅助进程会在验收结束后关闭，不创建模型轮次。
 
 容器每次接管时都会更新由本项目管理的 `/etc/codex/requirements.toml`。不覆盖未知管理者的
@@ -429,15 +429,12 @@ cd projects/personal-agent
 config，已有容器保留自定义 config、memory 和 AGENTS，通过独立系统策略生效。
 
 用固定版本的 Codex 运行 `features list`，应看到 `apps`、`plugins`、`remote_plugin` 为 false，
-memory 保持原值。`mcp list --json` 中唯一可启用的服务器为沙箱内 `aio_browser`；通过
+memory 保持原值。`mcp list --json` 中有沙箱内 `aio_browser` 与用户自己添加的服务；通过
 app-server 的 `mcpServerStatus/list` 与 `app/list` 只验元数据，应分别得到 AIO 工具和空 App
 清单。验收不需要读取或发送任何邮件。启动参数和 requirements 变化需重启本服务的 Codex
 进程才对已运行实例生效；先核对 running/queued 轮次，不能静默中断任务。
 
-接入知识库（`PA_KB_MCP_URL`）后，获准账号的沙箱里 `/etc/codex/requirements.toml` 多一条
-`[mcp_servers.aio_kb.identity]`，URL 是该运行时自己的网关地址；未获准的账号没有这一条。验收：在获准
-账号的沙箱里用 `-c 'mcp_servers.aio_kb.url="<该地址>"' mcp list --json` 应看到 `aio_kb` 可启用，
-换成任何别的 URL 则被 requirements 拒绝；未获准账号用同样的命令也应被拒绝。
+知识库等平台工具按账号授权靠网关：每个获准的运行时有自己的能力地址，未获准的账号没有地址，猜的地址返回 403。
 
 以上为工具接入隔离，不是共享账号 token 的服务端权限裁剪；需要更强的独立信任边界时应
 另外使用没有个人 Connector 的账号/凭据与受控网络出口。

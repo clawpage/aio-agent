@@ -5,7 +5,6 @@ import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { TaskKbGateway, taskKbMcpServers, taskKbThreadServers } from "../../src/control/taskKb/gateway.js";
 import { HISTORY_POLICY } from "../../src/control/taskKb/historyTools.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 
 type Result = { content: Array<{ text: string }>; isError?: boolean };
 
@@ -37,8 +36,6 @@ it("gives every account its past tasks and agreements as tools of its own knowle
     expect(member.taskKb!.url).not.toBe(owner.taskKb!.url);
     expect(taskKbThreadServers(member)).toEqual({ aio_task_kb: { url: member.taskKb!.url, tool_timeout_sec: 30 } });
     expect(taskKbMcpServers(member)).toEqual({ aio_task_kb: { type: "http", url: member.taskKb!.url } });
-    expect(codexRequirementsToml(member)).toContain(`[mcp_servers.aio_task_kb.identity]\nurl = "${member.taskKb!.url}"\n`);
-    expect(codexRequirementsToml(member)).not.toContain("aio_history");
     expect((await rpc(member.taskKb!.url.replace(/[a-f0-9]{64}/, "f".repeat(64)), { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(403);
     const init = await rpc(member.taskKb!.url, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
     expect((await init.json()).result).toMatchObject({ serverInfo: { name: "aio_task_kb" }, instructions: expect.stringContaining(HISTORY_POLICY) });

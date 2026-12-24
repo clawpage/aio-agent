@@ -539,3 +539,28 @@ describe("SandboxCodexSession restart for a new tool policy", () => {
     } finally { session.close(); }
   });
 });
+
+it("loads the person's own MCP servers again before a follow-up, and keeps them out of dispatch",async()=>{
+ const server=new FakeAppServer();
+ const mine={url:"https://mcp.example.com/mcp",http_headers:{Authorization:"Bearer x"},command:null};
+ let own:Record<string,unknown>={aio_browser:{url:"http://127.0.0.1:8080/mcp"},mine};
+ server.handle("config/read",()=>({config:{mcp_servers:own}}));
+ server.handle("thread/start",()=>({thread:{id:"aux"}}));
+ server.handle("turn/start",p=>{setTimeout(()=>server.notify("turn/completed",{threadId:p.threadId,turn:{status:"completed",items:[{type:"agentMessage",text:"{}"}]}}),5);return {turn:{id:"turn"}};});
+ const session=makeSession(server,2_000);
+ const reloads=()=>server.inbound.filter(m=>m.method==="config/mcpServer/reload").length;
+ const task={key:"conv_1",title:"t"};
+ try{
+  expect(await session.planTask("classify")).toBe("{}");
+  // Whole, not only switched off: Codex fails to reload an entry left without a transport.
+  expect(server.inbound.find(m=>m.method==="thread/start")?.params?.config).toEqual({features:{memories:false},mcp_servers:{
+   mine:{url:mine.url,http_headers:mine.http_headers,enabled:false},aio_browser:{enabled:false,url:"http://127.0.0.1:8080/mcp"}}});
+  await session.resumeThread("t1",undefined,task);
+  expect(reloads()).toBe(1);
+  // Removed: one more reload takes it out, then nothing is left to reload.
+  own={aio_browser:own.aio_browser};
+  await session.resumeThread("t1",undefined,task);
+  await session.resumeThread("t1",undefined,task);
+  expect(reloads()).toBe(2);
+ }finally{session.close();}
+});

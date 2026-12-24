@@ -20,7 +20,7 @@ import { USER_BROWSER_POLICY } from "../userBrowser.js";
 import { MAC_SHELL_POLICY } from "../macShell.js";
 import { IOS_POLICY } from "../iosDevice.js";
 import { ENV_POLICY } from "../envs/policy.js";
-import { EXPERIENCE_POLICY } from "./experience.js";
+import { EXPERIENCE_POLICY, mcpPolicy } from "./experience.js";
 import { SCHEDULE_POLICY } from "../scheduleTool.js";
 import { TASK_KB_POLICY } from "../taskKb/gateway.js";
 import { IMAGE_POLICY } from "../imageTool.js";
@@ -1186,16 +1186,17 @@ export class AgentManager {
     };
     if (!threadId) {
       threadId = await startThread(startsFresh ? conversation.codex_thread_id : null);
-    } else if (desiredProvider !== currentProvider || this.#failedGatewayServers(conversation.id, threadId).length || this.#lacksEnvServer(conversation.id, threadId)) {
+    } else if (desiredProvider !== currentProvider || this.#failedServers(conversation.id, threadId).length || this.#lacksEnvServer(conversation.id, threadId)) {
       // Codex only honours `modelProvider` when a thread is created, so an
       // existing conversation switching providers continues on a fork that keeps
       // the history. Resuming would silently stay on the old provider.
-      // The same goes for a gateway tool server (aio_*) that failed to start on this
-      // thread: Codex starts a thread's MCP servers once and never retries them there,
-      // while a fork starts them again (a phone whose Mac was offline at that moment).
+      // The same goes for a tool server that failed to start on this thread: Codex
+      // starts a thread's MCP servers once and never retries them there, while a fork
+      // starts them again (a phone whose Mac was offline at that moment, a server the
+      // person added and has signed in to since).
       // And for a thread that began before the account had the execution environments (or after
       // they were taken away): it keeps the tool servers it began with, a fork gets today's.
-      const failed = this.#failedGatewayServers(conversation.id, threadId);
+      const failed = this.#failedServers(conversation.id, threadId);
       const forked = await this.#codex.forkThread(threadId, {
         developerInstructions,
         ...(browserTask ? { browserTask } : {}),
@@ -1318,9 +1319,9 @@ export class AgentManager {
   }
 
   /**
-   * The account's gateway tools changed (a device linked or removed). Codex allows
-   * only the tool servers its policy listed when it started, so a new one stays
-   * disabled until it starts again: that happens as soon as no other turn runs.
+   * The account's gateway tools changed (a device linked or removed). A thread Codex has
+   * loaded keeps those it began with until Codex starts again: that happens as soon as no
+   * other turn runs.
    */
   reloadTools(): void {
     this.#toolsChanged = true;
@@ -1338,7 +1339,7 @@ export class AgentManager {
   #threadSettings(conversation: ConversationRow): { developerInstructions: string; browserTask: BrowserTask | undefined } {
     const soul = readSoul(this.#cfg).content;
     const withTabs = this.#tabs ? withTabPolicy(soul) : soul;
-    const policies = [EXPERIENCE_POLICY, this.#cfg.decision ? DECISION_POLICY : "", this.#cfg.schedule ? SCHEDULE_POLICY : "", this.#cfg.taskKb ? TASK_KB_POLICY : "", this.#cfg.image ? IMAGE_POLICY : "", this.#cfg.tts ? TTS_POLICY : "", this.#cfg.kb ? KB_POLICY : "", this.#cfg.ha ? HA_POLICY : "", this.#cfg.printer ? PRINTER_POLICY : "", this.#cfg.ops ? OPS_POLICY : "", this.#cfg.macNative ? PHONE_POLICY : "", this.#cfg.macNative && this.#tabs ? USER_BROWSER_POLICY : "", this.#cfg.macNative ? MAC_SHELL_POLICY : "", this.#cfg.ios ? IOS_POLICY : "", this.#cfg.env ? ENV_POLICY : ""].filter(Boolean);
+    const policies = [EXPERIENCE_POLICY, mcpPolicy(this.#cfg), this.#cfg.decision ? DECISION_POLICY : "", this.#cfg.schedule ? SCHEDULE_POLICY : "", this.#cfg.taskKb ? TASK_KB_POLICY : "", this.#cfg.image ? IMAGE_POLICY : "", this.#cfg.tts ? TTS_POLICY : "", this.#cfg.kb ? KB_POLICY : "", this.#cfg.ha ? HA_POLICY : "", this.#cfg.printer ? PRINTER_POLICY : "", this.#cfg.ops ? OPS_POLICY : "", this.#cfg.macNative ? PHONE_POLICY : "", this.#cfg.macNative && this.#tabs ? USER_BROWSER_POLICY : "", this.#cfg.macNative ? MAC_SHELL_POLICY : "", this.#cfg.ios ? IOS_POLICY : "", this.#cfg.env ? ENV_POLICY : ""].filter(Boolean);
     const developerInstructions = policies.length ? [withTabs.trimEnd(), ...policies].join("\n\n").trim() : withTabs;
     // Every execution thread gets tab tools under its conversation's identity,
     // which stays the same across its turns, resumes and forks.
@@ -1400,14 +1401,14 @@ export class AgentManager {
    * A task's turn carries the whole executor prompt; the person's request is
    * the task's own text. The oldest exchange that does not fit is cut short.
    */
-  /** Gateway tool servers (aio_*) whose last start on this thread failed: Codex will not start them there again. */
-  #failedGatewayServers(conversationId: string, threadId: string): string[] {
+  /** Tool servers (the gateway's and the person's own) whose last start on this thread failed: Codex will not start them there again. */
+  #failedServers(conversationId: string, threadId: string): string[] {
     const latest = new Map<string, string>();
     const rows = this.#db.prepare("SELECT payload FROM events WHERE conversation_id = ? AND type = 'mcpServer/startupStatus/updated' ORDER BY id").all(conversationId) as Array<{ payload: string }>;
     for (const row of rows) {
       try {
         const p = JSON.parse(row.payload) as { threadId?: string; name?: string; status?: string };
-        if (p.threadId === threadId && p.name?.startsWith("aio_") && p.status) latest.set(p.name, p.status);
+        if (p.threadId === threadId && p.name && p.status) latest.set(p.name, p.status);
       } catch { /* not a status we can read */ }
     }
     return [...latest].filter(([, status]) => status === "failed").map(([name]) => name);

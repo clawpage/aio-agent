@@ -229,32 +229,17 @@ enabled = false
 `;
 
 // System policy applies to both existing and newly created sandboxes, including
-// CLI sessions started from their terminal. Keep personal account connectors out
-// even when project/user config or a CLI override attempts to enable them.
+// CLI sessions started from their terminal. The connectors of the ChatGPT account behind
+// the login stay out even when project/user config or a CLI override attempts to enable
+// them. It names no MCP server: naming any makes Codex refuse every other one, and those
+// the person adds to their own sandbox (`codex mcp add`) are theirs to use.
 export const CODEX_ISOLATION_MARKER = "# Managed by personal-agent: sandbox MCP isolation";
 export const CODEX_REQUIREMENTS_TOML = `${CODEX_ISOLATION_MARKER}
 [features]
 apps = false
 plugins = false
 remote_plugin = false
-
-[mcp_servers.aio_browser.identity]
-url = "http://127.0.0.1:8080/mcp"
-
-[mcp_servers.aio_tabs.identity]
-url = "http://127.0.0.1:8190/mcp"
 `;
-
-/**
- * The policy for one runtime: the sandbox's own servers, plus the gateway tools this
- * account was given (Codex disables a thread's MCP server whose exact URL is not listed).
- */
-export function codexRequirementsToml(cfg: { decision?: { url: string }; schedule?: { url: string }; history?: { url: string }; taskKb?: { url: string }; image?: { url: string }; tts?: { url: string }; kb?: { url: string }; ha?: { url: string }; printer?: { url: string }; ops?: { url: string }; macNative?: { url: string }; ios?: { url: string }; env?: { url: string } }): string {
-  const gateway = ([["aio_decision", cfg.decision], ["aio_schedule", cfg.schedule], ["aio_task_kb", cfg.taskKb], ["aio_image", cfg.image], ["aio_tts", cfg.tts], ["aio_kb", cfg.kb], ["aio_ha", cfg.ha], ["aio_printer", cfg.printer], ["aio_ops", cfg.ops], ["aio_mac_native", cfg.macNative], ["aio_ios", cfg.ios], ["aio_env", cfg.env]] as const)
-    .filter(([, server]) => server)
-    .map(([name, server]) => `\n[mcp_servers.${name}.identity]\nurl = ${JSON.stringify(server!.url)}\n`);
-  return CODEX_REQUIREMENTS_TOML + gateway.join("");
-}
 
 export const CODEX_ISOLATION_OVERRIDES = [
   "-c", "features.apps=false",

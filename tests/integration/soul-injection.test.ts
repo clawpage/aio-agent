@@ -1,7 +1,7 @@
 import {it,expect,vi} from 'vitest';
 import {startHarness} from '../helpers/harness.js';
 import {readSoul,writeSoul} from '../../src/control/soul.js';
-import {EXPERIENCE_POLICY,PRODUCT_DOCS_URL} from '../../src/control/codex/experience.js';
+import {EXPERIENCE_POLICY,mcpPolicy,PRODUCT_DOCS_URL} from '../../src/control/codex/experience.js';
 
 it('reads current SOUL for planning, new execution and resume without rewriting user text or the active turn',async()=>{
  const h=await startHarness();
@@ -14,7 +14,7 @@ it('reads current SOUL for planning, new execution and resume without rewriting 
   const task=h.ctx.tasks.submit({text:'你是谁',clientMessageId:'soul-identity'}).task;
   await vi.waitFor(()=>expect(h.codex.startedTurns.length).toBe(1));
   expect(plan).toHaveBeenCalledWith(expect.stringContaining('你是谁'),firstSoul,undefined,expect.any(Function));
-  expect(start).toHaveBeenCalledWith(expect.objectContaining({developerInstructions:`${firstSoul}\n\n${EXPERIENCE_POLICY}`}));
+  expect(start).toHaveBeenCalledWith(expect.objectContaining({developerInstructions:`${firstSoul}\n\n${EXPERIENCE_POLICY}\n\n${mcpPolicy(h.ctx.cfg)}`}));
   // Product questions are answered from the official docs, in every account's every thread.
   expect(PRODUCT_DOCS_URL).toBe('https://clawpage.ai/docs');
   expect(EXPERIENCE_POLICY).toContain(`read ${PRODUCT_DOCS_URL} (start with its FAQ) before answering`);
@@ -37,7 +37,7 @@ it('reads current SOUL for planning, new execution and resume without rewriting 
   await vi.waitFor(()=>expect(h.ctx.tasks.get(task.id)?.status).toBe('completed'));
   h.ctx.tasks.submit({text:'继续',clientMessageId:'soul-resume',relatedTaskId:task.id});
   await vi.waitFor(()=>expect(h.codex.startedTurns.length).toBe(2));
-  expect(resume).toHaveBeenLastCalledWith(h.codex.startedTurns[0]!.threadId,`${nextSoul}\n\n${EXPERIENCE_POLICY}`);
+  expect(resume).toHaveBeenLastCalledWith(h.codex.startedTurns[0]!.threadId,`${nextSoul}\n\n${EXPERIENCE_POLICY}\n\n${mcpPolicy(h.ctx.cfg)}`);
   expect(start).toHaveBeenCalledTimes(1);
   h.codex.completeTurn(h.codex.startedTurns[1]!.turnId);
  }finally{await h.shutdown();}

@@ -3,7 +3,6 @@ import path from "node:path";
 import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { TASK_KB_POLICY, TaskKbGateway, taskKbMcpServers, taskKbThreadServers } from "../../src/control/taskKb/gateway.js";
 import { applyKbAnswer, deleteKbNode, sensitiveReason, sha256, wikiIneligible } from "../../src/control/taskKb/kernel.js";
 import { getKbNode, kbBrief, listKb, searchKb } from "../../src/control/taskKb/read.js";
@@ -70,7 +69,6 @@ it("gives every account its own read-and-propose knowledge tool with no way to w
     expect(member.taskKb!.url).not.toBe(owner.taskKb!.url);
     expect(taskKbThreadServers(member)).toEqual({ aio_task_kb: { url: member.taskKb!.url, tool_timeout_sec: 30 } });
     expect(taskKbMcpServers(member)).toEqual({ aio_task_kb: { type: "http", url: member.taskKb!.url } });
-    expect(codexRequirementsToml(member)).toContain(`[mcp_servers.aio_task_kb.identity]\nurl = "${member.taskKb!.url}"\n`);
     expect((await rpc(member.taskKb!.url.replace(/[a-f0-9]{64}/, "f".repeat(64)), { jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(403);
     const init = await rpc(owner.taskKb!.url, { jsonrpc: "2.0", id: 1, method: "initialize", params: {} });
     expect((await init.json()).result).toMatchObject({ serverInfo: { name: "aio_task_kb" }, instructions: TASK_KB_POLICY });

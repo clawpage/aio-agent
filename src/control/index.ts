@@ -623,8 +623,8 @@ async function main(): Promise<void> {
   deviceLinks.onAccountChange=id=>void (id===ctx.cfg.runtimeUserId?Promise.resolve(ctx):ctx.runtimeForUser!(id)).then(rt=>{const had=rt.cfg.execEnvs;envs.refresh(rt.cfg);
     if(rt.cfg.execEnvs){if(had)return;delete rt.cfg.macNative;delete rt.cfg.ios;}
     else{macNative.refresh(rt.cfg);ios.refresh(rt.cfg);}
-    // Its sandbox Codex allows only the tool servers its policy listed when it started: list them anew, then restart it once idle.
-    void rt.container.enforceCodexIsolation().catch(err=>ctx.log.warn("sandbox tool policy not rewritten",{error:err instanceof Error?err.message:String(err)})).finally(()=>rt.agent.reloadTools());},
+    // A thread its sandbox Codex has loaded keeps the gateway tools it began with: restart it once idle.
+    rt.agent.reloadTools();},
     err=>ctx.log.warn("Mac tools not refreshed",{error:err instanceof Error?err.message:String(err)}));
   // Each account's schedules live in its own runtime: the owner's here, a member's in its runtime.
   const schedule=new ScheduleGateway({port:ctx.cfg.memberModelPort??4902,log:ctx.log,

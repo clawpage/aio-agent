@@ -5,7 +5,6 @@ import path from "node:path";
 import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { KbGateway, kbMcpServers, kbThreadServers } from "../../src/control/kb.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { memberConfig } from "../../src/control/tenants.js";
 
 const USERS: Record<string, string> = { owner_1: "owner", user_granted: "cr", user_other: "yzmy" };
@@ -53,10 +52,6 @@ it("offers the knowledge base to the owner and the listed members only, keeping 
     expect(kbThreadServers(other)).toEqual({});
     expect(kbMcpServers(other)).toEqual({});
     expect(JSON.stringify([owner, granted, other])).not.toContain("host-kb-secret");
-    // Codex only enables an MCP server its managed policy names with this exact URL.
-    expect(codexRequirementsToml(granted)).toContain(`[mcp_servers.aio_kb.identity]\nurl = "${granted.kb!.url}"\n`);
-    expect(codexRequirementsToml(other)).not.toContain("aio_kb");
-    expect(codexRequirementsToml(other)).toContain("[mcp_servers.aio_tabs.identity]");
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const rpc = (url: string, body: unknown, method = "POST") =>

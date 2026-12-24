@@ -16,7 +16,7 @@ import {
   CODEX_ISOLATION_MARKER,
   CODEX_ISOLATION_OVERRIDES,
   claudeCodeUserMemory,
-  codexRequirementsToml,
+  CODEX_REQUIREMENTS_TOML,
   DOCUMENT_SKILL_DIR,
   DOCUMENT_SKILL_MD,
   MAIL_BINARIES,
@@ -554,7 +554,7 @@ try:
 finally:
     if os.path.exists(temporary): os.unlink(temporary)
 `;
-    const result = await this.execInSandbox(["python3", "-c", script, CODEX_ISOLATION_MARKER, codexRequirementsToml(this.#cfg)], { user: "root" });
+    const result = await this.execInSandbox(["python3", "-c", script, CODEX_ISOLATION_MARKER, CODEX_REQUIREMENTS_TOML], { user: "root" });
     if (result.code !== 0) throw new Error(`Cannot enforce sandbox Codex MCP isolation: ${result.stderr.trim() || result.stdout.trim()}`);
   }
 
@@ -643,6 +643,8 @@ finally:
         // Every MCP tool loaded up front, as Codex has them: with tool search the CLI listed them by name only, and
         // the agent rarely looked them up (it guessed the home town instead of reading aio_kb).
         "ENABLE_TOOL_SEARCH=false",
+        // The person's own servers (`claude mcp add`) load; the claude.ai connectors of the account behind the login do not.
+        "ENABLE_CLAUDEAI_MCP_SERVERS=false",
         this.#cfg.claudeCode.bin, ...args,
       ],
       workdir: this.#cfg.sandbox.containerWorkspaceDir,

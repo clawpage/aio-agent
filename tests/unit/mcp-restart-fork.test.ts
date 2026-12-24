@@ -8,7 +8,7 @@ const tick = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const fn of cleanups.splice(0)) fn(); });
 
-it("continues a thread whose gateway tools failed to start on a fork, which starts them again", async () => {
+it("continues a thread whose tool servers failed to start on a fork, which starts them again", async () => {
   const codex = new FakeCodex();
   const db = openDb(":memory:");
   const agent = new AgentManager({ cfg: testConfig("/tmp/pa-mcp-fork", 1), db, log: new Logger("error", undefined, false), codex });
@@ -22,7 +22,7 @@ it("continues a thread whose gateway tools failed to start on a fork, which star
   agent.submitTurn({ conversationId: conv.id, text: "one", clientMessageId: "m1" });
   await tick();
   const first = codex.startedTurns[0]!.threadId;
-  // The phone's Mac was offline as the thread started; another server of someone else's failing does not count.
+  // The phone's Mac was offline as the thread started; so was a server the person added, which works by the next message.
   status(first, "aio_kb", "ready");
   status(first, "aio_phone", "starting");
   status(first, "aio_phone", "failed");
@@ -37,6 +37,7 @@ it("continues a thread whose gateway tools failed to start on a fork, which star
   const forked = codex.forkedThreads[0]!.threadId;
   expect(codex.startedTurns[1]!.threadId).toBe(forked);
   status(forked, "aio_phone", "ready");
+  status(forked, "playwright", "ready");
   codex.completeTurn(codex.startedTurns[1]!.turnId);
   await tick();
 

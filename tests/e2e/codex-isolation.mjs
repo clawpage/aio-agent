@@ -25,13 +25,9 @@ try {
   for (const name of ["apps", "plugins", "remote_plugin"]) {
     assert.match(features, new RegExp(`^${name}\\s+\\S+\\s+false$`, "m"), "system policy must override attempted re-enabling");
   }
-  for (const name of ["isolation_probe", "aio_browser"]) {
-    const servers = JSON.parse(await cli(["-c", `mcp_servers.${name}.url="http://127.0.0.1:9/mcp"`, "mcp", "list", "--json"]));
-    const denied = servers.find(server => server.name === name);
-    assert.equal(denied?.enabled, false, "unknown MCP and repointed AIO must both be denied");
-    assert.match(denied.disabled_reason, /requirements/);
-  }
-  console.log("PASS managed feature pins and exact MCP URL allowlist");
+  const servers = JSON.parse(await cli(["-c", 'mcp_servers.own_probe.url="http://127.0.0.1:9/mcp"', "mcp", "list", "--json"]));
+  assert.equal(servers.find(server => server.name === "own_probe")?.enabled, true, "a server the person adds must be allowed");
+  console.log("PASS managed feature pins, and the person's own MCP servers allowed");
 
   peer = new JsonRpcPeer(sandbox.spawnCodexAppServer(), "isolation-probe");
   await peer.request("initialize", { clientInfo: { name: "personal-agent-isolation-probe", version: "1" }, capabilities: { experimentalApi: true } });
@@ -43,9 +39,8 @@ try {
   assert.equal(config.config?.apps?._default?.enabled, false);
   const status = await peer.request("mcpServerStatus/list", {});
   assert.ok(Array.isArray(status.data));
-  assert.deepEqual(status.data.map(server => server.name), ["aio_browser"]);
-  assert.ok(!status.nextCursor);
-  const count = Object.keys(status.data[0].tools ?? {}).length;
+  const browser = status.data.find(server => server.name === "aio_browser");
+  const count = Object.keys(browser?.tools ?? {}).length;
   assert.ok(count > 0, "AIO tools must still load");
   const apps = await peer.request("app/list", {});
   assert.deepEqual(apps.data, []);

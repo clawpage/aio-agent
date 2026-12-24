@@ -5,7 +5,6 @@ import path from "node:path";
 import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { HaGateway, haMcpServers, haThreadServers } from "../../src/control/ha.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { memberConfig } from "../../src/control/tenants.js";
 
 const USERS: Record<string, string> = { owner_1: "owner", user_gadget: "betaw", user_other: "cr" };
@@ -46,8 +45,6 @@ it("offers Home Assistant to the listed accounts only, the owner included only i
     expect(haMcpServers(gadget)).toEqual({ aio_ha: { type: "http", url: gadget.ha!.url } });
     expect(haThreadServers(other)).toEqual({});
     expect(JSON.stringify([owner, gadget, other])).not.toContain("host-ha-secret");
-    expect(codexRequirementsToml(gadget)).toContain(`[mcp_servers.aio_ha.identity]\nurl = "${gadget.ha!.url}"\n`);
-    expect(codexRequirementsToml(other)).not.toContain("aio_ha");
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const call = { jsonrpc: "2.0", id: 3, method: "tools/list" };

@@ -6,7 +6,6 @@ import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { IMAGE_POLICY, ImageGateway, imageMcpServers, imageThreadServers, type ImageFiles } from "../../src/control/imageTool.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0b0200000079101f0e7755c1d0000000049454e44ae426082", "hex");
 const GIF = Buffer.from("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b", "hex");
@@ -59,8 +58,6 @@ it("gives every account an image tool that draws with the control plane's own lo
     expect(member.image!.url).not.toBe(owner.image!.url);
     expect(imageThreadServers(member)).toEqual({ aio_image: { url: member.image!.url, tool_timeout_sec: 330 } });
     expect(imageMcpServers(member)).toEqual({ aio_image: { type: "http", url: member.image!.url } });
-    // Codex runs a thread's MCP server only when its exact URL is in the managed policy.
-    expect(codexRequirementsToml(member)).toContain(`[mcp_servers.aio_image.identity]\nurl = "${member.image!.url}"\n`);
     // The login stays on the host: no file the member's runtime keeps holds it.
     for (const file of fs.readdirSync(member.dataDir)) expect(fs.readFileSync(path.join(member.dataDir, file), "utf8")).not.toContain("owner-chatgpt-access");
 

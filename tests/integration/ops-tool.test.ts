@@ -6,7 +6,6 @@ import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { Analytics } from "../../src/control/analytics.js";
 import { OPS_POLICY, OpsGateway, opsMcpServers, opsThreadServers } from "../../src/control/opsTool.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 
 it("gives the owner's executors the deployment's figures as counts, and no member a way in", async () => {
   const h = await startHarness();
@@ -31,7 +30,6 @@ it("gives the owner's executors the deployment's figures as counts, and no membe
     expect(owner.ops!.url).toMatch(/^http:\/\/host\.docker\.internal:0\/ops\/[a-f0-9]{64}\/mcp$/);
     expect(opsThreadServers(owner)).toEqual({ aio_ops: { url: owner.ops!.url, tool_timeout_sec: 60 } });
     expect(opsMcpServers(owner)).toEqual({ aio_ops: { type: "http", url: owner.ops!.url } });
-    expect(codexRequirementsToml(owner)).toContain(`[mcp_servers.aio_ops.identity]\nurl = "${owner.ops!.url}"\n`);
 
     // A member's configuration neither inherits the owner's URL nor is given one of its own.
     const member = memberConfig(owner, "user_m", 18093);
@@ -41,7 +39,6 @@ it("gives the owner's executors the deployment's figures as counts, and no membe
     expect(member.ops).toBeUndefined();
     expect(opsThreadServers(member)).toEqual({});
     expect(opsMcpServers(member)).toEqual({});
-    expect(codexRequirementsToml(member)).not.toContain("aio_ops");
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const rpc = (url: string, body: unknown) => fetch(local(url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

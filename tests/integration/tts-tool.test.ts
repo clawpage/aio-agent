@@ -5,7 +5,6 @@ import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { TTS_POLICY, TtsGateway, chunkText, detectLanguage, readWav, ttsMcpServers, ttsThreadServers, writeWav, type SpeechFiles } from "../../src/control/ttsTool.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 
 /** A 24 kHz WAV of `n` samples, each the text's length (so the joined audio shows the order). */
 const wavOf = (text: string, n = 4) => {
@@ -55,8 +54,6 @@ it("gives every account text to speech from one speech server, saved into that a
     expect(member.tts!.url).not.toBe(owner.tts!.url);
     expect(ttsThreadServers(member)).toEqual({ aio_tts: { url: member.tts!.url, tool_timeout_sec: 1230 } });
     expect(ttsMcpServers(member)).toEqual({ aio_tts: { type: "http", url: member.tts!.url } });
-    // Codex runs a thread's MCP server only when its exact URL is in the managed policy.
-    expect(codexRequirementsToml(member)).toContain(`[mcp_servers.aio_tts.identity]\nurl = "${member.tts!.url}"\n`);
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const rpc = (url: string, body: unknown) => fetch(local(url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

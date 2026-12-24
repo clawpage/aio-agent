@@ -8,7 +8,6 @@ import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { DeviceLinks, DEVICE_LINK_PATH } from "../../src/control/deviceLink.js";
 import { IOS_POLICY, IOS_TOOLS, IosDeviceGateway, iosMcpServers, iosThreadServers } from "../../src/control/iosDevice.js";
 import { macParts } from "../helpers/macNative.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { memberConfig } from "../../src/control/tenants.js";
 import { createMember } from "../../src/control/auth/owner.js";
 import { handleUpgrade } from "../../src/control/http/server.js";
@@ -88,12 +87,10 @@ it("gives an iPhone's photos, reminders and calendar to the account signed in on
     expect(aliceCfg.ios!.url).toMatch(/^http:\/\/host\.docker\.internal:0\/ios-device\/[a-f0-9]{64}\/mcp$/);
     expect(iosThreadServers(aliceCfg)).toEqual({ aio_ios: { url: aliceCfg.ios!.url, tool_timeout_sec: 120 } });
     expect(iosMcpServers(aliceCfg)).toEqual({ aio_ios: { type: "http", url: aliceCfg.ios!.url } });
-    expect(codexRequirementsToml(aliceCfg)).toContain(`[mcp_servers.aio_ios.identity]\nurl = "${aliceCfg.ios!.url}"\n`);
     gateway.provision(bobCfg);
     ios.provision(cfg);
     expect(bobCfg.ios).toBeUndefined();
     expect(cfg.ios).toBeUndefined();
-    expect(codexRequirementsToml(bobCfg)).not.toContain("aio_ios");
     // A capability URL nobody was given reaches nothing.
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     expect((await fetch(local(aliceCfg.ios!.url).replace(/[a-f0-9]{64}/, "0".repeat(64)), { method: "POST", body: "{}" })).status).toBe(403);

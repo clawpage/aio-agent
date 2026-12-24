@@ -269,7 +269,9 @@ describe("ClaudeCodeSession", () => {
     const turnId = await session.startTurn({ threadId, text: "hi", model: "claude-opus-5-5", effort: "xhigh", attachments: [{ path: "/home/gem/workspace/uploads/a.png", kind: "image" }] });
     const { args, env, child } = spawns[0]!;
     expect(args.slice(args.indexOf("--session-id"), args.indexOf("--session-id") + 2)).toEqual(["--session-id", sessionId]);
-    expect(args).toEqual(expect.arrayContaining(["--model", "claude-opus-5-5", "--effort", "xhigh", "--append-system-prompt", "你是助理", "--permission-mode", "bypassPermissions", "--strict-mcp-config"]));
+    expect(args).toEqual(expect.arrayContaining(["--model", "claude-opus-5-5", "--effort", "xhigh", "--append-system-prompt", "你是助理", "--permission-mode", "bypassPermissions"]));
+    // The servers the person added with `claude mcp add` load next to ours.
+    expect(args).not.toContain("--strict-mcp-config");
     // The CLI's session-bound timers are off: the account's schedules are aio_schedule's.
     expect(args).toContain("--disallowedTools=CronCreate,CronDelete,CronList,ScheduleWakeup");
     // Without it thinking blocks arrive empty and a turn of tool calls shows no words until the answer.

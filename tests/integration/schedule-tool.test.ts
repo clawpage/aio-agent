@@ -4,7 +4,6 @@ import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { SCHEDULE_POLICY, ScheduleGateway, scheduleMcpServers, scheduleThreadServers } from "../../src/control/scheduleTool.js";
 import { memberConfig } from "../../src/control/tenants.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 
 it("gives every account a schedule tool that creates and manages its own schedules, outside any conversation", async () => {
   const h = await startHarness();
@@ -24,8 +23,6 @@ it("gives every account a schedule tool that creates and manages its own schedul
     expect(member.schedule!.url).not.toBe(owner.schedule!.url);
     expect(scheduleThreadServers(member)).toEqual({ aio_schedule: { url: member.schedule!.url, tool_timeout_sec: 30 } });
     expect(scheduleMcpServers(member)).toEqual({ aio_schedule: { type: "http", url: member.schedule!.url } });
-    // Codex runs a thread's MCP server only when its exact URL is in the managed policy.
-    expect(codexRequirementsToml(member)).toContain(`[mcp_servers.aio_schedule.identity]\nurl = "${member.schedule!.url}"\n`);
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const rpc = (url: string, body: unknown) => fetch(local(url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

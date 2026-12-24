@@ -8,7 +8,6 @@ import { startHarness } from "../helpers/harness.js";
 import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { PRINTER_POLICY, PrinterGateway, parsePages, printerMcpServers, printerThreadServers, type PrintFiles } from "../../src/control/printer/gateway.js";
 import { TAG, decodeResponse, encodeRequest } from "../../src/control/printer/ipp.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { memberConfig } from "../../src/control/tenants.js";
 
 const USERS: Record<string, string> = { owner_1: "owner", user_cr: "cr" };
@@ -74,12 +73,10 @@ it("offers the home printer to the listed accounts only, rasterizing in the acco
     gateway.provision(other);
     expect(other.printer).toBeUndefined();
     expect(printerThreadServers(other)).toEqual({});
-    expect(codexRequirementsToml(other)).not.toContain("aio_printer");
 
     expect(owner.printer!.url).toMatch(/^http:\/\/host\.docker\.internal:0\/printer\/[a-f0-9]{64}\/mcp$/);
     expect(printerThreadServers(owner)).toEqual({ aio_printer: { url: owner.printer!.url, tool_timeout_sec: 330 } });
     expect(printerMcpServers(owner)).toEqual({ aio_printer: { type: "http", url: owner.printer!.url } });
-    expect(codexRequirementsToml(owner)).toContain(`[mcp_servers.aio_printer.identity]\nurl = "${owner.printer!.url}"\n`);
 
     const local = (url: string) => url.replace(/^http:\/\/host\.docker\.internal:0/, `http://127.0.0.1:${gateway.port}`);
     const rpc = (url: string, body: unknown) => fetch(local(url), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

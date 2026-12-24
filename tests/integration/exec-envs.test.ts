@@ -7,7 +7,6 @@ import { callTimeoutMs, HUMAN_WAIT_MS } from "../../src/control/envs/devices.js"
 import type { EnvRegistry } from "../../src/control/envs/registry.js";
 import { ENV_TOOLS, envMcpServers, envThreadServers } from "../../src/control/envs/gateway.js";
 import { ENV_POLICY, envBrief } from "../../src/control/envs/policy.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { memberConfig } from "../../src/control/tenants.js";
 
 /**
@@ -561,7 +560,6 @@ describe("rollout without breaking anything", () => {
     expect(envMcpServers(on)).toEqual({ aio_env: { type: "http", url: on.env!.url } });
     expect(on.ios).toBeUndefined();
     expect(on.macNative).toBeUndefined();
-    expect(codexRequirementsToml(on)).toContain(on.env!.url);
 
     // PA_EXEC_ENVS=owner: the owner's runtime has them, every other account stays as it was.
     const ownerOnly = memberConfig({ ...h.ctx.cfg, execEnvs: true, execEnvsOwnerOnly: true }, alice.id, 18114);

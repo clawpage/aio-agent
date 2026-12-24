@@ -51,7 +51,7 @@
   不重复做，再完成任务并给出完整结果；被截断时还没开始的轮次，会把原消息完整重发。每个任务最多自动续跑 2 次，
   再被截断才停在「结果待核对」；配件（betaw）的语音任务不续跑。
 - **执行权限**：沙箱内 Codex 默认完整访问且不请求审批（`approval_policy=never`，新建、恢复、派生线程与每次执行都显式设置）；
-  权限只作用于容器，不开放宿主机，也不解除 MCP 隔离。派单器不指定或限制执行者的资源。
+  权限只作用于容器，不开放宿主机，也不启用登录账号自带的连接器。派单器不指定或限制执行者的资源。
 
 ### 追问与选择
 
@@ -917,9 +917,19 @@ App 打开系统全屏的「存储到文件」选择器，选好位置后提示�
 
 ## 14. 外部集成
 
-以下集成都只经成员模型网关按账号转发，凭据只留在宿主进程，沙箱只拿到各自运行时的能力地址。新增网关 MCP 必须同时写入沙箱 Codex 的
-受管策略 `/etc/codex/requirements.toml`，否则 Codex 会停用该线程级服务。Codex 只在启动时读这份策略：账号连上或移除 Mac / iPhone 后，
-控制面立即重写它，并在该账号没有轮次运行时重启沙箱 Codex，新工具才对之后的轮次生效。
+以下集成都只经成员模型网关按账号转发，凭据只留在宿主进程，沙箱只拿到各自运行时的能力地址。Codex 已加载的会话一直用开始时的那组工具：
+账号连上或移除 Mac / iPhone 后，控制面在该账号没有轮次运行时重启沙箱 Codex，新工具对之后的轮次生效。
+
+### 用户自己的 MCP
+
+任何账号都可以把自己的 MCP 服务接到自己的助手上，不需要管理员放行：在主会话里说「接入这个 MCP」并给出地址即可。
+
+- **怎么接**：执行器在账号自己的沙箱里添加（Codex 用 `codex mcp add`，Claude Code 用 `claude mcp add --scope user`；两个执行器各存各的），
+  需要令牌时写进同一份沙箱配置，需要 OAuth 登录时在沙箱浏览器里由用户完成。说明在 `mcpPolicy`（`src/control/codex/experience.ts`）。
+- **何时可用**：从用户的下一条消息起。每次续接执行会话时控制面让 Codex 重新读一遍（`config/mcpServer/reload`），没变的服务不重连；
+  启动失败过的服务（没登录、当时不在线）在下一轮换到分叉会话上重试。连不上的服务不影响任务执行。
+- **范围**：只在这个账号的沙箱里，配置和令牌都存在账号自己的 Codex / Claude Code 数据卷。派单、标题与知识库管家不加载它们；
+  登录用的 ChatGPT / claude.ai 账号自带的连接器始终关闭。
 
 ### Jev 决策
 
@@ -1334,7 +1344,7 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
 
 - **整体切换**：选中后派单与执行都由 Claude Code 完成。派单使用无工具、不落盘的一次性运行（`--tools ""`，模型 `PA_CLAUDE_CODE_AUX_MODEL`）。
   成员账号默认不提供；被分配 `claude-sonnet-5-5` 或改用自己 Anthropic key 的成员经成员网关使用。
-- **执行方式**：每个轮次在沙箱内启动 `claude -p`（stream-json 双向流），以 `bypassPermissions` 执行；MCP 只挂沙箱内服务（`--strict-mcp-config`）；
+- **执行方式**：每个轮次在沙箱内启动 `claude -p`（stream-json 双向流），以 `bypassPermissions` 执行；MCP 为平台工具加用户自己用 `claude mcp add --scope user` 添加的服务，claude.ai 账号自带的连接器关闭（`ENABLE_CLAUDEAI_MCP_SERVERS=false`）；
   与 Codex 一样，账号可用的 MCP 服务（浏览器标签页、知识库、Home Assistant、打印机、定时任务、生图、语音、执行环境等）的工具每轮全部直接加载（`ENABLE_TOOL_SEARCH=false`）；
   CLI 默认把它们收进 ToolSearch 只给名字，执行器很少去查，看起来像没注册；
   思考以摘要形式取回（`--thinking-display summarized`；CLI 默认不取，思考块是空的，一轮工具调用之间就没有任何文字），在时间线里显示为思考摘要；
@@ -1445,8 +1455,7 @@ owner 的执行器（Codex 与 Claude Code）经成员网关多一个 MCP 服务
 
 - **只给汇总数**：去掉报表里按账号列出的部分（`accounts`、`activeTodayAccounts`、`quality.restoreAccounts`）以及与运营无关的 `boot`、`welcomeCards`；
   不含用户名、邮箱、账号 ID 或邀请码本身。
-- **只给 owner**：只有 owner 运行时拿到地址（令牌存 owner 数据目录的 `ops-token`，0600）；成员配置不继承、网关也不给成员发放，
-  成员的 Codex 白名单（`codexRequirementsToml`）里没有它。没有可配置的授权名单。
+- **只给 owner**：只有 owner 运行时拿到地址（令牌存 owner 数据目录的 `ops-token`，0600）；成员配置不继承、网关也不给成员发放。没有可配置的授权名单。
 - **官网数据**：配置了 `PA_SITE_STATS_URL` 与 `PA_SITE_STATS_TOKEN` 时，每次调用由控制面带令牌读一次官网自己的统计接口，放在 `website` 里：
   按页面与语言的访问数、通往注册页 / 一站 / App Store / Google Play / APK 的链接点击数、按 UTC 日的序列。令牌只在控制面，不进沙箱；
   未配置为 `null`，读取失败为 `{error}`，都不是零。官网点击注册后到达注册页的人数在 `acquisition` 里（来源 `clawpage.ai`），两边合起来就是「访问 → 注册点击 → 到达注册页 → 注册成功 → 首个任务」。

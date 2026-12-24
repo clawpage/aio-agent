@@ -168,7 +168,7 @@ export class ClaudeCodeSession {
       "--thinking-display", "summarized",
       // Full access inside the container, like Codex's approval_policy=never.
       "--permission-mode", "bypassPermissions",
-      "--strict-mcp-config", "--mcp-config", mcpConfig(this.#browserTasks.get(threadId), this.#cfg),
+      "--mcp-config", mcpConfig(this.#browserTasks.get(threadId), this.#cfg),
       // One `=` argument: the flag is variadic and would swallow what follows.
       `--disallowedTools=${SESSION_TIMER_TOOLS.join(",")}`,
       "--setting-sources", "user,project",

@@ -7,7 +7,6 @@ import { USER_BROWSER_SCREEN_PATH } from "../../src/control/userBrowser.js";
 import { macNativeMcpServers, macNativeThreadServers } from "../../src/control/macNative.js";
 import { macParts } from "../helpers/macNative.js";
 import { USER_BROWSER_TOOLS } from "../../src/control/userBrowserTools.js";
-import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
 import { DeviceLinks, DEVICE_LINK_PATH } from "../../src/control/deviceLink.js";
 import { memberConfig } from "../../src/control/tenants.js";
 import { createMember } from "../../src/control/auth/owner.js";
@@ -95,7 +94,6 @@ it("offers an account its own Chrome on the Mac it linked, and sends the executo
     expect(macNativeThreadServers(aliceCfg)).toEqual({ aio_mac_native: { url, tool_timeout_sec: expect.any(Number) } });
     expect(macNativeThreadServers(aliceCfg, { key: "conv_1", title: "t" })).toEqual({ aio_mac_native: { url, http_headers: { "X-AIO-Task": "conv_1" }, tool_timeout_sec: 31 * 60 } });
     expect(macNativeMcpServers(aliceCfg)).toEqual({ aio_mac_native: { type: "http", url } });
-    expect(codexRequirementsToml(aliceCfg)).toContain(`[mcp_servers.aio_mac_native.identity]\nurl = "${url}"\n`);
     gateway.provision(bobCfg);
     native.provision(cfg);
     expect(bobCfg.macNative).toBeUndefined();

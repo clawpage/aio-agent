@@ -2,7 +2,7 @@ import { CLAWPAGE_SDK_JS } from "../../src/control/sandbox/clawpageSdk.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { SandboxContainer } from "../../src/control/sandbox/container.js";
-import { CODEX_CONFIG_TOML, DOCUMENT_SKILL_DIR, DOCUMENT_SKILL_MD, GRAPHIC_RENDER_PY, GRAPHIC_SKILL_MD, MAIL_BINARIES, MARKET_CLI_PY, MARKET_SKILL_MD, PHOTO_CLI_PY, PHOTO_REFERENCES, PHOTO_SKILL_MD, MAIL_INSTALL_SH, MAIL_RO_SH, MAIL_SETUP_PY, MAIL_SKILL_MD, SHARE_CLI_PY, SHARE_REFERENCES, SHARE_SKILL_MD, WORKSPACE_AGENTS_BEGIN, WORKSPACE_AGENTS_END, WORKSPACE_AGENTS_MD, refreshWorkspaceAgents } from "../../src/control/sandbox/seed.js";
+import { CODEX_CONFIG_TOML, CODEX_REQUIREMENTS_TOML, DOCUMENT_SKILL_DIR, DOCUMENT_SKILL_MD, GRAPHIC_RENDER_PY, GRAPHIC_SKILL_MD, MAIL_BINARIES, MARKET_CLI_PY, MARKET_SKILL_MD, PHOTO_CLI_PY, PHOTO_REFERENCES, PHOTO_SKILL_MD, MAIL_INSTALL_SH, MAIL_RO_SH, MAIL_SETUP_PY, MAIL_SKILL_MD, SHARE_CLI_PY, SHARE_REFERENCES, SHARE_SKILL_MD, WORKSPACE_AGENTS_BEGIN, WORKSPACE_AGENTS_END, WORKSPACE_AGENTS_MD, refreshWorkspaceAgents } from "../../src/control/sandbox/seed.js";
 import { Logger } from "../../src/common/logger.js";
 import { testConfig, testNode } from "../helpers/harness.js";
 
@@ -59,6 +59,12 @@ describe("sandbox workspace seed", () => {
     // The existing MCP registration must survive the new section.
     expect(CODEX_CONFIG_TOML).toContain("[mcp_servers.aio_browser]");
     expect(CODEX_CONFIG_TOML).toContain('url = "http://127.0.0.1:8080/mcp"');
+  });
+
+  it("keeps the login's own connectors out and leaves the person's MCP servers alone", () => {
+    for (const feature of ["apps", "plugins", "remote_plugin"]) expect(CODEX_REQUIREMENTS_TOML).toContain(`${feature} = false`);
+    // Naming any server here makes Codex refuse every other one ("disabled: requirements").
+    expect(CODEX_REQUIREMENTS_TOML).not.toContain("mcp_servers");
   });
 
   it("refreshes AGENTS.md's managed block and writes config.toml only when absent", async () => {
