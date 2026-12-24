@@ -63,35 +63,76 @@ export const RECALL_CAP = 4;
 
 export class TaskRecall {
   readonly #db: Db;
+  /**
+   * task id -> its rows in the index. FTS5 cannot look a row up by `task_id` (UNINDEXED:
+   * every such DELETE reads the whole index), so rows are removed by rowid. Read once from
+   * the index itself; this instance is the only writer of its database's index.
+   */
+  #indexed: Map<string, number[]> | null = null;
   constructor(db: Db) {
     this.#db = db;
   }
 
+  #rows(): Map<string, number[]> {
+    if (this.#indexed) return this.#indexed;
+    const rows = new Map<string, number[]>();
+    for (const r of this.#db.prepare("SELECT rowid AS row, task_id AS id FROM task_search").all() as Array<{ row: number; id: string }>) rows.set(r.id, [...(rows.get(r.id) ?? []), r.row]);
+    return (this.#indexed = rows);
+  }
+
+  /** The index and its hashes change together or not at all, also when the process dies midway. */
+  #atomically(work: () => void): void {
+    this.#db.exec("SAVEPOINT task_recall");
+    try {
+      work();
+      this.#db.exec("RELEASE task_recall");
+    } catch (err) {
+      this.#indexed = null;
+      // A full disk makes SQLite roll the whole transaction back by itself, savepoint included.
+      try { this.#db.exec("ROLLBACK TO task_recall; RELEASE task_recall"); } catch { /* already rolled back */ }
+      throw err;
+    }
+  }
+
   /** Bring the index up to date with the given tasks; unchanged ones are skipped by content hash. */
   sync(docs: RecallDoc[]): void {
+    const rows = this.#rows();
     const known = new Map((this.#db.prepare("SELECT task_id, hash FROM task_search_state").all() as Array<{ task_id: string; hash: string }>).map((r) => [r.task_id, r.hash]));
-    const remove = this.#db.prepare("DELETE FROM task_search WHERE task_id=?");
-    const insert = this.#db.prepare("INSERT INTO task_search (task_id, owner_id, title, body) VALUES (?,?,?,?)");
-    const mark = this.#db.prepare("INSERT INTO task_search_state (task_id, hash) VALUES (?,?) ON CONFLICT(task_id) DO UPDATE SET hash=excluded.hash");
+    const changed: Array<{ doc: RecallDoc; body: string; hash: string }> = [];
     for (const doc of docs) {
       const latest = doc.latestMessage && doc.latestMessage !== doc.result ? doc.latestMessage : "";
       const body = `${doc.body.slice(0, DOC_BODY_CHARS)}\n${(doc.result ?? "").slice(0, DOC_RESULT_CHARS)}\n${latest.slice(0, DOC_RESULT_CHARS)}`;
       const hash = createHash("sha1").update(`${doc.ownerId}\0${doc.title}\0${body}`).digest("hex");
-      if (known.get(doc.id) === hash) continue;
-      remove.run(doc.id);
-      insert.run(doc.id, doc.ownerId, tokenize(doc.title).join(" "), tokenize(body).join(" "));
-      mark.run(doc.id, hash);
+      if (known.get(doc.id) !== hash || rows.get(doc.id)?.length !== 1) changed.push({ doc, body, hash });
     }
+    if (!changed.length) return;
+    const remove = this.#db.prepare("DELETE FROM task_search WHERE rowid=?");
+    const insert = this.#db.prepare("INSERT INTO task_search (task_id, owner_id, title, body) VALUES (?,?,?,?)");
+    const mark = this.#db.prepare("INSERT INTO task_search_state (task_id, hash) VALUES (?,?) ON CONFLICT(task_id) DO UPDATE SET hash=excluded.hash");
+    this.#atomically(() => {
+      for (const { doc, body, hash } of changed) {
+        for (const row of rows.get(doc.id) ?? []) remove.run(row);
+        const added = insert.run(doc.id, doc.ownerId, tokenize(doc.title).join(" "), tokenize(body).join(" "));
+        mark.run(doc.id, hash);
+        rows.set(doc.id, [Number(added.lastInsertRowid)]);
+      }
+    });
   }
 
   /** Drop tasks that no longer stand on their own (merged into another task). */
   forget(ids: string[]): void {
-    const remove = this.#db.prepare("DELETE FROM task_search WHERE task_id=?");
+    const rows = this.#rows();
+    const gone = ids.filter((id) => rows.has(id));
+    if (!gone.length) return;
+    const remove = this.#db.prepare("DELETE FROM task_search WHERE rowid=?");
     const unmark = this.#db.prepare("DELETE FROM task_search_state WHERE task_id=?");
-    for (const id of ids) {
-      remove.run(id);
-      unmark.run(id);
-    }
+    this.#atomically(() => {
+      for (const id of gone) {
+        for (const row of rows.get(id)!) remove.run(row);
+        unmark.run(id);
+        rows.delete(id);
+      }
+    });
   }
 
   /** Every match, best first, with its BM25 score (higher is better). Titles weigh double. */

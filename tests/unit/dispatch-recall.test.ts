@@ -301,3 +301,31 @@ it("dispatches per session: a task and the tasks that resumed it are one candida
   expect(previous.map(t => t.id).sort()).toEqual([ids[2], ids[3]].sort());
   expect(previous.find(t => t.id === ids[2])!.session).toMatchObject({ turns: 3, startedWith: "东京五日游行程" });
 });
+
+it("keeps another account's tasks, and supplements merged into them, out of dispatch and history search", async () => {
+  const ids = history(3, { 1: { title: "杭州西湖行程", input: "去杭州西湖玩三天", result: "行程好了" } });
+  const insert = db.prepare("INSERT INTO tasks (id,client_message_id,conversation_id,title,input_text,status,result,created_at,completed_at,merged_into) VALUES (?,?,?,?,?,?,?,?,?,?)");
+  const at = Date.now() - 3_600_000;
+  db.prepare("INSERT INTO owners (id,username,password_hash,password_salt,password_params,created_at) VALUES ('owner_2','other','x','x','{}',?)").run(at);
+  const other = () => agent.createConversation({ ownerId: "owner_2", title: "x" }).id, mine = () => agent.createConversation({ ownerId: "owner_1", title: "x" }).id;
+  insert.run("task_theirs", "o1", other(), "杭州西湖他人行程", "别人的西湖机密", "completed", "别人的结果", at, at + 1, null);
+  insert.run("task_theirs_more", "o2", other(), "补充", "别人的灵隐寺补充", "merged", null, at + 2, at + 3, "task_theirs");
+  insert.run("task_mine_more", "o3", mine(), "补充", "加上断桥残雪", "merged", null, at + 4, at + 5, ids[1]!);
+  submit("杭州西湖行程怎么样了");
+  await tick();
+  expect(codex.prompts.join("\n")).toContain(ids[1]);
+  expect(codex.prompts.join("\n")).not.toMatch(/task_theirs|机密|灵隐寺/);
+  const found = tasks.searchHistoryFor("owner_1", { query: "断桥残雪" });
+  expect(found.map((h) => h.id)).toEqual([ids[1]]);
+  expect(JSON.stringify(tasks.searchHistoryFor("owner_1", { query: "灵隐寺 机密" }))).not.toMatch(/task_theirs/);
+  expect(tasks.searchHistoryFor("owner_2", { query: "灵隐寺" }).map((h) => h.id)).toEqual(["task_theirs"]);
+  // A runtime bound to owner_1 answers nothing for owner_2, and leaves that account's index as it was.
+  const index = () => JSON.stringify([db.prepare("SELECT rowid,* FROM task_search ORDER BY rowid").all(), db.prepare("SELECT * FROM task_search_state ORDER BY task_id").all()]);
+  db.prepare("UPDATE tasks SET result='改过的结果' WHERE id='task_theirs'").run();
+  const before = index();
+  const bound = new TaskService(db, { ...testConfig("/tmp/aio-dispatch-recall", 1), runtimeUserId: "owner_1" }, agent, codex);
+  expect(bound.searchHistoryFor("owner_2", { query: "灵隐寺" })).toEqual([]);
+  expect(bound.searchHistoryFor("owner_2")).toEqual([]);
+  expect(index()).toBe(before);
+  expect(bound.searchHistoryFor("owner_1", { query: "断桥残雪" }).map((h) => h.id)).toEqual([ids[1]]);
+});

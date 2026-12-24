@@ -77,3 +77,77 @@ it("adds the failure reason and repair columns to a monitoring table from before
   expect(recallStats(upgraded, "owner_1", 7, 10)).toMatchObject({ dispatches: 1, failed: 0, repaired: 1 });
   upgraded.close();
 });
+
+const indexed = () => (db.prepare("SELECT task_id AS id FROM task_search ORDER BY task_id").all() as Array<{ id: string }>).map((r) => r.id);
+
+it("never looks an index row up by task id, which reads the whole index", () => {
+  const seen: string[] = [];
+  const watched = new Proxy(db, { get: (target, key) => {
+    const value = Reflect.get(target, key, target) as unknown;
+    if (key === "prepare") return (sql: string) => { seen.push(sql); return target.prepare(sql); };
+    return typeof value === "function" ? value.bind(target) : value;
+  } }) as Db;
+  const r = new TaskRecall(watched);
+  r.sync(seed("owner_1", 20));
+  r.forget(["task_owner_1_3", "task_never_indexed"]);
+  expect(seen.filter((q) => /task_search WHERE task_id/.test(q))).toEqual([]);
+  expect(indexed()).toHaveLength(19);
+});
+
+it("replaces a changed task, drops a merged one and takes it back when it stands alone again", () => {
+  const doc = { id: "task_a", ownerId: "owner_1", title: "杭州行程", body: "住湖滨", result: null };
+  recall.sync([doc]);
+  recall.sync([{ ...doc, body: "改住灵隐寺" }]);
+  expect(indexed()).toEqual(["task_a"]);
+  expect(recall.search("owner_1", "湖滨")).toEqual([]);
+  expect(recall.search("owner_1", "灵隐寺")).toHaveLength(1);
+  recall.forget(["task_a"]);
+  expect(indexed()).toEqual([]);
+  recall.sync([{ ...doc, body: "改住灵隐寺" }]);
+  expect(recall.search("owner_1", "灵隐寺")).toHaveLength(1);
+});
+
+it("keeps the index and its hashes together when an update is cut off, and finishes it next time", () => {
+  const docs = seed("owner_1", 6);
+  recall.sync(docs.slice(0, 2));
+  db.exec("CREATE TRIGGER cut BEFORE INSERT ON task_search_state WHEN NEW.task_id='task_owner_1_4' BEGIN SELECT RAISE(ABORT,'cut off'); END");
+  expect(() => recall.sync(docs)).toThrow(/cut off/);
+  expect(indexed()).toEqual(["task_owner_1_0", "task_owner_1_1"]);
+  db.exec("DROP TRIGGER cut");
+  recall.sync(docs);
+  expect(indexed()).toEqual(docs.map((d) => d.id));
+});
+
+it("repairs an index an earlier version left half written: a row twice, a hash without its row, a merged task's row without its hash", () => {
+  const docs = seed("owner_1", 4);
+  recall.sync(docs);
+  db.exec("INSERT INTO task_search (task_id, owner_id, title, body) SELECT task_id, owner_id, title, body FROM task_search WHERE task_id='task_owner_1_0'");
+  db.exec("DELETE FROM task_search WHERE task_id='task_owner_1_1'");
+  db.exec("DELETE FROM task_search_state WHERE task_id='task_owner_1_2'");
+  const next = new TaskRecall(db);
+  next.forget(["task_owner_1_2"]);
+  next.sync([docs[0]!, docs[1]!, docs[3]!]);
+  expect(indexed()).toEqual(["task_owner_1_0", "task_owner_1_1", "task_owner_1_3"]);
+});
+
+it("changes one account's tasks without touching another's", () => {
+  recall.sync([...seed("owner_1", 5), ...seed("owner_2", 5)]);
+  recall.forget(["task_owner_1_0"]);
+  recall.sync([{ ...seed("owner_1", 5)[1]!, body: "独有内容灵隐寺" }]);
+  expect(indexed().filter((id) => id.startsWith("task_owner_2"))).toHaveLength(5);
+  expect(recall.search("owner_2", "灵隐寺")).toEqual([]);
+  expect(recall.rank("owner_2", "发票报销").every((h) => h.id.startsWith("task_owner_2"))).toBe(true);
+});
+
+it("reads the index again after SQLite rolled the whole transaction back itself (a full disk)", () => {
+  const doc = (id: string, body: string): RecallDoc => ({ id, ownerId: "owner_1", title: id, body, result: null });
+  recall.sync([doc("a", "旧的湖滨"), doc("b", "乙"), doc("c", "丙")]);
+  db.exec("CREATE TRIGGER full BEFORE UPDATE ON task_search_state WHEN NEW.task_id='b' BEGIN SELECT RAISE(ROLLBACK,'disk full'); END");
+  expect(() => recall.sync([doc("a", "新的灵隐寺"), doc("b", "乙二")])).toThrow(/disk full/);
+  db.exec("DROP TRIGGER full");
+  recall.sync([doc("d", "丁"), doc("e", "戊")]);
+  recall.sync([doc("a", "新的灵隐寺")]);
+  expect(indexed()).toEqual(["a", "b", "c", "d", "e"]);
+  expect(recall.search("owner_1", "湖滨")).toEqual([]);
+  expect(recall.search("owner_1", "灵隐寺").map((h) => h.id)).toEqual(["a"]);
+});

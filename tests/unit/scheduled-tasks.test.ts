@@ -300,3 +300,61 @@ describe("running schedules", () => {
     expect(mark()).toMatchObject({ status: "active", failures: 1, pausedFor: null });
   });
 });
+
+describe("warming up ahead of a scheduled run", () => {
+  const asked: boolean[] = [];
+  const make = (title: string, needsBrowser = false) => tasks.createScheduleFor("owner_1", { title, instruction: "查天气", schedule: { kind: "daily", at: "08:00" }, needsBrowser });
+  const dueIn = (id: string, ms: number) => db.prepare("UPDATE schedules SET next_run_at=? WHERE id=?").run(Date.now() + ms, id);
+  beforeEach(() => { asked.length = 0; tasks.setPrewarm(async (browser) => { asked.push(browser); }); });
+
+  it("starts the sandbox once shortly before the run, with the browser only when a run needs it", async () => {
+    make("天气"); const plain = schedules()[0]!.id;
+    fire(); expect(asked).toEqual([]);
+    const before = schedules().length, count = () => (db.prepare("SELECT COUNT(*) AS n FROM tasks").get() as { n: number }).n, tasksBefore = count();
+    dueIn(plain, 60_000); fire(); await tick(); fire(); await tick();
+    expect(asked).toEqual([false]);
+    // Only warmed up: no task, no turn, and the due time stands.
+    expect(schedules()[0]).toMatchObject({ run_count: 0, last_task_id: null, status: "active" });
+    expect(schedules()[0]!.next_run_at).toBeGreaterThan(Date.now() + 30_000);
+    expect([schedules().length, count(), codex.startedTurns.length]).toEqual([before, tasksBefore, 0]);
+    make("网页", true); dueIn(schedules()[1]!.id, 60_000); fire();
+    expect(asked).toEqual([false, true]);
+  });
+
+  it("does not start a run paused or cancelled after its warm-up", async () => {
+    for (const action of ["pause", "cancel"] as const) {
+      make(action); const id = schedules().find((s) => s.title === action)!.id;
+      dueIn(id, 60_000); fire(); await tick();
+      tasks.changeSchedule(id, "owner_1", action);
+      db.prepare("UPDATE schedules SET next_run_at=? WHERE id=? AND next_run_at IS NOT NULL").run(Date.now() - 1000, id);
+      fire(); await tick();
+    }
+    expect(asked).toEqual([false, false]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM tasks").get()).toEqual({ n: 0 });
+    expect(codex.startedTurns).toHaveLength(0);
+  });
+
+  it("runs one warm-up at a time, for all runs due together", async () => {
+    let release = () => {};
+    tasks.setPrewarm((browser) => { asked.push(browser); return new Promise<void>((resolve) => { release = resolve; }); });
+    make("一"); make("二", true); for (const s of schedules()) dueIn(s.id, 60_000);
+    fire(); make("三"); dueIn(schedules()[2]!.id, 60_000); fire();
+    expect(asked).toEqual([true]);
+    release(); await tick(); fire();
+    expect(asked).toEqual([true, false]);
+    release();
+  });
+
+  it("leaves the sandbox alone for a run that would not start, and a failed warm-up does not stop the run", async () => {
+    make("天气"); const id = schedules()[0]!.id;
+    db.prepare("UPDATE schedules SET condition_json='{}' WHERE id=?").run(id); dueIn(id, 60_000); fire();
+    db.prepare("UPDATE schedules SET condition_json=NULL,status='paused' WHERE id=?").run(id); fire();
+    db.prepare("UPDATE schedules SET status='active' WHERE id=?").run(id);
+    tasks.setLastOpened(() => Date.now() - 20 * 86_400_000); fire();
+    expect(asked).toEqual([]);
+    tasks.setLastOpened(null);
+    tasks.setPrewarm(async () => { throw new Error("no node"); }); fire();
+    due(id); fire(); await tick();
+    expect(schedules()[0]!.run_count).toBe(1);
+  });
+});
