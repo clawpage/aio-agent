@@ -276,8 +276,9 @@ so the agent cannot tell the two apart.
 - **Tools** (`PhoneTools.kt`): the shell commands mobile-mcp runs over USB, through the helper. `screen_read`
   lists the other windows as `uiautomator dump --windows` has them and the window in use as a plain dump has it
   (mobilecli's reading, line for line); `screen_shot` is a JPEG at most 1024 px long (quality 75) with the same
-  coordinate sentence; Chinese is typed through the clipboard and a paste (on the hidden display the helper keeps
-  what the person had on it). `apps_list` names the same apps;
+  coordinate sentence; Chinese is typed through the clipboard and a paste. On the hidden display the helper keeps
+  what the person had on it, gives an empty field the text itself (some phones keep the clipboard from an app, and its
+  fields ignore the paste), looks that the text arrived, and says so when it did not. `apps_list` names the same apps;
   mobilecli's order is its own, so the order differs.
 - **The one place a step is held back** is `PhoneTools.refusal`: today typing into a focused password field is
   refused (the person types passwords). An on-device confirmation for paying or sending would go there.

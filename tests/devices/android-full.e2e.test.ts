@@ -339,6 +339,14 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     text(await agent.call("screen_tap", { env, ...at(field, / EditText /) }));
     text(await agent.call("screen_type", { env, text: "蓝牙 wifi" }));
     await waitFor(async () => (await read()).includes('text="蓝牙 wifi"'), 15_000);
+    // A phone may keep the clipboard from an app, whose fields then take no paste (a moto's own Messages did so, and the
+    // agent was told its Chinese was typed). It gets there all the same, after what the field holds.
+    const search = /^@\S+ EditText .*?id="([\w.]+):id/m.exec(await read())![1]!;
+    sh(`cmd appops set ${search} READ_CLIPBOARD ignore`);
+    try {
+      text(await agent.call("screen_type", { env, text: "，亮度" }));
+      expect(await read()).toContain('text="蓝牙 wifi，亮度"');
+    } finally { sh(`cmd appops set ${search} READ_CLIPBOARD default`); }
     text(await agent.call("screen_swipe", { env, direction: "up" }));
     expect(inFront()).toBe(front);
     // Watching: the small live window over the console.

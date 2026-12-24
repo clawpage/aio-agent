@@ -385,12 +385,12 @@ class PhoneTools(private val app: Context, private val helper: HelperClient) {
     else text("Swiped $direction on screen")
   }
 
-  /** ASCII goes in as key presses; anything else through the clipboard and a paste, as mobile-mcp's device kit does. */
+  /** ASCII goes in as key presses; anything else as the field's text, or through the clipboard and a paste, as mobile-mcp's device kit does. */
   private fun type(value: String) {
     if (value.isEmpty()) return
     if (value.all { it.code < 128 }) { ok(input("text", value)); return }
-    // The helper pastes on the hidden display itself and leaves what the person had copied as it was.
-    screen?.let { on -> ok(ask("paste") { put("display", on.id).put("text", value) }); return }
+    // The helper does it on the hidden display itself, sees that it is there, and leaves what the person had copied as it was.
+    screen?.let { on -> ok(ask("type") { put("display", on.id).put("text", value) }); return }
     val set = CountDownLatch(1)
     main.post {
       (app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("", value))

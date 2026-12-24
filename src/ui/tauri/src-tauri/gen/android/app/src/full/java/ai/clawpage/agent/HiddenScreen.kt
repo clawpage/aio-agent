@@ -18,6 +18,7 @@ import android.hardware.display.VirtualDisplay
 import android.media.Image
 import android.media.ImageReader
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
@@ -83,7 +84,7 @@ object HiddenScreen {
       "pictures" -> "${synchronized(this) { screen }?.pictures ?: -1}".toByteArray()
       "read" -> read(request.getInt("display")).toString().toByteArray()
       "tasks" -> tasks().toString().toByteArray()
-      "paste" -> { paste(request.getInt("display"), request.getString("text")); ByteArray(0) }
+      "type" -> { type(request.getInt("display"), request.getString("text")); ByteArray(0) }
       "release" -> { release(); ByteArray(0) }
       else -> throw IllegalArgumentException("unknown request $what")
     }
@@ -229,7 +230,40 @@ object HiddenScreen {
   }
 
   /**
-   * Text the display's focused field gets as a paste (`input text` takes only ASCII). What the person had copied is
+   * Puts text (`input text` takes only ASCII) in the display's focused field, and looks that it is there: some apps and
+   * phones ignore a paste without a word. An empty field is given the text itself; one with something in it gets a
+   * paste first, which keeps what an app has there besides plain letters. Each is tried when the other did nothing.
+   */
+  private fun type(display: Int, text: String) = automation { automation ->
+    automation.serviceInfo = automation.serviceInfo.apply { flags = flags or 0x40 or 0x2 or 0x10 }
+    Thread.sleep(150)
+    val field = automation.windowsOnAllDisplays[display].orEmpty().firstNotNullOfOrNull { it.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+    // Nothing that says what is in it (a game, a drawing): a paste is all there is.
+    if (field?.isEditable != true) return@automation paste(display, text)
+    val before = content(field)
+    val arrived = {
+      val end = now() + 2000
+      while (field.refresh() && content(field) == before && now() < end) Thread.sleep(100)
+      content(field) != before
+    }
+    val set = {
+      val from = field.textSelectionStart.let { if (it in 0..before.length) it else before.length }
+      val to = field.textSelectionEnd.let { if (it in from..before.length) it else from }
+      field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, before.replaceRange(from, to, text))
+      }) && arrived()
+    }
+    val pasted = { paste(display, text); arrived() }
+    if (!(if (before.isEmpty()) set() || pasted() else pasted() || set())) {
+      throw IllegalStateException("the field did not take the text and is as it was; tap into it and try once more, or ask the user to type it")
+    }
+  }
+
+  /** What is in a field; the hint an empty one shows is not. */
+  private fun content(field: AccessibilityNodeInfo): String = if (field.isShowingHintText) "" else field.text?.toString() ?: ""
+
+  /**
+   * Text the display's focused field gets as a paste. What the person had copied is
    * put back after, and Android's "copied" preview is told not to show.
    */
   private fun paste(display: Int, text: String) {
@@ -255,31 +289,36 @@ object HiddenScreen {
   private val reading = Any()
 
   /** Every node of the display's windows, back to front, once two readings agree (a page still loading changes). */
-  private fun read(display: Int): JSONArray = synchronized(reading) {
+  private fun read(display: Int): JSONArray = automation { automation ->
+    var last: String? = null
+    var nodes = JSONArray()
+    for (attempt in 0 until 12) {
+      // Setting it again also empties the reader's cache.
+      automation.serviceInfo = automation.serviceInfo.apply { flags = flags or 0x40 or 0x2 or 0x10 }
+      Thread.sleep(if (attempt == 0) 150 else 300)
+      nodes = JSONArray()
+      for (window in automation.windowsOnAllDisplays[display].orEmpty().sortedBy { it.layer }) {
+        val bounds = Rect().also { window.getBoundsInScreen(it) }
+        // The one window without a frame of its own: Android's cover over a display's edges.
+        if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+        window.root?.let { walk(it, bounds, nodes, 0) }
+      }
+      val now = nodes.toString()
+      if (nodes.length() > 0 && now == last) break
+      last = now
+    }
+    nodes
+  }
+
+  /** Runs something with Android's own view of what is on the displays; one at a time. */
+  private fun <T> automation(use: (UiAutomation) -> T): T = synchronized(reading) {
     val connection = Class.forName("android.app.UiAutomationConnection").getDeclaredConstructor().apply { isAccessible = true }.newInstance()
     val looper = HandlerThread("read").also { it.start() }
     val automation = UiAutomation::class.java.getDeclaredConstructor(Looper::class.java, Class.forName("android.app.IUiAutomationConnection"))
       .apply { isAccessible = true }.newInstance(looper.looper, connection)
     try {
       UiAutomation::class.java.getDeclaredMethod("connect", Int::class.java).apply { isAccessible = true }.invoke(automation, DONT_SUPPRESS_ACCESSIBILITY)
-      var last: String? = null
-      var nodes = JSONArray()
-      for (attempt in 0 until 12) {
-        // Setting it again also empties the reader's cache.
-        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or 0x40 or 0x2 or 0x10 }
-        Thread.sleep(if (attempt == 0) 150 else 300)
-        nodes = JSONArray()
-        for (window in automation.windowsOnAllDisplays[display].orEmpty().sortedBy { it.layer }) {
-          val bounds = Rect().also { window.getBoundsInScreen(it) }
-          // The one window without a frame of its own: Android's cover over a display's edges.
-          if (window.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
-          window.root?.let { walk(it, bounds, nodes, 0) }
-        }
-        val now = nodes.toString()
-        if (nodes.length() > 0 && now == last) break
-        last = now
-      }
-      nodes
+      use(automation)
     } finally {
       try { UiAutomation::class.java.getDeclaredMethod("disconnect").apply { isAccessible = true }.invoke(automation) } catch (_: Exception) { }
       looper.quitSafely()
