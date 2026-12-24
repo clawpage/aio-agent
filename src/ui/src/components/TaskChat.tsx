@@ -549,7 +549,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         window.setTimeout(() => card.classList.remove("attention"), 1800);
     };
     const renderProgress = (t: Task) => {
-      // Its answer is being written below it: the card steps back to its title, time and actions.
+      // Its answer is being written below it: the card leaves its last message out.
       const writing = draftOf(t) !== null;
       return <div data-progress-for={t.id} className={`task-progress turn-${turnOf(t)} ${t.status === "running" || t.status === "planning" ? "active" : ""} ${t.status === "needs_input" ? "needs-input" : ""}${writing ? " writing" : ""}`}>
           {(() => {

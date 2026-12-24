@@ -3823,7 +3823,7 @@ legend.form-card-label { margin-bottom: 6px; }
 .task-list-top strong { font-size:15px; font-weight:600; overflow-wrap:anywhere; }
 .task-status-badge { flex:none; border-radius:999px; padding:2px 9px; font-size:var(--fs-xs); font-weight:500; line-height:1.6; white-space:nowrap; background:var(--bg-raised); color:var(--text-dim); }
 .task-status-badge.working { color:var(--accent); background:var(--accent-soft); }
-.task-status-badge.attention { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,transparent); }
+.task-status-badge.attention { color:var(--warn); background:var(--you-soft); }
 .task-status-badge.done { color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,transparent); }
 .task-status-badge.error { color:var(--error); background:color-mix(in srgb,var(--error) 10%,transparent); }
 .task-list-summary { color:var(--text-dim); font-size:var(--fs-md); line-height:1.6; margin:6px 0 10px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
@@ -3842,9 +3842,9 @@ legend.form-card-label { margin-bottom: 6px; }
 .task-filter { display:inline-flex; align-items:center; gap:6px; height:var(--control-h-sm); border:1px solid var(--border); background:var(--bg); color:var(--text-dim); border-radius:999px; padding:0 12px; font-size:var(--fs-xs); white-space:nowrap; transition:border-color var(--dur-fast) ease, color var(--dur-fast) ease; }
 .task-filter:hover { border-color:var(--accent); }
 .task-filter[aria-pressed="true"] { color:var(--accent); background:var(--accent-soft); border-color:transparent; }
-.task-filter.attention[aria-pressed="true"] { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,transparent); }
-.task-filter-count { font-size:var(--fs-xs); opacity:.75; font-variant-numeric:tabular-nums; }
-.task-filter:not([aria-pressed="true"]) .task-filter-count.due { color:var(--warn); opacity:1; font-weight:600; }
+.task-filter.attention[aria-pressed="true"] { color:var(--warn); background:var(--you-soft); }
+.task-filter-count { font-size:var(--fs-xs); font-variant-numeric:tabular-nums; }
+.task-filter:not([aria-pressed="true"]) .task-filter-count.due { color:var(--warn); font-weight:600; }
 .task-search { flex:1 1 180px; min-width:0; max-width:280px; height:var(--control-h-sm); margin-left:auto; border:1px solid var(--border); background:var(--bg-soft); color:var(--text); border-radius:999px; padding:0 14px; font-size:var(--fs-sm); }
 .task-search:focus { outline:none; border-color:var(--accent); }
 .task-group { max-width:var(--page-max); margin:0 auto; }

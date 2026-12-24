@@ -559,8 +559,8 @@ export function Workspace({ open, status, initialPath, onClose, onNotify, browse
                       autoCorrect="off"
                       spellCheck={false}
                     />
-                    <button type="submit" className="primary" disabled={!previewPath.trim()}>{t.workspace.preview.open}</button>
-                    <button type="button" className="ghost icon-button" disabled={!previewPath.trim()} onClick={() => void openExternal(normalizePreviewTarget(previewPath))} aria-label={t.workspace.window.openInNewTab} title={t.workspace.window.openInNewTab}>
+                    <button type="submit" className="primary">{t.workspace.preview.open}</button>
+                    <button type="button" className="ghost icon-button" onClick={() => void openExternal(normalizePreviewTarget(previewPath))} aria-label={t.workspace.window.openInNewTab} title={t.workspace.window.openInNewTab}>
                       <NavIcon name="external"/>
                     </button>
                   </form>
@@ -1189,7 +1189,7 @@ function FilesTab({
                 ? t.workspace.convert.disabled
                 : authoringReady
                   ? t.workspace.convert.authoringReady
-                  : t.workspace.convert.notReady}
+                  : !readiness ? t.workspace.docs.checkFailed : canConfigure ? t.workspace.convert.notReady : t.workspace.convert.notReadyMember}
             </p>
           )}
           {output && (
@@ -1244,7 +1244,7 @@ function FilesTab({
         <summary>
           <span>{t.workspace.docs.title}</span>
           <span className={`docs-badge ${ready ? "ok" : ""}`} data-testid="docs-readiness-badge">
-            {checking ? t.workspace.docs.checking : ready ? t.workspace.docs.allReady : previewReady ? t.workspace.docs.previewOnly : t.workspace.docs.notReady}
+            {checking ? t.workspace.docs.checking : ready ? t.workspace.docs.allReady : !readiness ? t.workspace.docs.checkFailed : previewReady ? t.workspace.docs.previewOnly : t.workspace.docs.notReady}
           </span>
         </summary>
         <p className="muted tiny">{t.workspace.docs.summary}</p>

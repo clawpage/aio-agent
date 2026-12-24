@@ -40,6 +40,8 @@ import { keepTyping } from "../useKeyboardViewport";
 
 interface Props {
   readOnly?: boolean;
+  /** The task shown is still open: no steps so far says nothing about a result. */
+  open?: boolean;
   /** Beside the title of a task's record: the way back (before it) and how the task stands (after it). */
   back?: ReactNode;
   state?: ReactNode;
@@ -63,6 +65,7 @@ function newMessageId(): string {
 
 export function Chat({
   readOnly = false,
+  open = false,
   back,
   state,
   conversation,
@@ -406,7 +409,7 @@ export function Chat({
               : <span className="muted tiny">{olderState === "loading" && <InlineLoading label={t.chat.older.loading} />}</span>}
           </div>
         )}
-        {loaded && blocks.length === 0 && (readOnly ? <EmptyState icon="tasks" title={t.chat.noProcess.title}>{t.chat.noProcess.body}</EmptyState> :
+        {loaded && blocks.length === 0 && (readOnly ? <EmptyState icon="tasks" title={open ? t.chat.noProcess.openTitle : t.chat.noProcess.title}>{open ? undefined : t.chat.noProcess.body}</EmptyState> :
           <div className="empty">
             <h3>{t.chat.empty.title}</h3>
             <p>

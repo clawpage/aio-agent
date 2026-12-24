@@ -55,8 +55,8 @@ export function TaskList({feed,active,onDetails,onStart,onExpired}:{feed:TaskFee
     }finally{if(ticket===seq.current)setLoading(null);}
   },[filter,query,onExpired]);
 
-  const state=useRef({next,shown:rows.length,loading});
-  state.current={next,shown:rows.length,loading};
+  const state=useRef({next,shown:rows.length,loading,error});
+  state.current={next,shown:rows.length,loading,error};
 
   // A new filter or search starts from the top; coming back to the page re-reads what it showed.
   useEffect(()=>{if(active)void fetchPage(loaded.current?'refresh':'reset',{cursor:null,shown:state.current.shown});},[active]);
@@ -70,7 +70,8 @@ export function TaskList({feed,active,onDetails,onStart,onExpired}:{feed:TaskFee
 
   const more=useCallback(()=>{
     const s=state.current,box=scroller.current,end=sentinel.current;
-    if(!active||!s.next||s.loading||!box||!end)return;
+    // After a failure the person asks again (Retry), not the list by itself.
+    if(!active||!s.next||s.loading||s.error||!box||!end)return;
     if(end.getBoundingClientRect().top-box.getBoundingClientRect().bottom<400)void fetchPage('more',{cursor:s.next,shown:s.shown});
   },[active,fetchPage]);
   useEffect(()=>{

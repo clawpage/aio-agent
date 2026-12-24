@@ -4,7 +4,7 @@
   color-scheme: light dark;
   --bg: #f5f4f8; --surface: #ffffff; --raised: #fafafd; --border: #e6e3ee; --text: #1d1b26; --dim: #6b6878;
   --accent: #5a4fe0; --accent-soft: #eeecff; --on-accent: #ffffff;
-  --done: #1f8a5b; --done-soft: #e6f5ee; --error: #cc3b33; --error-soft: #fbebea;
+  --done: #17764c; --done-soft: #e6f5ee; --error: #c5362e; --error-soft: #fbebea;
 }
 @media (prefers-color-scheme: dark) {
   :root {

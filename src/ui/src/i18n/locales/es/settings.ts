@@ -8,7 +8,7 @@ export const settings: typeof zh = {
       run: "Ejecutor, modelo y nivel de razonamiento",
       models: "Usa el modelo incluido o tu propia clave",
       iphone: "Permite que la IA use tus fotos, recordatorios y calendario",
-      android: "Permite que la IA vea y maneje tu teléfono",
+      android: "Permite que la IA use el navegador, el calendario y las fotos que elijas de este teléfono",
       security: "Cambia tu correo y contraseña de acceso",
       account: "Contacto, política de privacidad y eliminar la cuenta",
       invites: "Crea códigos de registro de un solo uso y mira quién los usó",

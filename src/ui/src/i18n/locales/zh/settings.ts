@@ -8,7 +8,7 @@ export const settings = {
       run: "执行器、模型与思考强度",
       models: "用平台提供的模型，或换成自己的 key",
       iphone: "让 AI 使用相册、提醒事项与日历",
-      android: "让 AI 查看和操作这台手机",
+      android: "让 AI 使用这台手机上的浏览器、日历和你选的照片",
       security: "修改登录邮箱和密码",
       account: "联系管理员、隐私政策与删除账户",
       invites: "生成一次性注册码，查看谁用过",

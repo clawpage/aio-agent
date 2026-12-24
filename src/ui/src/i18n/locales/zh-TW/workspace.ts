@@ -105,6 +105,7 @@ export const workspace: typeof zh = {
     disabled: "文件處理已在設定中停用；檔案瀏覽、上傳與下載不受影響。",
     authoringReady: "建立/修改已就緒；預覽 PDF/圖片仍可用。",
     notReady: "還不能轉換：先在下面裝好文件轉換工具。預覽 PDF 和圖片不受影響。",
+    notReadyMember: "還不能轉換：文件轉換工具沒有裝好，請聯絡管理員。預覽 PDF 和圖片不受影響。",
     generated: "已產生 ",
     done: (path: string) => `已產生 ${path}（原檔案未被修改）`,
     formats: {
@@ -120,7 +121,8 @@ export const workspace: typeof zh = {
     title: "Office 文件轉換",
     checking: "檢查中…",
     allReady: "全部就緒",
-    previewOnly: "未安裝，不影響其他功能",
+    previewOnly: "部分已安裝，不影響其他功能",
+    checkFailed: "沒能檢查，稍後重新檢查",
     notReady: "未安裝，不影響其他功能",
     summary: "裝好後可以轉換 Word、Excel、PPT 和 PDF，AI 代理也能直接修改這些文件。沒裝也能照常瀏覽、上傳和下載。",
     recheck: "重新檢查",

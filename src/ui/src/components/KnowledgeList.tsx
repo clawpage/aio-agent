@@ -150,6 +150,7 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
     {head}
     <div className="task-list-scroll">
       <div className="knowledge-detail">
+        {top}
         <button type="button" className="ghost knowledge-back" onClick={() => open(null)}>{D.back}</button>
         {error && <p className="banner error" role="alert">{error}</p>}
         {missing && <EmptyState title={D.notFound}/>}

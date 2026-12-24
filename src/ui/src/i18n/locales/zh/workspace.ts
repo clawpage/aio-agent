@@ -105,6 +105,7 @@ export const workspace = {
     disabled: "文档处理已被配置关闭；文件浏览、上传与下载不受影响。",
     authoringReady: "创建/修改已就绪；预览 PDF/图片仍可用。",
     notReady: "还不能转换：先在下面装好文档转换工具。预览 PDF 和图片不受影响。",
+    notReadyMember: "还不能转换：文档转换工具没有装好，请联系管理员。预览 PDF 和图片不受影响。",
     generated: "已生成 ",
     done: (path: string) => `已生成 ${path}（原文件未被修改）`,
     formats: {
@@ -120,7 +121,8 @@ export const workspace = {
     title: "Office 文档转换",
     checking: "检查中…",
     allReady: "全部就绪",
-    previewOnly: "未安装，不影响其他功能",
+    previewOnly: "部分已安装，不影响其他功能",
+    checkFailed: "没能检查，稍后重新检查",
     notReady: "未安装，不影响其他功能",
     summary: "装好后可以转换 Word、Excel、PPT 和 PDF，智能体也能直接修改这些文档。没装也能照常浏览、上传和下载。",
     recheck: "重新检查",

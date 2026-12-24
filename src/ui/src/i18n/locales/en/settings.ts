@@ -10,7 +10,7 @@ export const settings: typeof zh = {
       run: "Executor, model and reasoning effort",
       models: "Use the included model or your own key",
       iphone: "Let the AI use your photos, reminders and calendar",
-      android: "Let the AI see and operate your phone",
+      android: "Let the AI use this phone's browser, calendar and the photos you pick",
       security: "Change your sign-in email and password",
       account: "Contact the admin, privacy policy, delete account",
       invites: "Create one-time sign-up codes and see who used them",

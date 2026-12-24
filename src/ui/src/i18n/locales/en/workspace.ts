@@ -106,6 +106,7 @@ export const workspace: typeof zh = {
     disabled: "Document processing is turned off in the configuration. Browsing, uploading and downloading files still work.",
     authoringReady: "Creating and editing are ready; PDF and image previews still work.",
     notReady: "Can't convert yet: the document conversion tools below aren't installed. PDF and image previews still work.",
+    notReadyMember: "Can't convert yet: the document conversion tools aren't installed. Ask the administrator. PDF and image previews still work.",
     generated: "Created ",
     done: (path: string) => `Created ${path} (the original file is unchanged)`,
     formats: {
@@ -121,7 +122,8 @@ export const workspace: typeof zh = {
     title: "Office file conversion",
     checking: "Checking…",
     allReady: "All ready",
-    previewOnly: "Not installed; everything else works",
+    previewOnly: "Partly installed; everything else works",
+    checkFailed: "Couldn't check; try again later",
     notReady: "Not installed; everything else works",
     summary: "Once installed, you can convert Word, Excel, PowerPoint and PDF files, and the agent can edit them directly. Browsing, uploading and downloading work without it.",
     recheck: "Check again",

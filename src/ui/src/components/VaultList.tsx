@@ -88,7 +88,7 @@ export function VaultList({ active, onExpired }: { active: boolean; onExpired: (
 
   return <section className="schedule-page vault-page" aria-label={t.vault.list.title}>
     <PageHead title={t.vault.list.title} note={items && items.length > 0 && t.vault.list.count(items.length)}>
-      {items && items.length > 0 && <button type="button" className="primary" disabled={draft !== null && !draft.id} onClick={add}>{t.vault.list.add}</button>}
+      {items && items.length > 0 && <button type="button" className="primary" disabled={draft !== null} onClick={add}>{t.vault.list.add}</button>}
     </PageHead>
     <div className="task-list-scroll">
       <details className="schedule-hint"><summary>{t.vault.list.hintShort}</summary><p>{t.vault.list.hint}</p></details>

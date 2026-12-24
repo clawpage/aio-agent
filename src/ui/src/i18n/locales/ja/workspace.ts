@@ -106,6 +106,7 @@ export const workspace: typeof zh = {
     disabled: "ドキュメント処理は設定でオフになっています。ファイルの閲覧、アップロード、ダウンロードは引き続き使えます。",
     authoringReady: "作成と編集の準備ができています。PDF と画像のプレビューも使えます。",
     notReady: "まだ変換できません。下のドキュメント変換ツールをインストールしてください。PDF と画像のプレビューは使えます。",
+    notReadyMember: "まだ変換できません。ドキュメント変換ツールが入っていないので、管理者に連絡してください。PDF と画像のプレビューは使えます。",
     generated: "作成しました：",
     done: (path: string) => `${path} を作成しました（元のファイルは変更していません）`,
     formats: {
@@ -121,7 +122,8 @@ export const workspace: typeof zh = {
     title: "Office ファイルの変換",
     checking: "確認中…",
     allReady: "すべて準備完了",
-    previewOnly: "未インストール（他の機能は使えます）",
+    previewOnly: "一部インストール済み（他の機能は使えます）",
+    checkFailed: "確認できませんでした。後でもう一度お試しください",
     notReady: "未インストール（他の機能は使えます）",
     summary: "インストールすると Word、Excel、PowerPoint、PDF を変換でき、エージェントも直接編集できます。なくても閲覧、アップロード、ダウンロードは使えます。",
     recheck: "再確認",

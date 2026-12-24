@@ -1166,7 +1166,7 @@ test("card titles lead in the text colour, and a failure's status word is red, i
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
     }
 });
-test("a waiting card's reply answers that task, one to approve leads to its details, and a finished record without steps says so", async ({ page }) => {
+test("a waiting card's reply answers that task, one to approve leads to its details, and one without steps so far says so", async ({ page }) => {
     const { bodies } = await setup(page, [{ ...task(1, "needs_input"), clarification: "几位用餐？" }, { ...task(2), approvals: 1 }]);
     await page.locator('[data-progress-for="task-1"]').getByRole("button", { name: "回复任务：任务 1", exact: true }).click();
     await expect(page.locator(".task-reference")).toContainText("任务 1");
@@ -1174,7 +1174,8 @@ test("a waiting card's reply answers that task, one to approve leads to its deta
     expect(bodies[0]?.relatedTaskId).toBe("task-1");
     await page.locator('[data-progress-for="task-2"]').getByRole("button", { name: "查看并确认", exact: true }).click();
     await expect(page.locator(".task-detail h2")).toHaveText("任务 2");
-    await expect(page.locator(".task-detail .empty")).toContainText("没有过程记录");
+    await expect(page.locator(".task-detail .empty")).toContainText("还没有执行过程");
+    await expect(page.locator(".task-detail .empty")).not.toContainText("结果");
 });
 test("an empty task list leads to the conversation, and one that cannot be read says so and tries again", async ({ page }) => {
     await setup(page, []);
