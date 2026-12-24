@@ -214,6 +214,7 @@ export class UserRuntimes {
     runtime.ctx.tasks.setLastOpened(()=>SessionStore.lastSeen(this.root.db,user.id));
     // Each turn's brief of the account's execution environments (docs/EXEC-ENVS.md).
     const envs=this.root.envs;if(envs&&this.root.cfg.execEnvs)runtime.ctx.tasks.setEnvs(id=>envs.snapshot(id));
+    if(envs)runtime.ctx.agent.onTurnEnd=task=>void envs.finish(user.id,task);
     // A container found stopped stays stopped: its account's first use starts it, so a
     // service start no longer wakes every account. Only where idle stopping is on;
     // without it nothing would start the container later.

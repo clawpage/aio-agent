@@ -13,4 +13,5 @@
     <string name="screen_take_over">Tomar el control</string>
     <string name="screen_taken">Ahora está en tu pantalla. Avisa a la IA cuando termines.</string>
     <string name="screen_nothing">Aún no hay nada que tomar.</string>
+    <string name="screen_black">No hay imagen: la página está protegida o la app aún se está cargando. Con \"Tomar el control\" la verás en tu pantalla.</string>
 </resources>

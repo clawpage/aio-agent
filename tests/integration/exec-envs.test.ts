@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { login } from "../helpers/harness.js";
+import { fakeStudio } from "../helpers/onDemand.js";
 import { startEnvWorld, waitFor } from "../helpers/envs.js";
-import { callTimeoutMs, HUMAN_WAIT_MS, type EnvRegistry } from "../../src/control/envs/registry.js";
+import { callTimeoutMs, HUMAN_WAIT_MS } from "../../src/control/envs/devices.js";
+import type { EnvRegistry } from "../../src/control/envs/registry.js";
 import { ENV_TOOLS, envMcpServers, envThreadServers } from "../../src/control/envs/gateway.js";
 import { ENV_POLICY, envBrief } from "../../src/control/envs/policy.js";
 import { codexRequirementsToml } from "../../src/control/sandbox/seed.js";
@@ -128,7 +130,7 @@ afterEach(async () => {
 async function connect(stand: ReturnType<typeof device>, userId: string, count: number) {
   world.devices.push(stand.ws);
   await stand.opened;
-  await waitFor(async () => (await registry.list(userId)).filter((e) => e.kind !== "sandbox" && e.online).length >= count || undefined);
+  await waitFor(async () => (await registry.list(userId)).filter((e) => e.kind !== "sandbox" && e.kind !== "web" && e.online).length >= count || undefined);
   return stand;
 }
 
@@ -139,7 +141,8 @@ describe("one model for every environment", () => {
     // aio_env is there from the start: Codex starts a thread's servers once, devices come and go.
     expect(runtime.env?.url).toMatch(/\/env\/[a-f0-9]{64}\/mcp$/);
     const agent = executor(runtime);
-    expect((await agent.list()).envs).toEqual([{ id: "sandbox", kind: "sandbox", name: "Sandbox", online: true, foreground: false, capabilities: ["browser", "files", "shell"] }]);
+    expect((await agent.list()).envs).toEqual([{ id: "sandbox", kind: "sandbox", name: "Sandbox", online: true, foreground: false, capabilities: ["browser", "files", "shell"] },
+      { id: "web", kind: "web", name: "Web pages", online: true, foreground: false, capabilities: ["browser"], note: expect.stringMatching(/aio_tabs/) }]);
 
     const iphone = await connect(newIphone(url, await link(alice, "ios", "iPhone")), alice.id, 1);
     await connect(oldMacWithPhone(url, await link(alice, "mac", "MacBook")), alice.id, 3);
@@ -153,7 +156,7 @@ describe("one model for every environment", () => {
     expect(by("mac", "Alice's MacBook").capabilities).toContain("browser");
     expect(by("android", "Pixel 8").capabilities).toEqual(["browser", "files", "photos", "calendar"]);
     // Ids are stable across reconnects and say nothing of the transport.
-    for (const env of listed) expect(env.id).toMatch(/^(sandbox|(ios|android|mac):[a-z0-9]{8})$/);
+    for (const env of listed) expect(env.id).toMatch(/^(sandbox|web|(ios|android|mac):[a-z0-9]{8})$/);
     const before = by("ios", "Alice's iPhone").id;
     iphone.ws.close();
     await waitFor(async () => (await registry.list(alice.id)).find((e) => e.id === before && !e.online));
@@ -387,7 +390,7 @@ describe("boundaries", () => {
     const iphone = await connect(newIphone(url, await link(alice, "ios", "iPhone")), alice.id, 1);
     const aliceEnv = (await executor(aliceRuntime).list()).envs.find((e) => e.kind === "ios")!.id;
     const bobAgent = executor(bobRuntime);
-    expect((await bobAgent.list()).envs.map((e) => e.kind)).toEqual(["sandbox"]);
+    expect((await bobAgent.list()).envs.map((e) => e.kind)).toEqual(["sandbox", "web"]);
     const stolen = await bobAgent.call("browser_open", { env: aliceEnv, url: "https://example.com" });
     expect(stolen.isError).toBe(true);
     expect(bobAgent.text(stolen)).toMatch(/no environment/i);
@@ -418,7 +421,7 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
   }
 
   it("tells them once to come back, waits, and goes on with the call when they do", async () => {
-    registry.awayWaitMs = 60_000;
+    world.devicesOf.awayWaitMs = 60_000;
     const alice = await signIn("alice");
     const agent = executor(runtimeFor(alice.id, 18120));
     const token = await link(alice, "ios", "iPhone");
@@ -439,7 +442,7 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
   });
 
   it("asks the person again when they left while the agent waited for them, and takes their answer", async () => {
-    registry.awayWaitMs = 60_000;
+    world.devicesOf.awayWaitMs = 60_000;
     const alice = await signIn("alice");
     const agent = executor(runtimeFor(alice.id, 18121));
     const token = await link(alice, "ios", "iPhone");
@@ -456,7 +459,7 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
   });
 
   it("does not repeat a click that was under way: it says the result is unknown once they are back", async () => {
-    registry.awayWaitMs = 60_000;
+    world.devicesOf.awayWaitMs = 60_000;
     const alice = await signIn("alice");
     const agent = executor(runtimeFor(alice.id, 18122));
     const token = await link(alice, "ios", "iPhone");
@@ -474,7 +477,7 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
   });
 
   it("gives up when they stay away, saying they were told", async () => {
-    registry.awayWaitMs = 30;
+    world.devicesOf.awayWaitMs = 30;
     const alice = await signIn("alice");
     const agent = executor(runtimeFor(alice.id, 18123));
     const first = await connect(newIphone(url, await link(alice, "ios", "iPhone")), alice.id, 1);
@@ -487,8 +490,8 @@ describe("when the person leaves the phone's app in the middle of a task", () =>
   });
 
   it("neither waits nor notifies for a phone that has been away a long time", async () => {
-    registry.awayWaitMs = 60_000;
-    registry.awayRecentMs = 0;
+    world.devicesOf.awayWaitMs = 60_000;
+    world.devicesOf.awayRecentMs = 0;
     const alice = await signIn("alice");
     const agent = executor(runtimeFor(alice.id, 18124));
     const first = await connect(newIphone(url, await link(alice, "ios", "iPhone")), alice.id, 1);
@@ -608,5 +611,70 @@ describe("rollout without breaking anything", () => {
       Object.assign(h.ctx.cfg, { execEnvsOwnerOnly: true });
       expect(await envs()).toBe(false);
     } finally { Object.assign(h.ctx.cfg, before); }
+  });
+});
+
+describe("one interface for every kind", () => {
+  it("lists and calls the sandbox, web pages, a Mac, an iPhone and an Android phone the same way", async () => {
+    const alice = await signIn("alice");
+    const agent = executor(runtimeFor(alice.id, 18150));
+    await connect(newIphone(url, await link(alice, "ios", "iPhone")), alice.id, 1);
+    await connect(oldMacWithPhone(url, await link(alice, "mac", "MacBook")), alice.id, 3);
+    await connect(androidApp(url, await link(alice, "android", "Pixel"), "play"), alice.id, 4);
+
+    const { envs } = await agent.list();
+    expect([...new Set(envs.map((e) => e.kind))].sort()).toEqual(["android", "ios", "mac", "sandbox", "web"]);
+    for (const env of envs) {
+      expect(env).toMatchObject({ id: expect.any(String), name: expect.any(String), online: true, foreground: expect.any(Boolean), capabilities: expect.any(Array) });
+      // Nothing of the account's own is ever shared.
+      expect(env).not.toHaveProperty("shared");
+    }
+    const answers = Object.fromEntries(await Promise.all(["sandbox", "web", "ios", "android"].map(async (kind) => {
+      const out = await agent.call("browser_open", { env: envs.find((e) => e.kind === kind && e.capabilities.includes("browser"))!.id, url: "https://example.com" });
+      return [kind, { refused: out.isError === true, text: agent.text(out) }] as const;
+    })));
+    expect(answers.sandbox).toEqual({ refused: true, text: "The sandbox is used with your own tools (the sandbox browser, shell and files), not through aio_env." });
+    expect(answers.web).toMatchObject({ refused: true, text: expect.stringContaining("aio_tabs") });
+    expect(answers.ios).toMatchObject({ refused: false, text: expect.stringContaining("Example") });
+    expect(answers.android).toMatchObject({ refused: false, text: expect.stringContaining("browser_open") });
+    // What the executor always has is not repeated in every turn's brief.
+    expect(envBrief(envs as never, null)).not.toMatch(/Web pages|\(sandbox/);
+  });
+});
+
+describe("an environment on demand, shared by accounts in turn", () => {
+  it("is lent through aio_env: files in, work, files out, then nothing of it for the next account", async () => {
+    await world.close();
+    const studio = fakeStudio();
+    const allowed = new Set<string>();
+    world = await startEnvWorld([studio.env({ allowed: (id) => allowed.has(id) })]);
+    ({ h, gateway, registry, saved, url } = world);
+    const [alice, bob, eve] = [await signIn("alice"), await signIn("bob"), await signIn("eve")];
+    allowed.add(alice.id).add(bob.id);
+    const task = (id: string, port: number, key: string) => world.executor(runtimeFor(id, port), { "X-AIO-Task": key });
+    const [a, b, e] = [task(alice.id, 18160, "conv_a"), task(bob.id, 18161, "conv_b"), task(eve.id, 18162, "conv_e")];
+
+    // Its own tool comes after aio_env's, which stay as they are.
+    const tools = (await a.rpc("tools/list")).result.tools as Array<{ name: string }>;
+    expect(tools.map((t) => t.name)).toEqual([...ENV_TOOLS.map((t) => t.name), "video_render"]);
+    expect((await a.list()).envs.find((x) => x.kind === "media")).toMatchObject({ id: "media:studio", shared: true, capabilities: ["files", "video"] });
+    // Not shared with an account by default: it is not even there.
+    expect((await e.list()).envs.map((x) => x.kind)).toEqual(["sandbox", "web"]);
+    expect(e.text(await e.call("video_render", { env: "media:studio", clip: "a.mov" }))).toMatch(/no environment/i);
+    // Listing it starts nothing.
+    expect(studio.machines.size).toBe(0);
+
+    saved.set("/home/gem/workspace/a.mov", { userId: alice.id, bytes: Buffer.from("alice's holiday") });
+    expect((await a.call("files_push", { env: "media:studio", path: "/home/gem/workspace/a.mov" })).isError).toBeUndefined();
+    expect(b.text(await b.call("files_list", { env: "media:studio" }))).toMatch(/in use by others/);
+    expect(a.text(await a.call("video_render", { env: "media:studio", clip: "a.mov" }))).toContain("a.mp4");
+    expect(a.text(await a.call("files_pull", { env: "media:studio", name: "a.mp4", to: "/home/gem/workspace/out/" }))).toContain("/home/gem/workspace/out/a.mp4");
+    expect(saved.get("/home/gem/workspace/out/a.mp4")).toEqual({ userId: alice.id, bytes: Buffer.from("rendered alice's holiday") });
+
+    await registry.finish(alice.id, "conv_a");
+    // The same machine, started once, now empty and bob's.
+    expect(JSON.parse(b.text(await b.call("files_list", { env: "media:studio" })))).toEqual({ files: [] });
+    expect(studio.log.filter((l) => l.startsWith("create"))).toHaveLength(1);
+    expect(a.text(await a.call("files_list", { env: "media:studio" }))).toMatch(/in use by others/);
   });
 });

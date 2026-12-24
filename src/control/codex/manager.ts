@@ -336,6 +336,8 @@ export class AgentManager {
   #claudeCode: ClaudeCodeHarness | null;
   /** Tab-scoped browser tools: parallel tasks lock tabs, never the whole browser. */
   #tabs: TabServerLike | null;
+  /** Told when a task's turn is over, however it ended (its execution conversation): what it held elsewhere is given back (envs/registry.ts). */
+  onTurnEnd: ((conversationId: string) => void) | null = null;
 
   #activeTurns = new Map<string, ActiveTurn>();
   /** The account's gateway tools changed since its Codex started (a device linked or removed). */
@@ -1089,6 +1091,7 @@ export class AgentManager {
           ? this.#tabs.finish(turn.conversation_id).catch((err) => this.#log.warn("tab finish failed", { error: String(err) }))
           : Promise.resolve();
         void finishing.finally(releaseBrowser);
+        this.onTurnEnd?.(turn.conversation_id);
         this.#activeTurns.delete(turn.conversation_id);
         this.#db.prepare("UPDATE conversations SET status = 'idle', updated_at = ? WHERE id = ?").run(Date.now(), turn.conversation_id);
         this.#restartForTools();

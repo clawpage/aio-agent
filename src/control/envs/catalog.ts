@@ -2,9 +2,12 @@
  * What an execution environment can be and do (docs/EXEC-ENVS.md): the kinds, the capabilities, and
  * the one fixed list of aio_env tools, each tied to the capability it needs. Model-facing, so English.
  */
-export type EnvKind = "sandbox" | "mac" | "ios" | "android";
-export type Capability = "browser" | "files" | "shell" | "photos" | "reminders" | "calendar" | "apps" | "screen";
-export const CAPABILITIES: readonly Capability[] = ["browser", "files", "shell", "photos", "reminders", "calendar", "apps", "screen"];
+/** Today's kinds; a provider may bring its own (envs/provider.ts). */
+export type EnvKind = "sandbox" | "web" | "mac" | "ios" | "android" | (string & {});
+export type DeviceCapability = "browser" | "files" | "shell" | "photos" | "reminders" | "calendar" | "apps" | "screen";
+/** What an environment can do: what devices can, or what a provider's own tools need. */
+export type Capability = DeviceCapability | (string & {});
+export const CAPABILITIES: readonly DeviceCapability[] = ["browser", "files", "shell", "photos", "reminders", "calendar", "apps", "screen"];
 
 /** One environment as the agent sees it. */
 export interface EnvInfo {
@@ -14,25 +17,32 @@ export interface EnvInfo {
   online: boolean;
   foreground: boolean;
   capabilities: Capability[];
+  /** What the agent should know before using it, where the rest does not say it. */
+  note?: string;
+  /** Used by several accounts in turn, never at once (envs/onDemand.ts); absent on what is the account's own. */
+  shared?: true;
 }
 
 /** What a device answers for one call (`/env/call`, and the old iPhone's `/ios/call`). */
-export type EnvAnswer = { ok: true; result: unknown } | { ok: false; code?: string; message?: string };
+export type EnvAnswer = ({ ok: true; result: unknown } | { ok: false; code?: string; message?: string }) & { /** How long the device itself took. */ ms?: number };
 
 const ENV = { type: "string", description: "The environment to act in: an id from env_list" };
 const DATE = { type: "string", description: "ISO 8601 date or date-time, e.g. 2026-11-04 or 2026-11-04T15:30:00+08:00 (without an offset, the device's own time zone)" };
 const READ = { readOnlyHint: true, openWorldHint: false };
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
 
-type Tool = { name: string; title: string; capability: Capability | null; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] }; annotations: Record<string, boolean> };
+export type EnvTool = { name: string; title: string; capability: Capability | null; description: string; inputSchema: { type: "object"; properties: Record<string, unknown>; required?: string[] }; annotations: Record<string, boolean> };
 
-const tool = (name: string, title: string, capability: Capability | null, description: string, properties: Record<string, unknown> = {}, required: string[] = [], annotations: Record<string, boolean> = WRITE): Tool => ({
+const tool = (name: string, title: string, capability: Capability | null, description: string, properties: Record<string, unknown> = {}, required: string[] = [], annotations: Record<string, boolean> = WRITE): EnvTool => ({
   name, title, capability, description,
   inputSchema: { type: "object", properties: capability ? { env: ENV, ...properties } : properties, ...(capability || required.length ? { required: capability ? ["env", ...required] : required } : {}) },
   annotations,
 });
 
-export const ENV_TOOLS: readonly Tool[] = [
+/** How a provider declares a tool of its own. */
+export { tool as envTool };
+
+export const ENV_TOOLS: readonly EnvTool[] = [
   tool("env_list", "List environments", null, "The places you can act in right now: the sandbox (your own tools) and each of the user's linked devices (a Mac, an iPhone, Android phones), with whether each is online, whether the user has its app on screen now (foreground), and what each can do (capabilities). Call it before acting on a device.", {}, [], READ),
 
   tool("browser_open", "Open a page", "browser", "Open a web address in the environment's browser (on a phone: the app's own in-app browser, which the user can see and take over).", { url: { type: "string", description: "An http(s) address" } }, ["url"]),
@@ -70,7 +80,7 @@ export const ENV_TOOLS: readonly Tool[] = [
   tool("screen_type", "Type", "screen", "Type text into the focused field; submit presses Enter.", { text: { type: "string" }, submit: { type: "boolean" } }, ["text"]),
   tool("screen_swipe", "Swipe", "screen", "Swipe on the screen.", { direction: { type: "string", enum: ["up", "down", "left", "right"] }, x: { type: "number" }, y: { type: "number" }, distance: { type: "number" } }, ["direction"]),
   tool("screen_key", "Press a key", "screen", "Press a button: BACK, HOME, ENTER, VOLUME_UP, VOLUME_DOWN. Your own screen has no HOME: open another app or close this one instead.", { key: { type: "string", enum: ["BACK", "HOME", "ENTER", "VOLUME_UP", "VOLUME_DOWN"] } }, ["key"]),
-  tool("screen_shot", "Screenshot", "screen", "A picture of the screen you are using, saved in the workspace and shown to you.", {}, [], READ),
+  tool("screen_shot", "Screenshot", "screen", "A picture of the screen you are using, saved in the workspace and shown to you. An all-black one tells you nothing: the page is protected by its app, still loading, or your screen went to sleep. Do not tap by guess then: use screen_read; if taps change nothing either, ask the user to unlock the phone, or to do that step themselves.", {}, [], READ),
 
   tool("shell_bash", "Run a command", "shell", "Run a shell command on the user's Mac (its terminal, which the user turned on in the Mac app). Only for work about that Mac or its files.", { command: { type: "string" }, timeout_sec: { type: "number" } }, ["command"]),
   tool("shell_read", "Read a file", "shell", "Read a text file on the user's Mac.", { path: { type: "string" }, offset: { type: "number" }, limit: { type: "number" } }, ["path"], READ),
@@ -80,5 +90,19 @@ export const ENV_TOOLS: readonly Tool[] = [
 
 export const TOOL_CAPABILITY: ReadonlyMap<string, Capability | null> = new Map(ENV_TOOLS.map((t) => [t.name, t.capability]));
 
-/** The tools as tools/list gives them (the capability is the gateway's own bookkeeping). */
-export const LISTED_TOOLS = ENV_TOOLS.map(({ capability: _capability, ...rest }) => rest);
+const DEBUGGING = "cannot operate other apps: that needs the phone's debugging permission (the side-loaded Android app, or the phone on a Mac's USB). Tell the user, or do it another way";
+const UNABLE: Record<string, string> = {
+  browser: "cannot browse: it has no browser for you (an older app, or none on this device). Use the sandbox browser instead",
+  files: "has no files you can reach. Ask the user to update the app",
+  shell: "has no terminal for you: the user turns it on in the Mac app",
+  photos: "has no photos for you: the user turns them on in the app's settings",
+  reminders: "has no reminders for you: the user turns them on in the app's settings",
+  calendar: "has no calendar for you: the user turns it on in the app's settings",
+  apps: DEBUGGING,
+  screen: DEBUGGING,
+};
+
+/** What the agent is told when an environment lacks a capability. */
+export function unableText(env: EnvInfo, capability: Capability): string {
+  return `${env.name} ${UNABLE[capability] ?? `cannot do that (${capability}): use an environment whose capabilities list it`}.`;
+}

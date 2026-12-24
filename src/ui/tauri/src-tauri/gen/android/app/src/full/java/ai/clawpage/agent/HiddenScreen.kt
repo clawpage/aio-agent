@@ -23,6 +23,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PersistableBundle
+import android.os.PowerManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.json.JSONArray
@@ -39,7 +40,11 @@ private const val SHELL = "com.android.shell"
  * helper (ShellHelper.kt), never in the app: only the shell user may create a trusted display (Android 13+), and
  * whoever creates it holds its picture. Apps open there instead of on the phone's own screen, so the person keeps
  * using the phone, and the display stays on and unlocked while the phone sleeps. One at a time; it goes away with
- * the helper, when asked, or after IDLE_MS without the agent (its apps are closed with it).
+ * the helper, when asked, with its last app, or after IDLE_MS without the agent (its apps are closed with it).
+ *
+ * A display group of its own also has a sleep of its own: with the phone on battery it dozes off after the phone's
+ * screen timeout, whatever its display's state says. Its picture is then black and it takes no touch, while its windows
+ * can still be read. So the display holds a screen lock for its group alone, which leaves the phone's own screen as it is.
  */
 @SuppressLint("NewApi", "PrivateApi", "DiscouragedPrivateApi", "BlockedPrivateApi")
 object HiddenScreen {
@@ -51,10 +56,20 @@ object HiddenScreen {
   /** WindowManager.DISPLAY_IME_POLICY_HIDE: no keyboard for this display, which would otherwise rise on the person's screen. */
   private const val IME_HIDE = 2
   private const val DONT_SUPPRESS_ACCESSIBILITY = 1
+  /** SCREEN_BRIGHT_WAKE_LOCK and ACQUIRE_CAUSES_WAKEUP. */
+  private const val AWAKE = 0x1000000a
+  /** How long a display may have no app on it (one may be slow to start there), and how often it is looked after. */
+  private const val EMPTY_MS = 60_000L
+  private const val LOOK_MS = 5_000L
+  /** How dark a picture's brightest colour value is that shows nothing at all. */
+  private const val BLACK = 8
 
   private class Screen(val display: VirtualDisplay, val reader: ImageReader, val images: HandlerThread, val width: Int, val height: Int) {
     val id = display.display.displayId
     var latest: Image? = null
+    /** Pictures so far: one more each time something on the display changes. */
+    @Volatile var pictures = 0
+    var awake: PowerManager.WakeLock? = null
   }
 
   private var screen: Screen? = null
@@ -64,7 +79,8 @@ object HiddenScreen {
   fun answer(request: JSONObject): Triple<Int, ByteArray, String> = try {
     val bytes = when (val what = request.optString("do")) {
       "display" -> display(request)
-      "frame" -> frame(request)
+      "frame" -> return frame(request)
+      "pictures" -> "${synchronized(this) { screen }?.pictures ?: -1}".toByteArray()
       "read" -> read(request.getInt("display")).toString().toByteArray()
       "tasks" -> tasks().toString().toByteArray()
       "paste" -> { paste(request.getInt("display"), request.getString("text")); ByteArray(0) }
@@ -83,8 +99,9 @@ object HiddenScreen {
   @Synchronized
   private fun display(request: JSONObject): ByteArray {
     val current = screen ?: if (request.optBoolean("create")) create(request.getInt("width"), request.getInt("height"), request.getInt("dpi")) else return ByteArray(0)
-    if (!request.optBoolean("peek")) used = now()
-    return JSONObject().put("id", current.id).put("width", current.width).put("height", current.height).toString().toByteArray()
+    var awake = true
+    if (!request.optBoolean("peek")) { used = now(); awake = wake(current) }
+    return JSONObject().put("id", current.id).put("awake", awake).put("width", current.width).put("height", current.height).toString().toByteArray()
   }
 
   private fun create(width: Int, height: Int, dpi: Int): Screen {
@@ -102,22 +119,50 @@ object HiddenScreen {
     reader.setOnImageAvailableListener({ source ->
       synchronized(made) {
         val image = try { source.acquireLatestImage() } catch (_: IllegalStateException) { null }
-        if (image != null) { made.latest?.close(); made.latest = image }
+        if (image != null) { made.latest?.close(); made.latest = image; made.pictures++ }
       }
     }, Handler(images.looper))
     screen = made
     used = now()
+    wake(made)
     hideKeyboard(made.id)
     // An app that turns the screen would change the display's size under the picture: it stays upright.
     ProcessBuilder("wm", "fixed-to-user-rotation", "-d", "${made.id}", "enabled").start().waitFor()
     thread(isDaemon = true) {
+      var empty = 0
       while (screen === made) {
-        Thread.sleep(15_000)
-        if (now() - used > IDLE_MS) release(made)
+        Thread.sleep(LOOK_MS)
+        // Its last app closed or was gone back out of: nothing is left to see. Asked twice, for one screen may be giving way to the next.
+        empty = if (now() - used > EMPTY_MS && !holdsApp(made.id)) empty + 1 else 0
+        if (empty > 1 || now() - used > IDLE_MS) release(made)
       }
     }
     return made
   }
+
+  /**
+   * Keeps the display's group awake, and wakes it if it sleeps all the same (the lock wakes only the group of the display
+   * it names). False when it still sleeps after a second.
+   */
+  private fun wake(on: Screen): Boolean {
+    val power = Shell.context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    // Null where Android cannot tell for one display: then the lock is taken anew each time, which wakes it.
+    val asleep = { try { PowerManager::class.java.getMethod("isInteractive", Int::class.java).invoke(power, on.id) == false } catch (_: Exception) { null } }
+    if (on.awake?.isHeld == true && asleep() == false) return true
+    val before = on.awake
+    on.awake = try {
+      (PowerManager::class.java.getMethod("newWakeLock", Int::class.java, String::class.java, Int::class.java).invoke(power, AWAKE, "clawpage:screen", on.id) as PowerManager.WakeLock)
+        .apply { setReferenceCounted(false); acquire() }
+    } catch (_: Exception) { null }
+    try { if (before?.isHeld == true) before.release() } catch (_: RuntimeException) { }
+    val end = now() + 1000
+    while (asleep() == true) { if (now() > end) return false; Thread.sleep(50) }
+    return true
+  }
+
+  private fun holdsApp(display: Int): Boolean = try {
+    tasks().let { list -> (0 until list.length()).any { list.getJSONObject(it).run { getInt("display") == display && getBoolean("visible") } } }
+  } catch (_: Exception) { true }
 
   private fun hideKeyboard(display: Int) {
     try {
@@ -131,23 +176,43 @@ object HiddenScreen {
   private fun release(which: Screen? = screen) {
     val gone = which?.takeIf { it === screen } ?: return
     screen = null
+    try { gone.awake?.release() } catch (_: RuntimeException) { }
     gone.display.release()
     synchronized(gone) { gone.latest?.close(); gone.latest = null; gone.reader.close() }
     gone.images.quitSafely()
   }
 
-  /** The display's picture as a JPEG at most `max` pixels on its long side. */
-  private fun frame(request: JSONObject): ByteArray {
+  /**
+   * The display's picture as a JPEG at most `max` pixels on its long side; the message says "black" when there is
+   * nothing on it but black, once a display just woken had a second (`settle`) to draw.
+   */
+  private fun frame(request: JSONObject): Triple<Int, ByteArray, String> {
     val current = synchronized(this) { screen } ?: throw IllegalStateException("no display")
+    val end = now() + if (request.optBoolean("settle")) 1000 else 0
+    while (true) {
+      val picture = picture(current, request.getInt("max"))
+      val black = picture == null || isBlack(picture)
+      if (black && now() < end) { Thread.sleep(100); continue }
+      if (picture == null) throw IllegalStateException("no picture yet")
+      val jpeg = ByteArrayOutputStream().also { picture.compress(Bitmap.CompressFormat.JPEG, request.optInt("quality", 75), it) }.toByteArray()
+      return Triple(0, jpeg, if (black) "black" else "")
+    }
+  }
+
+  private fun picture(current: Screen, max: Int): Bitmap? {
     val padded = synchronized(current) {
-      val plane = (current.latest ?: throw IllegalStateException("no picture yet")).planes[0]
+      val plane = (current.latest ?: return null).planes[0]
       // Rows may be longer than the picture.
       Bitmap.createBitmap(plane.rowStride / plane.pixelStride, current.height, Bitmap.Config.ARGB_8888).also { it.copyPixelsFromBuffer(plane.buffer.rewind()) }
     }
     val whole = Bitmap.createBitmap(padded, 0, 0, current.width, current.height)
-    val scale = minOf(1.0, request.getInt("max") / maxOf(whole.width, whole.height).toDouble())
-    val small = if (scale < 1.0) Bitmap.createScaledBitmap(whole, (whole.width * scale).roundToInt(), (whole.height * scale).roundToInt(), true) else whole
-    return ByteArrayOutputStream().also { small.compress(Bitmap.CompressFormat.JPEG, request.optInt("quality", 75), it) }.toByteArray()
+    val scale = minOf(1.0, max / maxOf(whole.width, whole.height).toDouble())
+    return if (scale < 1.0) Bitmap.createScaledBitmap(whole, (whole.width * scale).roundToInt(), (whole.height * scale).roundToInt(), true) else whole
+  }
+
+  private fun isBlack(picture: Bitmap): Boolean {
+    val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+    return pixels.all { (it shr 16 and 0xff) <= BLACK && (it shr 8 and 0xff) <= BLACK && (it and 0xff) <= BLACK }
   }
 
   /** The tasks there are: which app, on which display, and whether it is showing. */
@@ -270,7 +335,7 @@ object HiddenScreen {
     override fun getSystemService(name: String): Any? {
       val service = super.getSystemService(name) ?: return null
       // These say who is asking by the context they were made with.
-      if (name == Context.CLIPBOARD_SERVICE || name == Context.ACTIVITY_SERVICE) {
+      if (name == Context.CLIPBOARD_SERVICE || name == Context.ACTIVITY_SERVICE || name == Context.POWER_SERVICE) {
         service.javaClass.getDeclaredField("mContext").apply { isAccessible = true }.set(service, this)
       }
       return service

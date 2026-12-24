@@ -5,6 +5,9 @@ import { MemberModelGateway } from "../../src/control/memberModelGateway.js";
 import { DeviceLinks, DEVICE_LINK_PATH } from "../../src/control/deviceLink.js";
 import { IosDeviceGateway } from "../../src/control/iosDevice.js";
 import { EnvRegistry } from "../../src/control/envs/registry.js";
+import { DeviceEnvs } from "../../src/control/envs/devices.js";
+import { sandboxEnv, webEnv } from "../../src/control/envs/own.js";
+import type { EnvProvider } from "../../src/control/envs/provider.js";
 import { EnvGateway } from "../../src/control/envs/gateway.js";
 import { memberConfig } from "../../src/control/tenants.js";
 import { createMember } from "../../src/control/auth/owner.js";
@@ -16,7 +19,7 @@ import { Logger } from "../../src/common/logger.js";
  * socket, the registry, aio_env and today's per-device servers on a member gateway, and the account's
  * workspace as a map. Devices dial `url`; the executor's side is `executor(runtime)`.
  */
-export async function startEnvWorld() {
+export async function startEnvWorld(more: EnvProvider[] = []) {
   const h = await startHarness();
   const log = new Logger("error", undefined, false);
   const cfg = Object.assign(h.ctx.cfg, { memberModelPort: 0, runtimeUserId: "owner_1" });
@@ -25,10 +28,11 @@ export async function startEnvWorld() {
   const links = new DeviceLinks(h.ctx.db, cfg, log);
   const mac = macParts({ cfg, log, usernameOf: names, userIdOf: ids, links });
   const saved = new Map<string, { userId: string; bytes: Buffer }>();
-  /** Who was told to come back to their phone's app; tests that wait for them say how long (`registry.awayWaitMs`). */
+  /** Who was told to come back to their phone's app; tests that wait for them say how long (`devicesOf.awayWaitMs`). */
   const away: Array<{ userId: string; name: string; kind: string }> = [];
-  const registry = new EnvRegistry({ links, log, phone: mac.phone, browser: mac.browser, shell: mac.shell, onAway: (userId, env) => { away.push({ userId, name: env.name, kind: env.kind }); } });
-  registry.awayWaitMs = 0;
+  const devicesOf = new DeviceEnvs({ links, log, phone: mac.phone, browser: mac.browser, shell: mac.shell, onAway: (userId, env) => { away.push({ userId, name: env.name, kind: env.kind }); } });
+  devicesOf.awayWaitMs = 0;
+  const registry = new EnvRegistry(log, [sandboxEnv(), webEnv(), devicesOf, ...more]);
   const envs = new EnvGateway({ cfg, log, port: 0, usernameOf: names, userIdOf: ids, links, registry, workspace: "/home/gem/workspace",
     filesFor: async (userId) => ({
       read: async (file) => { const kept = saved.get(file); if (!kept || kept.userId !== userId) throw new Error("no such file"); return kept.bytes; },
@@ -90,7 +94,7 @@ export async function startEnvWorld() {
     await h.shutdown();
   }
 
-  return { h, links, registry, gateway, mac, saved, away, devices, url: `ws://localhost:${h.primaryPort}${DEVICE_LINK_PATH}`, signIn, link, runtimeFor, local, executor, close };
+  return { h, links, registry, devicesOf, gateway, mac, saved, away, devices, url: `ws://localhost:${h.primaryPort}${DEVICE_LINK_PATH}`, signIn, link, runtimeFor, local, executor, close };
 }
 
 /** Polls until `probe` gives something truthy (every 25 ms, at most `ms`). */

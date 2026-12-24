@@ -349,10 +349,14 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     // Asleep by itself, and long enough that the hidden display would have timed out too.
     const dark = () => /"Built-in Screen"[^\n]*state OFF/.test(sh("dumpsys display"));
     const timeout = sh("settings get system screen_off_timeout").trim();
+    const stayOn = sh("settings get global stay_on_while_plugged_in").trim();
     try {
-      sh("settings put system screen_off_timeout 15000; input keyevent KEYCODE_SLEEP");
+      // On battery, as in a pocket: a plugged-in emulator never lets any display time out.
+      sh("dumpsys battery unplug; settings put global stay_on_while_plugged_in 0; settings put system screen_off_timeout 15000; input keyevent KEYCODE_SLEEP");
       await waitFor(dark, 15_000);
       await new Promise((r) => setTimeout(r, 25_000));
+      // The picture is still there (a black one comes as text alone), and a touch still does something.
+      expect((await agent.call("screen_shot", { env })).content.some((c) => c.type === "image")).toBe(true);
       await read();
       text(await agent.call("app_close", { env, app: "com.android.settings" }));
       text(await agent.call("app_open", { env, app: "com.android.settings" }));
@@ -362,7 +366,7 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
       const picture = await agent.call("screen_shot", { env });
       fs.writeFileSync(path.join(OUT, "asleep.jpg"), Buffer.from(picture.content.find((c) => c.type === "image")!.data!, "base64"));
       expect(dark()).toBe(true);
-    } finally { sh(`settings put system screen_off_timeout ${timeout}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard`); }
+    } finally { sh(`dumpsys battery reset; settings put global stay_on_while_plugged_in ${stayOn}; settings put system screen_off_timeout ${timeout}; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard`); }
   }, 120_000);
 
   it("lets the person take the app over, and leaves an app they are using alone", async () => {
@@ -388,6 +392,33 @@ describe.skipIf(!RUN)("the side-loaded Android app runs the phone's apps and scr
     text(await agent.call("app_open", { env, app: "com.android.settings" }));
     expect(await read()).toMatch(/com\.android\.settings/);
     expect(inFront()).toContain(PACKAGE);
+  }, 120_000);
+
+  it("says why there is no picture, and when an action did nothing or closed the app", async () => {
+    text(await agent.call("app_close", { env, app: "com.android.settings" }));
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    await read();
+    const id = / Display #?(\d+)[^\n]*\n(?:(?! Display #)[\s\S])*?com\.android\.settings/.exec(sh("dumpsys activity activities").replace(/^Display #/gm, " Display #"))![1]!;
+    // Android's own page for a new screen lock: its PIN page is protected.
+    sh(`am start -W --display ${id} -a android.app.action.SET_NEW_PASSWORD`);
+    const locks = await waitFor(async () => { const t = await read(); return /text="PIN/.test(t) && t; }, 15_000);
+    text(await agent.call("screen_tap", { env, ...at(locks, /text="PIN/) }));
+    await waitFor(async () => / EditText /.test(await read()), 15_000);
+    const shot = await agent.call("screen_shot", { env });
+    expect(shot.content.some((c) => c.type === "image")).toBe(false);
+    expect(text(shot)).toContain("protects this page");
+    // Closed and opened again at once, then gone back out of.
+    text(await agent.call("app_close", { env, app: "com.android.settings" }));
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    expect(text(await agent.call("screen_key", { env, key: "BACK" }))).toContain("your screen is empty");
+    const empty = await agent.call("screen_tap", { env, x: 100, y: 100 });
+    expect(empty.isError).toBe(true);
+    expect(agent.text(empty)).toContain("No app is open");
+    text(await agent.call("app_open", { env, app: "com.android.settings" }));
+    // A corner with nothing in it, once the app has come to rest.
+    let still = "";
+    for (let i = 0; i < 5 && !still.includes("Nothing on your screen has changed"); i++) still = text(await agent.call("screen_tap", { env, x: 1070, y: 60 }));
+    expect(still).toContain("Nothing on your screen has changed");
   }, 120_000);
 
   it("comes back by itself when its helper dies, and after the app is updated", async () => {
