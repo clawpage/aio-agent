@@ -49,7 +49,6 @@ export const files: typeof zh = {
     prevPage: '前のページ',
     nextPage: '次のページ', prevImage: '前の画像', nextImage: '次の画像',
     pagesTruncated: (total: number, shown: number) => `（全 ${total} ページ中、最初の ${shown} ページのみプレビュー）`,
-    truncated: 'プレビューは一部のみです',
     toPdf: 'PDF に変換',
     openInBrowser: 'ブラウザで開く',
     download: 'ダウンロード',

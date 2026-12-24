@@ -49,7 +49,6 @@ export const files: typeof zh = {
     prevPage: "Previous",
     nextPage: "Next", prevImage: "Previous picture", nextImage: "Next picture",
     pagesTruncated: (total: number, shown: number) => ` (${total} pages, previewing the first ${shown})`,
-    truncated: "Preview truncated",
     toPdf: "Convert to PDF",
     openInBrowser: "Open in browser",
     download: "Download",

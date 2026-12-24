@@ -122,3 +122,19 @@ test("an account with no files yet is told how files get here", async ({ page })
   await expect(page.getByRole("heading", { name: "还没有文件" })).toBeVisible();
   await expect(page.getByRole("group", { name: "按类型筛选" })).toHaveCount(0);
 });
+
+test("the search finds files by their name or their task, on pages not loaded yet too", async ({ page }) => {
+  await setup(page);
+  await page.goto("/u/owner/files");
+  const search = page.getByRole("searchbox", { name: "搜索文件或任务" });
+  const items = page.getByTestId("library-files").locator("li");
+  await search.fill("季度");
+  await expect(items).toHaveCount(2);
+  await search.fill("哭声");
+  await expect(items).toHaveCount(1);
+  await expect(items).toHaveAttribute("data-path", `${WS}/tasks/t-cry/cry.mp3`);
+  await search.fill("没有这个");
+  await expect(page.getByRole("heading", { name: "没有符合的文件。" })).toBeVisible();
+  await search.fill("");
+  await expect(items).toHaveCount(5);
+});

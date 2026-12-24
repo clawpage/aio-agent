@@ -5,6 +5,7 @@ export const knowledge: typeof zh = {
     title: "ナレッジベース",
     count: (n: number) => `${n} 件のナレッジ`,
     loading: "読み込み中…",
+    about: "ナレッジの出どころ",
     hint: "ナレッジキーパーがこれまでのタスクから整理したもので、どれにも出典が付いています。覚えておいてほしくない内容は削除できます。",
     enabled: "ナレッジを整理して活用する",
     disabledHint: "オフ：新しいタスクは整理されず、タスクにもナレッジは渡されません。既存の内容は残り、閲覧や削除ができます。",
@@ -98,7 +99,8 @@ export const knowledge: typeof zh = {
   shared: {
     switcher: "ナレッジベースを選択",
     personal: "個人",
-    newLibrary: "＋ 共有ナレッジベースを作成",
+    newLibrary: "＋ 共有",
+    about: "共有ナレッジベースの仕組み",
     hint: "家族や仲間と一緒に育てるナレッジベースです。各メンバーのナレッジキーパーがルールに合う内容を追加し、メンバーが直接編集することもできます。変更はすべて記録され、取り消せます。",
     sub: (members: number, entries: number) => `メンバー ${members} 人 · ${entries} 項目`,
     tabs: { entries: "項目", rules: "ルール", members: "メンバー", history: "履歴" },

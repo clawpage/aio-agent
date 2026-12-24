@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { onDownloadClick } from "../saveFile";
 import { cachedImage, holdImage } from "../imageCache";
@@ -31,9 +31,11 @@ export interface FileCardProps {
   onOpen: (path: string) => void;
   /** A picture the person sent: shown as the picture itself, not a file row. */
   media?: boolean;
+  /** What a list says beside the file: where it came from and when. */
+  aside?: ReactNode;
 }
 
-export const FileCard = memo(function FileCard({ path, name, title, kind, onOpen, media = false }: FileCardProps) {
+export const FileCard = memo(function FileCard({ path, name, title, kind, onOpen, media = false, aside }: FileCardProps) {
   const [thumbUrl, setThumbUrl] = useState<string | null>(() => (kind === "image" ? cachedImage(path) : null));
   const [thumbFailed, setThumbFailed] = useState(false);
   const [audioFailed, setAudioFailed] = useState(false);
@@ -126,11 +128,12 @@ export const FileCard = memo(function FileCard({ path, name, title, kind, onOpen
           <span className="file-card-name">{title || name}</span>
           {title && <span className="file-card-filename muted tiny">{name}</span>}
           <span className="muted tiny">
-            {html ? t.files.card.htmlPage : markdown ? t.files.card.markdownDoc : kindLabel(kind)}{kind === "video" ? t.files.card.hintPlay : kind === "audio" ? t.files.card.hintPlayable : kind !== "unsupported" ? t.files.card.hintPreview : t.files.card.hintDownload}
+            {html ? t.files.card.htmlPage : markdown ? t.files.card.markdownDoc : kindLabel(kind)}<span className="file-card-hint">{kind === "video" ? t.files.card.hintPlay : kind === "audio" ? t.files.card.hintPlayable : kind !== "unsupported" ? t.files.card.hintPreview : t.files.card.hintDownload}</span>
             {image && thumbFailed ? t.files.card.thumbUnavailable : ""}
           </span>
         </span>
       </button>
+      {aside}
       <a className="file-card-download" href={api.downloadUrl(path)} download={name} onClick={onDownloadClick} data-testid="file-card-download">
         {t.files.card.download}
       </a>
