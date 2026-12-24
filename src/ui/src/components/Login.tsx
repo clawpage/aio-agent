@@ -4,6 +4,7 @@ import { BrandMark, PageLoading } from "./Brand";
 import { t } from "../i18n";
 import { hasAppleSignIn, hasNativeBrowser, listenGoogleReturn, openDeviceBrowser, openNativeBrowser, signInWithApple } from "../deviceBrowser";
 import { campaignProps, track } from "../analytics";
+import { MIN_PASSWORD } from "../../../common/password";
 
 export function AuthIcon({name, size}: {name: "check" | "arrow" | "mail"; size: number}) {
   const paths = {check: "M5 12l4 4L19 6", arrow: "M5 12h14m-6-6 6 6-6 6", mail: "M4 5h16v14H4Z M4 6l8 7 8-7"};
@@ -209,6 +210,8 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
   };
 
   const register = mode === "register";
+  // Said while typing, as in the account settings; signing in takes whatever password the account has.
+  const short = register && password.length < MIN_PASSWORD;
   const needCode = register && !pendingEmail && emailCodeOn;
   // The send button counts down the server's wait (a minute after each code).
   useEffect(() => {
@@ -377,6 +380,7 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
             placeholder={register ? t.auth.fields.newPasswordHint : t.auth.fields.passwordHint}
           />
         </label>}
+        {!pendingEmail && short && password && <p className="muted tiny login-code-sent" role="status">{t.settings.security.tooShort(MIN_PASSWORD, MIN_PASSWORD - password.length)}</p>}
         {(register || pendingEmail) && (
           <>
             {!pendingEmail && <label className="field">
@@ -405,7 +409,7 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
         {sessionError && <div className="banner warn" role="status">{t.auth.sessionUnverified}</div>}
         {notice && <div className="banner warn">{notice}</div>}
         {error && <div className="banner error" role="alert">{error}</div>}
-        <button type="submit" className="primary block" disabled={busy || (pendingEmail ? requiresInvite && !inviteCode.trim() : !account.trim() || !password || (register && (!confirm || (requiresInvite && !inviteCode.trim()) || (needCode && emailCode.length !== 6))))}>
+        <button type="submit" className="primary block" disabled={busy || (pendingEmail ? requiresInvite && !inviteCode.trim() : !account.trim() || !password || (register && (short || !confirm || (requiresInvite && !inviteCode.trim()) || (needCode && emailCode.length !== 6))))}>
           <span>{pendingEmail ? (busy ? t.auth.google.activating : requiresInvite ? t.auth.google.activate : t.auth.google.activateOpen) : register ? (busy ? t.auth.submit.registering : t.auth.submit.register) : (busy ? t.auth.submit.loggingIn : t.auth.submit.login)}</span><AuthIcon name="arrow" size={18}/>
         </button>
         {(pendingEmail || googleWaiting) && <button type="button" className="link" disabled={busy} onClick={() => void cancelGoogle()}>{t.auth.google.cancel}</button>}

@@ -60,6 +60,39 @@ test("mismatched passwords never reach the server, and server refusals are shown
   await expect(inbox(page)).toHaveCount(0);
 });
 
+test("a password under 12 characters is said while typing and cannot be submitted", async ({ page }, info) => {
+  const registers = await signedOut(page, { requiresInvite: false });
+  await page.goto("/register");
+  const password = page.getByLabel("密码", { exact: true });
+  const confirm = page.getByLabel("确认密码", { exact: true });
+  const submit = page.getByRole("button", { name: "注册并登录" });
+  await page.getByLabel("邮箱", { exact: true }).fill("short@example.com");
+  await expect(page.getByText("密码至少需要", { exact: false })).toHaveCount(0);
+  await password.fill("elevenchars");
+  await confirm.fill("elevenchars");
+  await expect(page.getByText("密码至少需要 12 个字符，还差 1 个")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await confirm.press("Enter");
+  await page.screenshot({ path: info.outputPath("short-password.png"), fullPage: true });
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  expect(registers).toHaveLength(0);
+  await password.fill("twelve-chars");
+  await confirm.fill("twelve-chars");
+  await expect(page.getByText("密码至少需要", { exact: false })).toHaveCount(0);
+  await submit.click();
+  await expect(inbox(page)).toBeVisible();
+  expect(registers).toHaveLength(1);
+});
+
+test("signing in takes a shorter password an old account may have", async ({ page }) => {
+  await signedOut(page);
+  await page.goto("/login");
+  await page.getByLabel("邮箱", { exact: true }).fill("old-account");
+  await page.getByLabel("密码", { exact: true }).fill("short");
+  await expect(page.getByText("密码至少需要", { exact: false })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "登录", exact: true })).toBeEnabled();
+});
+
 test("login and register switch in place, and the address follows", async ({ page }) => {
   await signedOut(page, { inviteEmail: null });
   await page.goto("/");

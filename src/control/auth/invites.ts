@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import { MIN_PASSWORD } from "../../common/password.js";
 import type { Db } from "../db.js";
 import { hashPassword, randomId, generateSecret } from "./passwords.js";
 import type { User } from "./owner.js";
@@ -27,7 +28,6 @@ export interface Invite {
   revokedAt: number | null;
 }
 
-export const MIN_PASSWORD = 12;
 export const OPEN_REGISTRATION_LIMIT = 30;
 /** The id whose sandbox is already provisioned for the next registration (see UserRuntimes.prepareSpare). */
 export const SPARE_ACCOUNT_KEY = "spare_user_id";
