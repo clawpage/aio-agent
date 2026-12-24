@@ -65,8 +65,6 @@ export const app: typeof zh = {
     description: "タスクが完了したときや、補足・確認が必要なときに、このデバイスでお知らせします。デバイスごとにオンにしてください。",
     install: "ホーム画面に追加すると、ここでプッシュ通知をオンにできます",
     denied: "通知がブロックされています。システム設定で Clawpage Agent からの通知を許可してください",
-    on: "オン",
-    off: "オフ",
     unavailable: "通知は現在利用できません",
     enableFailed: "オンにできませんでした",
     disableFailed: "オフにできませんでした",
@@ -166,9 +164,7 @@ export const app: typeof zh = {
   },
   debug: {
     title: "デバッグモード",
-    description: "オンにすると、メインチャットの各メッセージの下に「振り分けログ」ボタンが表示され、そのメッセージがどう振り分けられたかを確認できます。メインチャットのタイムライン、候補タスク、Jev の判断、振り分けエージェントの各ラウンドのプロンプトと回答、最終的な計画が見られます。このブラウザでのみ有効です。",
-    on: "オン",
-    off: "オフ",
+    description: "メインチャットの各メッセージの下に「振り分けログ」ボタンが表示され、どう振り分けられたかを確認できます。このブラウザでのみ有効です。",
   },
   /** The older console (conversation list), served to an older control plane. */
   legacy: {

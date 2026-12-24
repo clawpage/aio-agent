@@ -18,16 +18,6 @@ function chooseLocale(next: Locale) {
   setLocale(next);
 }
 
-/** Shared by owner and member configuration pages. */
-export function LanguagePicker() {
-  return <label className="field">
-    <span>{t.settings.language.title}</span>
-    <select aria-label={t.settings.language.title} value={locale} onChange={event => chooseLocale(event.target.value as Locale)}>
-      {Object.entries(LOCALES).map(([id, messages]) => <option key={id} value={id} lang={id}>{messages.settings.language.name}</option>)}
-    </select>
-  </label>;
-}
-
 /**
  * A member's share of today's tokens, as a share only; when used up, when it comes back (src/control/quota.ts).
  * The card is there from the start; only its figure waits on the answer (a dash if none comes).
@@ -59,15 +49,17 @@ export function MemberSettings({ section, onOpen, onBack, onProfile, onLogout }:
   return <SettingsPages sections={sections} section={section} onOpen={onOpen} onBack={onBack} onLogout={onLogout} top={<QuotaSettings/>} switches={<><PushSettings/><LanguageSettings/></>}/>;
 }
 
-/** The console's language (this browser only): each choice is named in its own language. */
+/** The console's language (this browser only), on owner and member pages: each choice is named in its own language. */
 export function LanguageSettings() {
   return (
-    <section className="settings-card" aria-label={t.settings.language.title}>
-      <div className="settings-section-head">
+    <section className="settings-row" aria-label={t.settings.language.title}>
+      <div className="settings-row-text">
         <h3>{t.settings.language.title}</h3>
         <p>{t.settings.language.description}</p>
       </div>
-      <LanguagePicker />
+      <select aria-label={t.settings.language.title} value={locale} onChange={event => chooseLocale(event.target.value as Locale)}>
+        {Object.entries(LOCALES).map(([id, messages]) => <option key={id} value={id} lang={id}>{messages.settings.language.name}</option>)}
+      </select>
     </section>
   );
 }

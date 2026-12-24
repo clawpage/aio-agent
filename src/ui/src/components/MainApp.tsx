@@ -17,7 +17,7 @@ import { BrandMark, LoadingMark, PageLoading } from "./Brand";
 import { NavIcon } from "./NavIcon";
 import { devicePushEndpoint } from "./PushSettings";
 import { Chat } from "./Chat";
-import { Login } from "./Login";
+import { ForeignAccount, Login } from "./Login";
 import { Settings } from "./Settings";
 import { MemberSettings } from "./LanguageSettings";
 import { AnalyticsDashboard } from './AnalyticsDashboard';
@@ -345,14 +345,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     if (!auth)
         return <Login notice={notice} onSuccess={check} username={pathUser() ?? undefined}/>;
     if (foreign && username)
-        return <div className="boot foreign-account" role="alert">
-          <h2>{t.auth.foreign.title(foreign)}</h2>
-          <p>{t.auth.foreign.body(username)}</p>
-          <div className="foreign-account-actions">
-            <button className="primary" onClick={() => void logout(true)}>{t.auth.foreign.switchTo(foreign)}</button>
-            <button className="ghost" onClick={() => { history.replaceState(null, "", homePath(username)); setForeign(null); applyRoute({ view: "main" }, { owner: role === "owner", username }); }}>{t.auth.foreign.backHome}</button>
-          </div>
-        </div>;
+        return <ForeignAccount owner={foreign} current={username} onSwitch={() => void logout(true)}
+          onHome={() => { history.replaceState(null, "", homePath(username)); setForeign(null); applyRoute({ view: "main" }, { owner: role === "owner", username }); }}/>;
     // An environment that is starting or waking says nothing: the wait is part of the first request. Only a start that failed is reported.
     const startFailed = status && !status.agent.sessionReady && !status.sandbox.idle ? status.sandbox.setupError ?? null : null;
     const notices = [

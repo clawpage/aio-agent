@@ -152,7 +152,7 @@ export function IphoneSettings() {
             </label>
             <span className="muted tiny">{t.app.iphone.hints[ability]}</span>
             {(enabled || refused || permission === "limited") && <span className="muted tiny" role="status">{t.app.iphone.permission[permission]}</span>}
-            {refused && <button type="button" onClick={() => void askDeviceTools({ type: "settings" })}>{t.app.iphone.openSettings}</button>}
+            {refused && <button type="button" className="ghost" onClick={() => void askDeviceTools({ type: "settings" })}>{t.app.iphone.openSettings}</button>}
           </li>;
         })}
       </ul>}
@@ -163,7 +163,7 @@ export function IphoneSettings() {
           <li key={l.id}>
             <div className="invite-main">
               <strong>{l.name || t.app.iphone.unnamed}</strong>
-              <span className="muted tiny" role="status">
+              <span className={`muted tiny state-dot${l.online ? " on" : ""}`} role="status">
                 {l.online ? t.app.iphone.online : l.lastSeenAt ? t.app.iphone.lastSeen(day(l.lastSeenAt)) : t.app.iphone.neverSeen} · {t.app.iphone.linkedOn(day(l.createdAt))}
                 {l.online && remote?.reachable && enabledNames ? ` · ${t.app.iphone.enabled(enabledNames)}` : ""}
               </span>

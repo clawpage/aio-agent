@@ -63,8 +63,6 @@ export const app: typeof zh = {
     description: "Get notified on this device when a task finishes or needs your input or confirmation. Each device is turned on separately.",
     install: "Add this app to your home screen to turn on phone notifications here",
     denied: "Notifications are blocked. Allow Clawpage Agent to send notifications in your system settings",
-    on: "On",
-    off: "Off",
     unavailable: "Notifications aren't available right now",
     enableFailed: "Couldn't turn on notifications",
     disableFailed: "Couldn't turn off notifications",
@@ -164,9 +162,7 @@ export const app: typeof zh = {
   },
   debug: {
     title: "Debug mode",
-    description: "When on, each message in the main chat gets a \"Dispatch log\" button showing how it was assigned: the main-chat timeline, candidate tasks, Jev's judgment, every round of the dispatcher's prompts and replies, and the final plan. Applies to this browser only.",
-    on: "On",
-    off: "Off",
+    description: "Adds a “Dispatch log” button under each message in the main chat, showing how it was assigned. Applies to this browser only.",
   },
   legacy: {
     newConversation: "+ New conversation",

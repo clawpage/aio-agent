@@ -40,7 +40,10 @@ export function SettingsPages({ sections, section, onOpen, onBack, onLogout, top
   if (open) {
     // Not a named region: the card inside already is, under the same name.
     return <section ref={page} className="settings settings-subpage">
-      <header className="settings-head"><h2>{open.title}</h2><span className="spacer"/><button type="button" className="ghost" onClick={() => onOpen()}>{t.settings.page.backToSettings}</button></header>
+      <header className="settings-head">
+        <button type="button" className="ghost settings-back" aria-label={t.settings.page.backToSettings} onClick={() => onOpen()}><NavIcon name="back"/><span>{t.settings.page.title}</span></button>
+        <h2>{open.title}</h2>
+      </header>
       <div className="settings-body">{open.page()}</div>
     </section>;
   }
@@ -66,7 +69,7 @@ export function SettingsPages({ sections, section, onOpen, onBack, onLogout, top
           </section>;
         })}
       </nav>
-      <section className="settings-group" aria-labelledby="settings-group-device"><h3 id="settings-group-device">{t.settings.page.thisDevice}</h3>{switches}</section>
+      <section className="settings-group" aria-labelledby="settings-group-device"><h3 id="settings-group-device">{t.settings.page.thisDevice}</h3><div className="settings-card settings-entries">{switches}</div></section>
       <div className="settings-card settings-entries"><button type="button" className="settings-entry settings-logout" onClick={onLogout}>{t.nav.logout}</button></div>
       <p className="settings-version muted tiny">{t.settings.page.version(String(import.meta.env.VITE_AIO_UI_VERSION ?? "dev"))}</p>
     </div>

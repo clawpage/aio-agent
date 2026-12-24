@@ -63,8 +63,6 @@ export const app = {
     description: "任务完成、需要你补充或确认时，在这台设备上提醒你。每台设备分别开启。",
     install: "添加到主屏幕后，可在这里开启手机通知",
     denied: "通知已被拒绝，请在系统设置里允许「一站」发送通知",
-    on: "已开启",
-    off: "已关闭",
     unavailable: "通知暂不可用",
     enableFailed: "开启失败",
     disableFailed: "关闭失败",
@@ -164,9 +162,7 @@ export const app = {
   },
   debug: {
     title: "调试模式",
-    description: "打开后，主会话里每条消息下方多一个“派单日志”按钮，可以看到这条消息是怎样分配的：主会话时间线、候选任务、Jev 的判断、派单器每一轮的提示词和回答、最终计划。只在当前浏览器生效。",
-    on: "已开启",
-    off: "已关闭",
+    description: "打开后，主会话里每条消息下方多一个「派单日志」按钮，可以看到这条消息是怎样分配的。只在当前浏览器生效。",
   },
   /** The older console (conversation list), served to an older control plane. */
   legacy: {

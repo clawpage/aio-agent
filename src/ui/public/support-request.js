@@ -15,7 +15,8 @@ for (const form of document.querySelectorAll('.support-form')) form.addEventList
   const locale = Object.hasOwn(MESSAGES, document.documentElement.lang) ? document.documentElement.lang : 'en';
   const text = MESSAGES[locale];
   const status = form.querySelector('.status');
-  status.textContent = text.sending;
+  const say = (state, words) => { status.dataset.state = state; status.textContent = words; };
+  say('sending', text.sending);
   const headers = {'content-type':'application/json', 'x-aio-locale':locale};
   const csrf = document.cookie.split(';').map(s=>s.trim()).find(s=>s.startsWith('pa_csrf='));
   if(csrf) headers['x-csrf-token']=decodeURIComponent(csrf.slice('pa_csrf='.length));
@@ -24,8 +25,8 @@ for (const form of document.querySelectorAll('.support-form')) form.addEventList
     const response = await fetch('/api/support/requests', {method:'POST', headers, body:JSON.stringify(Object.fromEntries(new FormData(form)))});
     const data = await response.json().catch(() => ({}));
     if (!response.ok) { if (data.message) message = data.message; throw new Error(message); }
-    status.textContent = text.received + data.id;
+    say('received', text.received + data.id);
     form.reset();
-  } catch { status.textContent = message; }
+  } catch { say('failed', message); }
   finally { button.disabled = false; }
 });

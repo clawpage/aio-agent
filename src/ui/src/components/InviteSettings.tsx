@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { Invite } from "../types";
+import { ListSkeleton, LoadError } from "./Page";
 import { locale, t } from "../i18n";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale);
+
+const isOpen = (i: Invite) => i.usedAt === null && i.revokedAt === null;
 
 function stateOf(i: Invite): string {
   if (i.usedAt !== null) return t.settings.invite.usedBy(i.usedBy ?? t.settings.invite.deletedAccount, day(i.usedAt));
@@ -20,6 +23,7 @@ export function InviteSettings() {
   const [copied, setCopied] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setError(null);
     try { setInvites((await api.invites()).invites); }
     catch (err) { setError(err instanceof Error ? err.message : t.settings.invite.loadFailed); }
   }, []);
@@ -60,17 +64,19 @@ export function InviteSettings() {
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t.settings.invite.notePlaceholder} maxLength={200} aria-label={t.settings.invite.noteLabel} />
         <button type="submit" className="primary" disabled={busy}>{busy ? t.settings.invite.creating : t.settings.invite.create}</button>
       </form>
-      {error && <p className="banner error" role="alert">{error}</p>}
+      {error && (invites ? <p className="banner error" role="alert">{error}</p> : <LoadError text={error} onRetry={() => void load()}/>)}
+      {!invites && !error && <ListSkeleton label={t.common.loading} rows={2}/>}
       {invites && invites.length === 0 && <p className="muted tiny">{t.settings.invite.empty}</p>}
       {invites && invites.length > 0 && (
         <ul className="invite-list">
-          {invites.map((i) => {
-            const open = i.usedAt === null && i.revokedAt === null;
+          {/* Codes that can still be handed out first. */}
+          {[...invites.filter(isOpen), ...invites.filter((i) => !isOpen(i))].map((i) => {
+            const open = isOpen(i);
             return (
-              <li key={i.code} className={open ? "" : "done"}>
+              <li key={i.code} className={open ? "" : i.usedAt !== null ? "used" : "revoked"}>
                 <div className="invite-main">
                   <code>{i.code}</code>
-                  <span className="muted tiny">{stateOf(i)}{i.note ? ` · ${i.note}` : ""}</span>
+                  <span className={`muted tiny state-dot${i.usedAt !== null ? " on" : ""}`}>{stateOf(i)}{i.note ? ` · ${i.note}` : ""}</span>
                 </div>
                 {open && (
                   <div className="invite-actions">

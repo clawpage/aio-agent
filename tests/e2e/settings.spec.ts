@@ -368,14 +368,14 @@ test('main settings are entries and switches on one column, and keep the mobile 
  await page.locator('.sidebar').getByRole('button',{name:'配置',exact:true}).click();
  // Entries open pages of their own; the switches stay on the page. No iPhone entry in a browser that never linked one.
  const entries=page.getByRole('navigation',{name:'配置项'}).getByRole('button');
- await expect(entries).toHaveText(['个人资料','助理设定SOUL.md','运行偏好','邀请码','用户支持','历史召回','账户与隐私'].map(x=>new RegExp(`^${x}`)));
+ await expect(entries).toHaveText(['个人资料','助理设定SOUL.md','运行偏好','账户与隐私','邀请码','用户支持','历史召回'].map(x=>new RegExp(`^${x}`)));
  await expect(page.getByRole('textbox',{name:'SOUL.md 内容'})).toHaveCount(0);
  await expect(page.getByRole('combobox',{name:'界面语言'})).toBeVisible();
  for(const theme of ['light','dark'] as const){
   await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
   for(const width of mobile?[390,360]:[1440]){
    await page.setViewportSize({width,height:mobile?844:900});
-   const cards=page.locator('.settings-card');await expect(cards.first()).toHaveAttribute('aria-label','配置项');
+   const cards=page.locator('.settings-card');
    const n=await cards.count();expect(n).toBeGreaterThanOrEqual(3);
    const a=await cards.nth(0).boundingBox();
    for(let i=1;i<n;i++){const b=await cards.nth(i).boundingBox();expect(a!.x).toBe(b!.x);expect(a!.width).toBe(b!.width);}
@@ -418,14 +418,14 @@ test("config page shows how well the dispatcher recalls past tasks, per range", 
 test("the debug switch is remembered by this browser", async ({ page }, info) => {
   await setup(page);
   await openSettings(page, info.project.name.startsWith("mobile"));
-  const toggle = page.getByRole("checkbox", { name: /已关闭|已开启/ });
+  const toggle = page.getByRole("checkbox", { name: "调试模式" });
   await expect(toggle).not.toBeChecked();
   await toggle.check();
-  await expect(page.getByText("已开启", { exact: true })).toBeVisible();
+  await expect(toggle).toBeChecked();
   expect(await page.evaluate(() => localStorage.getItem("aio.debug"))).toBe("1");
   await page.reload();
   await openSettings(page, info.project.name.startsWith("mobile"));
-  await expect(page.getByRole("checkbox", { name: "已开启" })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "调试模式" })).toBeChecked();
 });
 
 test("a fixed effort can be switched back to Auto, which saves as null", async ({ page }, info) => {
