@@ -32,7 +32,7 @@ import { ScheduleList } from "./ScheduleList";
 import { VaultList } from "./VaultList";
 import { KnowledgeList } from "./KnowledgeList";
 import { ProfileOnboarding } from "./ProfileOnboarding";
-import {taskStatusLabels,type TaskFeed} from '../taskStatus';
+import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { syncDeviceToolsAccount } from "../deviceTools";
@@ -123,6 +123,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     const [taskFeed,setTaskFeed]=useState<TaskFeed>({tasks:[],nextBefore:null,connected:false});
     const [detailReturn,setDetailReturn]=useState<DetailFrom>('main');
     const [detailTask,setDetailTask]=useState<Task|null>(null);
+    /** The opened task as the feed last saw it, for its status. */
+    const detailNow = taskFeed.tasks.find(t => t.id === detailTask?.id) ?? detailTask;
     const [detail, setDetail] = useState<Conversation | null>(null);
     const detailRequest = useRef(0);
     const [workspace, setWorkspace] = useState(false);
@@ -385,7 +387,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
       {/* Notices sit at the bottom, where the chat shows its own errors: above its composer, or at the foot of another view. */}
       {(view !== "main" || workspace) && notices.length > 0 && <div className="app-notices">{notices.map(n => <div key={n.key} className={`banner${n.error ? " error" : ""}`} role="alert">{n.text}{n.onClose && <button onClick={n.onClose}>{t.common.close}</button>}</div>)}</div>}
       <div className="view-slot" hidden={view !== "main"}><TaskChat notices={view === "main" && !workspace ? notices : []} debug={role === "owner" && debug} member={role === "member"} greeting={greeting} onFeed={setTaskFeed} onDetails={t => void details(t)} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired} onRevealBrowser={revealBrowser}/></div>
-      <div className="view-slot" hidden={view !== 'tasks'}><TaskList feed={taskFeed} active={view === 'tasks'} onDetails={t=>void details(t,'tasks')} onExpired={expired}/></div>
+      <div className="view-slot" hidden={view !== 'tasks'}><TaskList feed={taskFeed} active={view === 'tasks'} onDetails={t=>void details(t,'tasks')} onStart={()=>navigate({view:'main'})} onExpired={expired}/></div>
       <div className="view-slot" hidden={view !== 'clawpages'}><ClawpageList active={view === 'clawpages' && !workspace} onExpired={expired}/></div>
       <div className="view-slot" hidden={view !== 'files'}><FileLibrary active={view === 'files' && !workspace} onOpenTask={id => void details(id, 'files')} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired}/></div>
       <div className="view-slot" hidden={view !== 'schedules'}><ScheduleList active={view === 'schedules'} onExpired={expired} onOpenTask={id => void details(id, 'schedules')}/></div>
@@ -396,7 +398,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         : <MemberSettings section={settingsSection} onOpen={openSettings} onBack={() => go({ view: "main" })} onProfile={greet} onLogout={() => void logout()}/>)}
       {role === 'owner' && view === 'analytics' && <AnalyticsDashboard onExpired={expired}/>}
       {role === 'owner' && view === 'gadget' && <GadgetHistory active={!workspace} onExpired={expired}/>}
-      {view === "detail" && detail && <div className="task-detail"><div className="task-detail-bar"><button className="ghost" onClick={() => { if ((history.state as { aio?: boolean; from?: DetailFrom } | null)?.from) history.back(); else go({ view: detailReturn }); }}>{detailReturn === 'tasks' ? t.nav.backTo.tasks : detailReturn === 'files' ? t.library.back : detailReturn === 'schedules' ? t.nav.backTo.schedules : detailReturn === 'knowledge' ? t.nav.backTo.knowledge : t.nav.backTo.main}</button><span className="muted tiny">{taskStatusLabels[(taskFeed.tasks.find(t=>t.id===detailTask?.id)??detailTask)?.status??'']??t.app.detail.fallbackStatus}</span></div><Chat key={detail.id} readOnly conversation={detail} status={status} onConversationChanged={() => { }} onStatusChanged={() => void refreshStatus()} onOpenWorkspace={openWorkspace} onOpenBrowserLink={u => void openLink(u)} onOpenBrowserFile={p => void openFileInBrowser(p)}/></div>}
+      {view === "detail" && detail && <div className="task-detail"><Chat key={detail.id} readOnly back={<div className="task-detail-bar"><button className="ghost" onClick={() => { if ((history.state as { aio?: boolean; from?: DetailFrom } | null)?.from) history.back(); else go({ view: detailReturn }); }}><NavIcon name="back"/><span>{detailReturn === 'tasks' ? t.nav.backTo.tasks : detailReturn === 'files' ? t.library.back : detailReturn === 'schedules' ? t.nav.backTo.schedules : detailReturn === 'knowledge' ? t.nav.backTo.knowledge : t.nav.backTo.main}</span></button></div>} state={<span className={`task-status-badge ${detailNow ? taskStatusTone(detailNow) : ""}`}>{taskStatusLabels[detailNow?.status ?? ""] ?? t.app.detail.fallbackStatus}</span>} conversation={detail} status={status} onConversationChanged={() => { }} onStatusChanged={() => void refreshStatus()} onOpenWorkspace={openWorkspace} onOpenBrowserLink={u => void openLink(u)} onOpenBrowserFile={p => void openFileInBrowser(p)}/></div>}
     </main>
     <PopupPresence>{opening && <PopupSurface className="task-console-overlay opening-overlay" role="presentation">
       <div className="opening-card" role="status" aria-live="polite">

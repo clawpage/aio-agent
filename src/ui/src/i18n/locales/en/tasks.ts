@@ -9,6 +9,7 @@ export const tasks: typeof zh = {
     reconnectBanner: "Task status will update once the connection is back.",
     emptyTitle: "No tasks yet",
     emptyBody: "Ask for something in the main chat and it will show up here.",
+    start: "Ask for something",
     filterGroup: "Filter by status",
     search: "Search tasks",
     noMatchTitle: "No matching tasks",

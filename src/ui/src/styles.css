@@ -1107,9 +1107,13 @@ button .loading-mark { color: inherit; }
 .markdown h1,
 .markdown h2,
 .markdown h3 {
-  font-size: 1.05em;
-  margin: 0.6em 0 0.3em;
+  font-size: 1em;
+  line-height: 1.4;
+  margin: 1.1em 0 0.4em;
 }
+.markdown h1 { font-size: 1.2em; }
+.markdown h2 { font-size: 1.1em; }
+.markdown hr { margin: 1em 0; border: 0; border-top: 1px solid var(--border); }
 .markdown p,
 .markdown ul,
 .markdown ol {
@@ -1165,20 +1169,24 @@ button .loading-mark { color: inherit; }
   display: block;
   max-width: 100%;
   overflow-x: auto;
+  margin: 0.7em 0;
   overflow-wrap: normal;
   -webkit-overflow-scrolling: touch;
 }
 .markdown th,
 .markdown td {
   border: 1px solid var(--border);
-  padding: 4px 8px;
+  padding: 6px 10px;
   min-width: 6.5em;
 }
+.markdown th { background: var(--bg-raised); font-size: 0.93em; font-weight: 600; }
+.markdown th:not([align]) { text-align: left; }
 .markdown a {
   color: var(--accent);
 }
+.markdown li { margin: 0.2em 0; }
 .markdown blockquote {
-  margin: 0.4em 0;
+  margin: 0.6em 0;
   padding-left: 10px;
   border-left: 3px solid var(--border);
   color: var(--text-dim);
@@ -1425,7 +1433,7 @@ button .loading-mark { color: inherit; }
 .draft-strip-head .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .draft-badge {
   flex: none;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 1px 8px;
   border-radius: 20px;
   color: var(--text-dim);
@@ -1468,7 +1476,7 @@ button .loading-mark { color: inherit; }
   font-size: var(--fs-title);
   color: var(--text);
 }
-.empty p { margin: 8px 0 0; font-size: var(--fs-md); line-height: 1.7; }
+.empty p { text-wrap: balance; margin: 8px 0 0; font-size: var(--fs-md); line-height: 1.7; }
 .empty-icon { display: inline-grid; place-items: center; width: 52px; height: 52px; margin-bottom: 14px; border-radius: 16px; background: var(--ai-soft); color: var(--ai); }
 .empty-icon .nav-icon { width: 26px; height: 26px; }
 .empty-action { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
@@ -2689,7 +2697,7 @@ button .loading-mark { color: inherit; }
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   background: var(--bg-raised);
   border: 1px solid var(--border);
 }
@@ -2943,9 +2951,9 @@ button .loading-mark { color: inherit; }
 }
 
 .file-card-badge {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0;
   color: var(--text-dim);
 }
 
@@ -3134,7 +3142,7 @@ button .loading-mark { color: inherit; }
 }
 .tray-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tray-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; font-weight: 600; }
-.tray-size { font-size: 11px; color: var(--text-dim); }
+.tray-size { font-size: var(--fs-xs); color: var(--text-dim); }
 .composer .composer-tray .tray-remove {
   position: absolute;
   top: 4px;
@@ -3368,7 +3376,7 @@ button .loading-mark { color: inherit; }
 .welcome-msg p { margin: 6px 0 0; }
 .welcome-head { display: flex; align-items: center; gap: 8px; font-size: var(--fs-title); }
 .welcome-hint { margin: 4px 2px 0; }
-.welcome-msg p.welcome-beta { display: inline-block; margin: 8px 0 2px; padding: 2px 10px; border-radius: 999px; background: var(--you-soft); color: var(--you); font-size: var(--fs-sm); font-weight: 600; }
+.welcome-msg p.welcome-beta { display: inline-block; margin: 8px 0 2px; padding: 2px 10px; border-radius: 999px; background: var(--ai-soft); color: var(--ai); font-size: var(--fs-sm); font-weight: 600; }
 .welcome-starters { display: flex; flex-wrap: wrap; gap: 8px; }
 .welcome-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; max-width: 760px; }
 .welcome-feature { display: flex; align-items: flex-start; gap: 10px; min-width: 0; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg-soft); color: var(--text); text-align: left; cursor: pointer; }
@@ -3403,21 +3411,40 @@ button .loading-mark { color: inherit; }
 .task-entry .msg.user { width: 100%; max-width: none; }
 .task-entry .msg.user .bubble { max-width: 88%; }
 .task-entry .msg.user p { white-space: pre-wrap; margin: 0; }
-.task-progress { position: relative; width: min(860px, 94%); max-width: 100%; padding: 6px 12px 8px 18px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); overflow: hidden; }
+.task-progress { position: relative; width: min(860px, 94%); max-width: 100%; padding: 6px 14px 6px 18px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); overflow: hidden; }
 .task-summary { border: 0; background: transparent; padding: 6px 0 4px; display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; color: var(--text-dim); }
 .task-progress-label { white-space: nowrap; flex-shrink: 0; font-size: 12px; }
-.task-progress-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--text); }
+.task-progress-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.4; font-weight: 600; color: var(--text); }
 /* The open mark stands no taller than the title: the card keeps its height when its details become openable. */
 .task-summary > [aria-hidden] { line-height: 1; }
+button.task-summary > [aria-hidden] { color: var(--text-dim); font-size: 18px; transition: transform var(--dur-fast) var(--ease); }
+button.task-summary:hover > [aria-hidden] { color: var(--text); transform: translateX(2px); }
 .task-progress.active .task-progress-label { background: linear-gradient(100deg,var(--text-dim),var(--accent),var(--text-dim)); background-size: 200% 100%; background-clip: text; -webkit-background-clip: text; color: transparent; animation: hint-in 0.3s ease both, flow 3s linear infinite; }
-.task-supplement { color: var(--text-dim); padding: 0 4px; }
-.task-supplement button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; color: inherit; }
+.task-supplement { margin-left: -9px; color: var(--text-dim); }
+.task-supplement button.ghost { max-width: 100%; min-height: var(--control-h-sm); padding: 3px 9px; border-color: transparent; background: transparent; font-size: var(--fs-sm); white-space: normal; overflow-wrap: anywhere; text-align: left; color: inherit; }
+.task-supplement button.ghost:hover { color: var(--text); background: var(--hover); }
+.task-supplement p { margin: 2px 9px 0; }
 .task-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 5px; }
 .task-actions button { padding: 3px 6px; color: var(--text-dim); }
+/* The foot of a card or a reply, on one line: what can be done, then when it was and how long it took. */
+.task-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 4px; }
+.task-report > .task-foot { align-self: stretch; margin-top: 6px; }
+.task-foot > .task-duration, .task-foot > .message-meta { margin: 0 0 0 auto; }
+.task-foot > .task-actions { margin: 0; gap: 4px; }
+/* Quiet words with an icon, lined up with the card's text; the one that matters most now is a real button. */
+.task-foot button.ghost, .debug-actions button.ghost { display: inline-flex; align-items: center; gap: 5px; min-height: var(--control-h-sm); padding: 0 9px; border-color: transparent; background: transparent; color: var(--text-dim); font-size: var(--fs-sm); }
+.task-foot button.ghost:hover:not(:disabled), .debug-actions button.ghost:hover { color: var(--text); background: var(--hover); }
+.task-foot button.task-stop:hover:not(:disabled) { color: var(--error); }
+.task-foot .nav-icon { flex: none; width: 15px; height: 15px; }
+.task-foot > .task-actions:has(> button.ghost:first-child:not(.task-retry)) { margin-left: -9px; }
+.task-foot button.ghost.task-retry { margin-right: 4px; border-color: var(--border-strong); background: var(--bg-raised); color: var(--accent); font-weight: 600; }
+.task-foot button.ghost.task-retry:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
+.task-foot button.task-reply { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-h); margin: 4px 4px 4px 0; padding: 0 16px; border-color: var(--you); background: var(--you); color: var(--on-you); font-size: var(--fs-md); }
+.debug-actions { justify-content: flex-end; margin: -6px 0 0; }
 .task-report { flex-shrink: 0; flex-direction: column; align-items: flex-start; width: min(860px, 94%); max-width: none; }
 .task-report-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; max-width: 100%; font-size: 12px; color: var(--text-dim); margin-bottom: 7px; }
 /* The title leads; the status beside it is the small word. */
-.task-report-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--text); }
+.task-report-title { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.4; font-weight: 600; color: var(--text); }
 .task-report .bubble { position: relative; width: 100%; max-width: 100%; padding-left: 18px; overflow: hidden; }
 /* A message folds only when it is taller than the screen it is read on. */
 /* --screen-height: the iOS app's whole screen, so the keyboard does not clip a message as it moves (useKeyboardViewport). */
@@ -3465,13 +3492,17 @@ button .loading-mark { color: inherit; }
 @keyframes dialog-out { to { opacity: 0; transform: translateY(6px) scale(.98); } }
 .task-detail { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .task-detail .chat { flex: 1; min-height: 0; }
-.task-detail-bar { min-height: 44px; padding: 6px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); }
-.task-detail-bar > button.ghost { display: inline-flex; align-items: center; height: var(--control-h-sm); margin-left: -8px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--text-dim); font-size: var(--fs-sm); }
+/* One bar: the way back, the task's name, how it stands. */
+.task-detail-bar { flex: none; }
+.task-detail-bar > button.ghost { display: inline-flex; align-items: center; height: var(--control-h); margin-left: -8px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--text-dim); font-size: var(--fs-sm); }
 .task-detail-bar > button.ghost:hover { color: var(--text); background: var(--hover); border-color: transparent; }
+.task-detail-bar .nav-icon { display: none; width: 20px; height: 20px; }
 @media (max-width: 760px) {
 
   .task-feed { gap: 18px; }
   .task-report, .task-entry .task-progress { width: 100%; }
+  /* No room for both on one line: when it was comes first, on the reply's own side. */
+  .task-foot > .message-meta { order: -1; flex-basis: 100%; margin: 0; }
   .task-chat .composer textarea { min-height: 56px; }
 }
 @keyframes hint-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
@@ -3490,8 +3521,11 @@ button .loading-mark { color: inherit; }
 .task-progress.turn-ai { --rail: var(--ai); }
 .task-progress.turn-you { --rail: var(--you); background: var(--you-soft); border-color: color-mix(in srgb, var(--you) 40%, var(--border)); }
 .task-progress.turn-err { --rail: var(--error); }
-.task-progress.turn-you .task-summary { color: var(--text); }
-.task-progress.turn-you .task-progress-label { background: none; color: var(--you); font-weight: 700; font-size: inherit; animation: hint-in 0.3s ease both; }
+/* Waiting for the person: what it needs on the first line, the task's name in full width under it. */
+.task-progress.turn-you .task-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 9px; color: var(--text); }
+.task-progress.turn-you .task-progress-title { grid-column: 1 / 3; grid-row: 2; }
+.task-progress.turn-you .task-summary > [aria-hidden] { grid-column: 3; grid-row: 1 / 3; }
+.task-progress.turn-you .task-progress-label { background: none; color: var(--you); font-weight: 700; font-size: var(--fs-sm); animation: hint-in 0.3s ease both; }
 .task-progress.turn-err .task-progress-label { color: var(--error); font-weight: 600; }
 .task-progress .dot { background: var(--ai); }
 .task-progress.active.turn-ai .dot { animation: breathe 1.9s ease-in-out infinite; }
@@ -3504,13 +3538,9 @@ button .loading-mark { color: inherit; }
 /* A reply still being written: the AI's colour until it is done. */
 .task-report.drafting .bubble { --rail: var(--ai); }
 .task-report.drafting .task-report-heading > .muted { color: var(--ai); }
-/* Its answer is being written below: the progress card keeps its title row and one row of time and actions. */
-.task-progress.writing { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; }
-.task-progress.writing > * { flex: 0 0 100%; }
-.task-progress.writing > .task-duration, .task-progress.writing > .task-actions { flex: 0 1 auto; margin-top: 0; margin-bottom: 0; }
 /* The reply right under its own progress card reads as one block with it. */
 .task-report.follows-progress { margin-top: -12px; }
-.turn-pill { display: inline-block; margin-right: 6px; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
+.turn-pill { display: inline-block; margin-right: 8px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.6; white-space: nowrap; }
 .turn-pill.you { background: var(--you-soft); color: var(--you); }
 .turn-pill.ai { background: var(--ai-soft); color: var(--ai); }
 /* The pills lead to the work: a tap scrolls to the task, or (several) opens a small list to pick from. */
@@ -3570,8 +3600,11 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
   .mobile-menu-backdrop { touch-action: none; }
   /* While a finger, or the settling after it, places the drawer, its keyframe motion stays out of the way. */
   .main-inbox-app .sidebar.swiping, .mobile-menu-backdrop.swiping { animation: none !important; will-change: transform, opacity; }
-  .main-inbox-app .main > .banner, .main-inbox-app .task-chat .chat-head, .main-inbox-app .task-list-page > .chat-head, .main-inbox-app .library-page > .chat-head, .main-inbox-app .schedule-page > .chat-head, .main-inbox-app .usage-dashboard > .chat-head, .main-inbox-app .gadget-history > .chat-head, .main-inbox-app .settings-head, .main-inbox-app .task-detail-bar, .main-inbox-app .workspace .ws-head { padding-left: 60px; min-height: 56px; }
-  .main-inbox-app .task-detail .chat-head { padding-top: 8px; }
+  .main-inbox-app .main > .banner, .main-inbox-app .task-chat .chat-head, .main-inbox-app .task-list-page > .chat-head, .main-inbox-app .library-page > .chat-head, .main-inbox-app .schedule-page > .chat-head, .main-inbox-app .usage-dashboard > .chat-head, .main-inbox-app .gadget-history > .chat-head, .main-inbox-app .settings-head, .main-inbox-app .task-detail .chat-head, .main-inbox-app .workspace .ws-head { padding-left: 60px; min-height: 56px; }
+  /* No room for the words beside the title: the arrow says it, and keeps the name for a screen reader. */
+  .task-detail-bar > button.ghost { justify-content: center; width: 40px; height: 40px; margin-left: 0; padding: 0; color: var(--text); }
+  .task-detail-bar .nav-icon { display: block; }
+  .task-detail-bar span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .main-inbox-app .workspace:not(.fullscreen) { bottom: 0; padding-bottom: var(--safe-bottom); }
   .main-inbox-app .composer { padding-bottom: 12px; }
 }
@@ -3613,24 +3646,20 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
   .file-preview-document .file-preview-text > pre { padding: 18px; }
 }
 
-.task-intro { margin: 8px 4px 10px; font-size: 14px; line-height: 1.65; color: var(--text-dim); overflow-wrap: anywhere; }
+.task-intro { margin: 2px 0 6px; font-size: var(--fs-md); line-height: 1.6; color: var(--text); overflow-wrap: anywhere; }
 .task-messages > * { margin: 0; animation: fade-in var(--dur) var(--ease); }
 @media (prefers-reduced-motion: reduce) { .task-messages > * { animation: none; } }
 .task-messages p { margin: 0; }
-
-.task-question { margin: 8px 0 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); }
-.task-question p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
 
 .file-preview-html-body { overflow: hidden; min-height: 0; }
 .file-preview-document .file-preview-html { height: 100%; min-height: 0; }
 .file-preview-html iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--paper); }
 
 /* Quiet metadata stays readable without competing with the message. */
-.message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 7px; color: var(--text-dim); font-size: 11px; line-height: 1.5; }
+.message-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 7px; color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.5; }
 .msg.user .message-meta { justify-content: flex-end; }
 .message-time, .task-duration { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.task-duration { color: var(--text-dim); font-size: 11px; line-height: 1.5; }
-.task-progress > .task-duration { display: block; margin: 5px 4px; }
+.task-duration { color: var(--text-dim); font-size: var(--fs-xs); line-height: 1.5; }
 
 /* Explicit task references stay attached to the draft, including mobile. */
 .task-reference { display: flex; align-items: center; gap: 8px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: var(--radius-sm); padding: 8px 10px; min-width: 0; }
@@ -3677,7 +3706,8 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
 .form-card.embedded { margin: 10px 0 0; padding: 0; border: 0; background: none; max-width: none; }
 .form-card-title { font-weight: 600; font-size: 14px; }
 .form-card-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.form-card-label { padding: 0; font-size: 12.5px; font-weight: 600; color: var(--text-dim); }
+.form-card-label { padding: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); }
+legend.form-card-label { margin-bottom: 6px; }
 .form-card-required { margin-left: 3px; color: var(--you); }
 .form-card input, .form-card select, .form-card textarea {
   width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius);
@@ -3712,10 +3742,13 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
 .markdown + .ask-block, .ask-block { margin: 10px 0 4px; }
 .ask-block p { margin-top: 8px; }
 .task-question-heading > span { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; font-weight: 700; }
+/* In the waiting card, which already says it waits, the question stands on its own. */
+.task-progress .task-question { margin: 6px 0 8px; border: 0; }
+.task-progress .task-question > p { margin-top: 0; }
 .task-question > p { margin: 10px 0; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
-.task-question-hint { display: block; font-size: 12px; color: var(--text-dim); }
+.task-question-hint { display: block; margin-top: 10px; font-size: 12px; color: var(--text-dim); }
 /* The text a waiting task left before its question, e.g. the draft the question asks about. */
-.task-question-context { margin: 8px 4px 10px; color: var(--text); }
+.task-question-context { margin: 6px 0 10px; color: var(--text); }
 
 .task-list-page, .schedule-page { display:flex; flex-direction:column; height:100%; min-height:0; }
 .task-list-scroll { overflow:auto; padding:20px var(--page-pad) 40px; flex:1; }
@@ -3724,23 +3757,29 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
 .task-list-item:hover,.task-list-item:focus-visible { border-color:color-mix(in srgb, var(--accent) 55%, var(--border)); }
 .task-list-top { display:flex; align-items:flex-start; gap:12px; justify-content:space-between; }
 .task-list-top strong { font-size:15px; font-weight:600; overflow-wrap:anywhere; }
-.task-status-badge { flex:none; border-radius:999px; padding:2px 9px; font-size:11.5px; font-weight:500; line-height:1.6; white-space:nowrap; background:var(--bg-raised); color:var(--text-dim); }
+.task-status-badge { flex:none; border-radius:999px; padding:2px 9px; font-size:var(--fs-xs); font-weight:500; line-height:1.6; white-space:nowrap; background:var(--bg-raised); color:var(--text-dim); }
 .task-status-badge.working { color:var(--accent); background:var(--accent-soft); }
 .task-status-badge.attention { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,transparent); }
 .task-status-badge.done { color:var(--ok); background:color-mix(in srgb,var(--ok) 10%,transparent); }
 .task-status-badge.error { color:var(--error); background:color-mix(in srgb,var(--error) 10%,transparent); }
-.task-list-summary { color:var(--text-dim); font-size:13px; line-height:1.6; margin:10px 0; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
-.task-list-meta { display:flex; gap:12px; align-items:center; font-size:11px; color:var(--text-dim); }
+.task-list-summary { color:var(--text-dim); font-size:var(--fs-md); line-height:1.6; margin:6px 0 10px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+/* What a waiting task asks is what the person reads the row for. */
+.task-list-summary.asks { color:var(--text); }
+.task-list-meta { display:flex; gap:12px; align-items:center; font-size:var(--fs-xs); color:var(--text-dim); }
+.task-list-open { font-size:18px; line-height:1; }
 /* Stop (or set aside) a task from the list: over the row's bottom right, beside the chevron, outside the row's own button. */
 .task-list-row { position:relative; }
-.task-list-end-action { position:absolute; right:36px; bottom:9px; display:flex; gap:6px; padding-left:6px; background:var(--bg-soft); }
+.task-list-end-action { position:absolute; right:38px; bottom:10px; display:flex; gap:8px; padding-left:6px; background:var(--bg-soft); }
+.task-list-end-action button { min-height:var(--control-h-sm); padding:0 10px; font-size:var(--fs-sm); }
+.task-list-end-action button.quiet { border-color:transparent; background:transparent; color:var(--text-dim); }
+.task-list-end-action button.quiet:hover { color:var(--error); background:var(--hover); }
 .task-list-tools { max-width:var(--page-max); margin:0 auto 8px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
 .task-filters { display:flex; gap:6px; flex-wrap:wrap; }
 .task-filter { display:inline-flex; align-items:center; gap:6px; height:var(--control-h-sm); border:1px solid var(--border); background:var(--bg); color:var(--text-dim); border-radius:999px; padding:0 12px; font-size:var(--fs-xs); white-space:nowrap; transition:border-color var(--dur-fast) ease, color var(--dur-fast) ease; }
 .task-filter:hover { border-color:var(--accent); }
 .task-filter[aria-pressed="true"] { color:var(--accent); background:var(--accent-soft); border-color:transparent; }
 .task-filter.attention[aria-pressed="true"] { color:var(--warn); background:color-mix(in srgb,var(--warn) 10%,transparent); }
-.task-filter-count { font-size:11px; opacity:.75; font-variant-numeric:tabular-nums; }
+.task-filter-count { font-size:var(--fs-xs); opacity:.75; font-variant-numeric:tabular-nums; }
 .task-filter:not([aria-pressed="true"]) .task-filter-count.due { color:var(--warn); opacity:1; font-weight:600; }
 .task-search { flex:1 1 180px; min-width:0; max-width:280px; height:var(--control-h-sm); margin-left:auto; border:1px solid var(--border); background:var(--bg-soft); color:var(--text); border-radius:999px; padding:0 14px; font-size:var(--fs-sm); }
 .task-search:focus { outline:none; border-color:var(--accent); }
@@ -3748,9 +3787,36 @@ button.turn-pill:focus-visible { outline: 2px solid currentColor; outline-offset
 .task-group-head { position:sticky; top:-20px; z-index:1; display:flex; align-items:center; gap:8px; margin:0 0 8px; padding:12px 2px 8px; font-size:13px; font-weight:600; color:var(--text-dim); background:var(--bg); }
 .task-group[data-group="attention"] .task-group-head { color:var(--warn); }
 .task-group[data-group="working"] .task-group-head { color:var(--accent); }
-.task-group-count { font-size:11px; font-weight:400; color:var(--text-dim); font-variant-numeric:tabular-nums; }
-.task-tag { border:1px solid var(--border); border-radius:6px; padding:0 6px; line-height:18px; font-size:11px; color:var(--text-dim); }
+.task-group-count { font-size:var(--fs-xs); font-weight:400; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+.task-tag { border:1px solid var(--border); border-radius:6px; padding:0 6px; line-height:18px; font-size:var(--fs-xs); color:var(--text-dim); }
 .task-list-end { min-height:1px; padding:4px 0 16px; text-align:center; }
+/* Touch: what is tapped in the conversation and the list is at least 40px tall, and stands clear of its neighbour. */
+@media (hover: none) and (pointer: coarse) {
+  button.task-summary, div.task-summary { min-height: 44px; padding: 0; }
+  .task-progress { padding: 0 12px 2px 18px; }
+  .task-progress.turn-you { padding-top: 6px; }
+  .task-foot { margin-top: 0; }
+  .task-foot > .task-actions { gap: 8px; }
+  .task-foot button.ghost, .task-foot button.task-reply, .debug-actions button.ghost, .task-supplement button.ghost, .task-actions .feedback-button, .feed-older button, .outgoing-failed button { min-height: 40px; }
+  .task-actions .feedback-button { min-width: 40px; }
+  button.turn-pill { position: relative; }
+  button.turn-pill::after { content: ""; position: absolute; inset: -9px -4px; }
+  .welcome-starters button, .form-card-option { min-height: 40px; }
+  .task-filter, .task-search { height: 40px; }
+  .task-filter { padding: 0 14px; font-size: var(--fs-sm); }
+  .task-list-row.ends > .task-list-item { padding-bottom: 20px; }
+  .task-list-end-action { bottom: 8px; }
+  .task-progress .task-retry { margin-bottom: 8px; }
+  .task-list-end-action button { min-height: 40px; }
+  .svg-actions button, .photo-compare-bar button, .share-card-actions > :is(a, button) { min-height: 40px; padding-inline: 14px; }
+  .file-card-download, .markdown .media-card-download { display: inline-flex; align-items: center; min-height: 40px; }
+  .product-card .product-link { padding-block: 9px; }
+  .support-dialog .check-row { align-items: center; min-height: 40px; margin: 4px 0; }
+  .support-dialog .check-row input { width: 20px; height: 20px; margin: 0; }
+  .markdown .code-copy { min-width: 40px; height: 40px; }
+  .task-chat > .banner button { min-height: 40px; padding-inline: 8px; }
+  .support-actions button { min-height: 44px; }
+}
 /* The files page: the main session's files as cards, each with the message it came from; pictures as a grid. */
 .library-page { display:flex; flex-direction:column; height:100%; min-height:0; }
 .library-list, .library-grid { list-style:none; margin:0 auto 16px; padding:0; max-width:var(--page-max); }
@@ -4153,13 +4219,13 @@ button.clawpage-version-restore.danger { background:var(--error); border-color:v
   text-align: left;
   font: inherit;
   color: var(--text);
-  background: var(--bg);
-  border: 1px dashed color-mix(in srgb, var(--text-dim) 55%, var(--border));
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
   border-radius: 12px;
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
 }
-.choice:hover:not(:disabled) { border-color: var(--accent); border-style: solid; }
+.choice:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
 .choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .choice:disabled { cursor: default; opacity: 0.55; }
 .choice.picked {
@@ -4752,7 +4818,7 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 .vault-script .link { margin-left: 6px; }
 .vault-value { min-width: 0; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 14px; }
 .schedule-badge {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   padding: 2px 8px;
   border-radius: 20px;
   color: var(--accent);
@@ -4988,6 +5054,7 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 @media (min-width: 901px) {
   /* The conversation reads in the same centred column as the input card below it. */
   .task-feed, .task-detail .chat-scroll { padding-inline: max(24px, calc((100% - 860px) / 2)); }
+  .needs-you { left: max(20px, calc((100% - 860px) / 2 - 4px)); }
   /* A floating input card on wide screens: lifted off the page, centred, its controls inside. */
   .composer {
     position: relative; width: min(860px, calc(100% - 48px)); margin: 4px auto 20px; padding: 8px 10px; gap: 6px;
@@ -5162,14 +5229,13 @@ button.map-card-switch { flex: 0 0 auto; padding: 4px 10px; }
 .support-request { border-top:1px solid var(--border); padding:20px 0; }
 .support-request pre { max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
 .support-note { white-space:pre-wrap; overflow-wrap:anywhere; }
-/* Quiet on purpose: a small dim link after the reply's actions, not a button among them. */
 /* 👍 / 👎 on a reply: quiet at the end of the row; a vote given stays only a little stronger. */
 .task-actions .message-feedback { display: inline-flex; gap: 2px; }
 .task-actions .feedback-button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-dim); opacity: .6; }
 .task-actions .feedback-button:hover, .task-actions .feedback-button:focus-visible { opacity: 1; }
 .task-actions .feedback-button[aria-pressed="true"] { opacity: .9; color: var(--text); }
 .task-actions .feedback-button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 18%, transparent); }
-.support-dialog .check-row { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0 8px; font-size: 14px; line-height: 1.5; }
+.support-dialog .check-row { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; font-size: 14px; line-height: 1.5; }
 .support-dialog .check-row input { flex: none; width: auto; margin-top: 3px; }
 .support-dialog .support-kind { border: 0; margin: 0 0 4px; padding: 0; }
 .support-dialog .support-kind legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--text-dim); }

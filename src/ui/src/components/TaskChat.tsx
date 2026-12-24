@@ -563,7 +563,6 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
           {/* What the executor wrote before its question (a draft to review, what it found so far): the question is about it. */}
           {t.status === "needs_input" && t.result && <div className="task-question-context"><MessagePreview title={t.title}><Markdown source={t.result} onOpenLink={onOpenLink} onOpenFile={setPreview}/><MessageFileCards text={t.result} onOpen={setPreview} onOpenLink={onOpenLink}/></MessagePreview></div>}
           {t.status === "needs_input" && t.clarification && <div className="task-question" role="status" aria-label={i18n.feed.question.label}>
-            <div className="task-question-heading"><span aria-hidden="true">?</span><strong>{i18n.feed.question.label}</strong></div>
             <p>{t.clarification}</p>
             {t.form ? <FormCard spec={t.form} embedded sent={choosing[`${t.id}:${t.revision}`] ?? null} onSubmit={text => void choose(t, text)}/>
               : t.options?.length ? <ChoiceList options={t.options} chosen={choosing[`${t.id}:${t.revision}`] ?? null} onChoose={option => void choose(t, option)}/> : null}
@@ -574,9 +573,18 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
           {ownsBrowser(t) && <><VaultPrompt task={t}/><TaskBrowser task={t} onReveal={onRevealBrowser}/></>}
           {t.userBrowser && !t.mergedInto && !terminal.has(t.status) && <TaskUserBrowser task={t}/>}
           {t.phone && !t.mergedInto && ["needs_input", "queued", "running", "stopping"].includes(t.status) && <TaskPhone task={t} onDone={() => void choose(t, i18n.feed.phoneDone)}/>}
-          <TaskDuration task={t} now={now}/>
-          {t.error && <p className="tiny">{t.error}</p>}
-          <div className="task-actions"><button className="ghost tiny" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}>{i18n.feed.actions.quote}</button>{t.status === "planning_failed" ? <button className="ghost tiny" onClick={() => void act(() => api.retryTaskPlanning(t.id))}>{i18n.feed.actions.retryPlanning}</button> : t.status === "blocked" ? null : <button className="ghost tiny" disabled={t.status === "stopping"} onClick={() => void act(() => api.stopTask(t.id))}>{i18n.feed.actions.stop}</button>}</div>
+          {t.error && <p className="task-intro">{t.error}</p>}
+          <div className="task-foot">
+            <div className="task-actions">
+              {/* The person's move: answering leads, filled unless the card already holds the answers to tap. */}
+              {t.approvals ? <button className="primary task-reply" onClick={() => onDetails(t)}>{i18n.feed.actions.review}</button>
+                : ["needs_input", "blocked"].includes(t.status) ? <button className={t.form || t.options?.length ? "ghost" : "primary task-reply"} onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.replyLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.reply}</button>
+                : t.status === "planning_failed" ? <button className="ghost task-retry" onClick={() => void act(() => api.retryTaskPlanning(t.id))}><NavIcon name="retry"/>{i18n.feed.actions.retryPlanning}</button> : null}
+              {!["needs_input", "blocked"].includes(t.status) && <button className="ghost" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.quote}</button>}
+              {!["planning_failed", "blocked"].includes(t.status) && <button className="ghost task-stop" disabled={t.status === "stopping"} onClick={() => void act(() => api.stopTask(t.id))}><NavIcon name="stop"/>{i18n.feed.actions.stop}</button>}
+            </div>
+            <TaskDuration task={t} now={now}/>
+          </div>
         </div>;
     };
     /** 👍 / 👎 the person gave each reply (src/control/feedback.ts); a 👎 asks what was wrong, and offers to report it. */
@@ -642,21 +650,20 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         <MessagePreview title={t.title}><Markdown source={t.result || (t.status === "completed" ? i18n.feed.report.noResult : t.error || labels[t.status] || t.status)} onOpenLink={onOpenLink} onOpenFile={setPreview} choices={{ onChoose: option => void choose(t, option), chosen: choosing[`${t.id}:${t.revision}`] ?? replyTo(t)?.text ?? null }}/>{t.result && <MessageFileCards text={t.result} onOpen={setPreview} onOpenLink={onOpenLink}/>}{t.error && t.result && <p className="error">{t.error}</p>}{t.schedule?.autoPaused && <p className="schedule-paused-note" role="note">{i18n.feed.schedulePaused(t.schedule.autoPaused)}</p>}</MessagePreview>
         {ownsBrowser(t) && <><VaultPrompt task={t}/><TaskBrowser task={t} onReveal={onRevealBrowser}/></>}
         {t.userBrowser && !t.mergedInto && <TaskUserBrowser task={t}/>}
-        <div className="message-meta"><MessageTime at={t.completedAt} now={now}/><TaskDuration task={t} now={now}/></div>
-        <div className="task-actions">
+        <div className="task-foot"><div className="task-actions">
           {/* Until something follows it up: a retry (or any reply) then carries the task on. */}
-          {t.status === "failed" && !replyTo(t) && <button className="ghost tiny task-retry" disabled={!!choosing[`${t.id}:${t.revision}`]} onClick={() => void retryTask(t)} aria-label={i18n.feed.actions.retryLabel(t.title)}>{i18n.feed.actions.retry}</button>}
-          <button className="ghost tiny" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}>{i18n.feed.actions.quote}</button><button className="ghost tiny" onClick={() => onDetails(t)}>{i18n.feed.actions.details}</button>
+          {t.status === "failed" && !replyTo(t) && <button className="ghost task-retry" disabled={!!choosing[`${t.id}:${t.revision}`]} onClick={() => void retryTask(t)} aria-label={i18n.feed.actions.retryLabel(t.title)}><NavIcon name="retry"/>{i18n.feed.actions.retry}</button>}
+          <button className="ghost" onClick={() => quoteTask(t)} aria-label={i18n.feed.actions.quoteLabel(t.title)}><NavIcon name="reply"/>{i18n.feed.actions.quote}</button><button className="ghost" onClick={() => onDetails(t)}><NavIcon name="tasks"/>{i18n.feed.actions.details}</button>
           {/* Out of the way at the end of the row; 👎 also leads to reporting the reply, if the person wants. */}
           {t.result && !t.support && <span className="message-feedback">
             <button className="feedback-button" aria-pressed={ratings[t.id] === "up"} aria-label={i18n.feed.actions.helpful} title={i18n.feed.actions.helpful} onClick={() => vote(t, "up")}><ThumbIcon down={false}/></button>
             <button className="feedback-button" aria-pressed={ratings[t.id] === "down"} aria-label={i18n.feed.actions.notHelpful} title={i18n.feed.actions.notHelpful} onClick={() => vote(t, "down")}><ThumbIcon down/></button>
           </span>}
-        </div>
+        </div><div className="message-meta"><MessageTime at={t.completedAt} now={now}/><TaskDuration task={t} now={now}/></div></div>
       </article> : <div className={`task-entry${adopted.current.has(t.id) ? " adopted" : ""}`} key={t.id} data-task-id={t.id} data-at={at}>
         {t.schedule ? <div className="schedule-run-note" role="note">{i18n.feed.scheduleRun(t.schedule.title, t.schedule.rule)}<MessageTime at={t.createdAt} now={now}/></div> : t.support ? <div className="schedule-run-note" role="note">{i18n.feed.supportNote}<MessageTime at={t.createdAt} now={now}/></div> : t.handBack ? <div className="schedule-run-note" role="note">{i18n.feed.handBackNote}<MessageTime at={t.createdAt} now={now}/></div> : <article className="msg user"><MessagePreview title={i18n.feed.userMessage} user>{t.relatedTaskId && <small className="muted">{i18n.feed.quoted(t.relatedTaskTitle ?? tasks.find(task => task.id === t.relatedTaskId)?.title ?? i18n.feed.earlierTask)}</small>}<p>{t.text}</p>{t.attachments.length > 0 && <AttachmentCards attachments={t.attachments} onOpen={setPreview}/>}<div className="message-meta"><MessageTime at={t.createdAt} now={now}/></div></MessagePreview></article>}
-        {t.mergedInto && <div className="task-supplement"><button className="ghost tiny" onClick={() => onDetails(t)}>{(t.status === "merged" ? i18n.feed.supplement.merged : t.status === "merging" || t.status === "steering" ? i18n.feed.supplement.merging : t.status === "interrupted" ? i18n.feed.supplement.cancelled : i18n.feed.supplement.check)(t.mergedTitle ?? "")}</button>{t.waitReason && <p className="tiny">{t.waitReason.message}</p>}{t.error && <p className="tiny error">{t.error}</p>}</div>}
-        {debug && <div className="task-actions debug-actions"><button className="ghost tiny" onClick={() => setDispatchLogFor(t.id)} aria-label={i18n.feed.actions.dispatchLogLabel(t.title)}>{i18n.feed.actions.dispatchLog}</button></div>}
+        {t.mergedInto && <div className="task-supplement"><button className="ghost" onClick={() => onDetails(t)}>{(t.status === "merged" ? i18n.feed.supplement.merged : t.status === "merging" || t.status === "steering" ? i18n.feed.supplement.merging : t.status === "interrupted" ? i18n.feed.supplement.cancelled : i18n.feed.supplement.check)(t.mergedTitle ?? "")}</button>{t.waitReason && <p className="tiny">{t.waitReason.message}</p>}{t.error && <p className="tiny error">{t.error}</p>}</div>}
+        {debug && <div className="task-actions debug-actions"><button className="ghost" onClick={() => setDispatchLogFor(t.id)} aria-label={i18n.feed.actions.dispatchLogLabel(t.title)}>{i18n.feed.actions.dispatchLog}</button></div>}
         {progressAt.get(t.id) && renderProgress(progressAt.get(t.id)!)}
       </div>;
       })}

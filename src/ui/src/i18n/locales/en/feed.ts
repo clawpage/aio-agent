@@ -42,6 +42,7 @@ export const feed: typeof zh = {
   phoneDone: "I've finished on the phone. Please continue.",
   actions: {
     quote: "Quote task",
+    reply: "Reply", replyLabel: (title: string) => `Reply to task: ${title}`, review: "Review and confirm",
     helpful: "Helpful", notHelpful: "Not helpful", quoteLabel: (title: string) => `Quote task: ${title}`,
     retryPlanning: "Retry assignment",
     retry: "Retry",

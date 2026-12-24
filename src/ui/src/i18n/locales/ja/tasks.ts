@@ -9,6 +9,7 @@ export const tasks: typeof zh = {
     reconnectBanner: '接続が戻るとタスクのステータスが自動で更新されます。',
     emptyTitle: 'まだタスクはありません',
     emptyBody: 'メインチャットで頼みごとをすると、ここに表示されます。',
+    start: '最初の頼みごとをする',
     filterGroup: 'ステータスで絞り込み',
     search: 'タスクを検索',
     noMatchTitle: '条件に合うタスクはありません',

@@ -8,6 +8,7 @@ export const tasks: typeof zh = {
     reconnectBanner: "連線恢復後自動更新任務狀態。",
     emptyTitle: "還沒有任務",
     emptyBody: "在主對話交代事情後，就會顯示在這裡。",
+    start: "交代第一件事",
     filterGroup: "依狀態篩選",
     search: "搜尋任務",
     noMatchTitle: "沒有符合條件的任務",

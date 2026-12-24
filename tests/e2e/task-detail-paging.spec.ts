@@ -9,7 +9,7 @@ function turn(n: number) {
   const ev = (k: number, type: string, payload: Record<string, unknown>) => ({ id: n * 10 + k, type, turnId: `t${n}`, createdAt: at + n * 1000 + k, payload });
   return [
     ev(0, "turn.queued", { turnId: `t${n}`, text: `第 ${n} 轮要求` }),
-    ev(1, "item/completed", { item: { id: `m${n}`, type: "agentMessage", text: `第 ${n} 轮回答。\n\n${"这一段写得比较长，好让过程需要滚动。".repeat(60)}` } }),
+    ev(1, "item/completed", { item: { id: `m${n}`, type: "agentMessage", text: `第 ${n} 轮回答。\n\n${"这一段写得比较长，好让过程需要滚动。".repeat(75)}` } }),
     ev(2, "turn.finished", {}),
   ];
 }
@@ -40,9 +40,9 @@ test("a task's process opens at its latest turns, then reads older ones as the t
   const detail = page.locator(".task-detail");
   const scroller = detail.locator(".chat-scroll");
 
-  // Until the history is here: loading, never the "start a conversation" empty state.
+  // Until the history is here: loading, never the "no steps recorded" empty state.
   await expect(detail.locator(".feed-loading")).toBeVisible();
-  await expect(detail.getByText("开始新的对话")).toHaveCount(0);
+  await expect(detail.getByText("没有过程记录")).toHaveCount(0);
   release();
 
   // The latest turn at the bottom; the stream carries on from the last event read.

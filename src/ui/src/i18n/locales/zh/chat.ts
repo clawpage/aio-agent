@@ -12,6 +12,8 @@ export const chat = {
     loading: "正在加载更早的过程…",
     retry: "更早的过程没加载出来，点此重试",
   },
+  /** A task whose steps were not recorded, opened from the feed or the list. */
+  noProcess: { title: "没有过程记录", body: "这个任务没有留下执行过程，它的结果在主会话里。" },
   empty: {
     title: "开始新的对话",
     body: "这是一个常驻的 Codex 智能体，运行在你自己的 AIO 沙箱里。它可以读写沙箱文件、运行命令、操作真实浏览器并查看桌面。",

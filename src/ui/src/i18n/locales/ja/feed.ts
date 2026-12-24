@@ -42,6 +42,7 @@ export const feed: typeof zh = {
   phoneDone: 'スマートフォンでの操作が終わりました。続けてください。',
   actions: {
     quote: 'タスクを引用',
+    reply: '返信', replyLabel: (title: string) => `タスクに返信：${title}`, review: '内容を確認',
     helpful: '役に立った', notHelpful: '役に立たなかった', quoteLabel: (title: string) => `タスクを引用：${title}`,
     retryPlanning: '振り分けを再試行',
     retry: '再試行',
