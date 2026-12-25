@@ -16,6 +16,7 @@ import { testConfig } from "../helpers/harness.js";
  * while no control plane is attached).
  */
 const FAKE_CODEX = String.raw`
+process.on("SIGTERM", () => setTimeout(() => process.exit(0), 400));
 let buf = "", inits = 0; const answered = [];
 const out = (m) => process.stdout.write(JSON.stringify(m) + "\n");
 process.stdin.setEncoding("utf8");
@@ -190,10 +191,13 @@ it("lets the next control plane's session join the same Codex, and rejoins it wh
   expect(moved.s.reattached).toBe(true);
   expect(moved.s.stale).toBe(true);
   expect(moved.s.restartIdle()).toBe(true);
-  await waitUntil(() => attached!.exitCode !== null || attached!.signalCode !== null);
+  // The next message comes at once, while the old Codex is still stopping: it must not land on that one.
   await moved.s.start();
+  await moved.s.listModels();
   expect(moved.s.reattached).toBe(false);
   expect(moved.s.stale).toBe(false);
+  await new Promise((r) => setTimeout(r, 600));
+  expect(moved.s.ready).toBe(true);
   moved.s.restartIdle();
 });
 

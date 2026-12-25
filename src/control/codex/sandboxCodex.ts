@@ -33,6 +33,8 @@ export function modelServiceFailed(info: unknown): boolean {
 /** After the connection to a bridged Codex breaks, how long to keep joining it again (sandboxd may be restarting). */
 const REJOIN_FOR_MS = 60_000;
 const REJOIN_EVERY_MS = 1_000;
+/** How long a Codex told to stop may take before it is given up on. */
+const RETIRE_MS = 15_000;
 
 export interface SandboxAccount {
   email: string | null;
@@ -106,6 +108,8 @@ export class SandboxCodexSession {
   #account: SandboxAccount | null = null;
   #lastError: string | null = null;
   #retired: JsonRpcPeer | null = null;
+  /** Settles once the Codex told to stop under the bridge is gone: joined before that, it would die under the next turn. */
+  #retiring: Promise<void> = Promise.resolve();
   /** Dispatcher, title and maintainer runs in progress, from before their thread exists. */
   #auxRunning = 0;
   #onHello: ((hello: BridgeHello) => void) | null = null;
@@ -194,6 +198,7 @@ export class SandboxCodexSession {
     const secretEnv = this.#bridge?.providerEnv();
     this.#reattached = false;
     this.#stale = false;
+    await this.#retiring;
     const peer = this.reattaches ? await this.#attachBridge(extraConfig, secretEnv ?? {}) : this.#wire(new JsonRpcPeer(this.#container.spawnCodexAppServer(extraConfig, secretEnv), "sandbox-codex"));
 
     try {
@@ -880,9 +885,14 @@ export class SandboxCodexSession {
     if (this.#auxRunning || this.#threadSubscribers.size || this.#pendingRequests.size) return false;
     this.#retired = peer;
     this.#peer = null;
-    // Under the bridge, closing only detaches: the bridge is told to stop Codex.
-    if (this.reattaches) peer.notify("aio/bridge/retire");
-    peer.close();
+    // Under the bridge, closing only detaches: the bridge is told to stop Codex, and hangs up once it has.
+    if (this.reattaches) {
+      this.#retiring = new Promise((resolve) => {
+        const timer = setTimeout(() => { peer.close(); resolve(); }, RETIRE_MS);
+        peer.once("closed", () => { clearTimeout(timer); resolve(); });
+      });
+      peer.notify("aio/bridge/retire");
+    } else peer.close();
     this.#stale = false;
     this.#log.info("sandbox codex restarted for a new tool policy");
     return true;
