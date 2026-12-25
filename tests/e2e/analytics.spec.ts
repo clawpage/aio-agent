@@ -81,103 +81,108 @@ async function open(page: Page, report: (days: number) => AnalyticsReport, mobil
 const settle = (page: Page) => page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished)));
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
-test('the owner reads the redesigned dashboard: overview with changes, trends, funnel, retention, features, platforms, quality and accounts', async ({ page }, info) => {
+test('the owner reads the dashboard one tab at a time, each opening at what matters', async ({ page }, info) => {
   const mobile = info.project.name.startsWith('mobile');
   const { reported, asked, setFailUsage } = await open(page, full, mobile);
   expect(new URL(page.url()).pathname).toBe('/u/owner/analytics');
+  const go = async (name: string) => { await page.getByRole('tab', { name, exact: true }).click(); await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible(); };
+  const drawn = (n: number) => expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(n);
+  const methods = page.locator('.dash-method');
+  await expect(page.getByRole('tab')).toHaveText(['概览', '增长', '使用', '质量', '账号']);
 
-  // Overview: each figure with its change against the period before.
+  // Overview: four figures with their change against the period before, two charts, the rest folded.
   const kpis = page.locator('.dash-kpis');
   const tile = (label: string) => kpis.locator('.dash-kpi', { has: page.getByText(label, { exact: true }) });
+  await expect(kpis.locator('.dash-kpi')).toHaveCount(4);
   await expect(tile('活跃账号')).toContainText('9'); await expect(tile('活跃账号').locator('.dash-delta.good')).toHaveText('▲ 50%');
-  await expect(tile('活跃账号')).toContainText('今日 4 · 7 天 7 · 30 天 9');
-  await expect(tile('完成率')).toContainText('75%'); await expect(tile('完成率').locator('.dash-delta.good')).toHaveText('▲ 6.3 个百分点');
-  // Shorter is better: a faster median is good news.
-  await expect(tile('完成耗时中位数')).toContainText('3.5分钟'); await expect(tile('完成耗时中位数').locator('.dash-delta.good')).toHaveText('▼ 30%');
+  await expect(tile('活跃账号')).toContainText('今日 4');
   await expect(tile('新注册').locator('.dash-delta')).toHaveText('持平');
-  await expect(tile('会话')).toContainText('人均 7.1 次 · 人均活跃 20 天');
-  // 30 days × (100 + 10 + 2,000,000 + 10) tokens, short with the exact figure on hover.
-  await expect(tile('token')).toContainText('6000.4万'); await expect(kpis.locator('[title="60,003,600"]')).toBeVisible();
-  // The cost at list prices adds up the priced accounts; the table shows each one's, and a member's share of today's tokens.
-  await expect(tile('token')).toContainText('估算费用 US$120');
-  // One table for accounts and their tokens: no separate token table next to it.
-  await expect(page.locator('.dash-tokens')).toHaveCount(0);
-  const yzmy = page.locator('.dash-accounts tbody tr').filter({ hasText: /^yzmy/ });
-  await expect(yzmy).toContainText('US$120'); await expect(yzmy).toContainText('37%');
-  const owner = page.locator('.dash-accounts tbody tr').filter({ hasText: /^owner/ });
-  // Columns after the account: last seen … completion, tokens, cost, quota, platforms, model.
-  await expect(owner).toContainText('未定价'); await expect(owner.locator('td').nth(7)).toHaveText('—');
-  // Nothing says which build of the console people run, nor the dashboard's own timezone and refresh rhythm.
-  await expect(page.locator('.usage-body')).not.toContainText('0.1.0'); await expect(page.locator('.dash-updated')).toHaveText('更新于 14:00');
-  await expect(kpis.locator('.dash-kpi')).toHaveCount(8);
+  await expect(tile('任务')).toContainText('40'); await expect(tile('任务')).toContainText('完成率 75% · 失败 4');
+  // The cost at list prices adds up the priced accounts; 30 days × (100 + 10 + 2,000,000 + 10) tokens, exact on hover.
+  await expect(tile('估算费用')).toContainText('US$120'); await expect(tile('估算费用')).toContainText('6000.4万 token'); await expect(kpis.locator('[title="60,003,600"]')).toBeVisible();
+  await expect(page.locator('.usage-dashboard')).toContainText('更新于 14:00');
+  await drawn(2);
+  for (const name of ['活跃账号 · 每日图表', '任务结果 · 每日图表']) await expect(page.getByRole('img', { name })).toBeVisible();
+  expect(await page.locator('.dash-chart canvas').first().evaluate(c => (c as HTMLCanvasElement).width)).toBeGreaterThan(100);
+  await expect(page.locator('details[open]')).toHaveCount(0); await expect(methods).toHaveCount(1);
+  // The active figure still opens who was here today.
+  await page.getByRole('button', { name: /活跃账号/ }).click();
+  const dialog = page.getByRole('dialog', { name: '今日活跃账号 · 4' });
+  await expect(dialog.locator('li')).toHaveCount(4); await settle(page);
+  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
 
-  // The four daily charts are drawn on canvas by the shared ECharts renderer.
-  const charts = page.locator('.dash-chart');
-  await expect(charts).toHaveCount(4);
-  await expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(4);
-  for (const name of ['活跃账号 · 每日图表', '任务结果 · 每日图表', '新注册 · 每日图表', '每日 token · 每日图表']) await expect(page.getByRole('img', { name })).toBeVisible();
-  for (const i of [0, 1, 2, 3]) expect(await charts.nth(i).locator('canvas').first().evaluate(c => (c as HTMLCanvasElement).width)).toBeGreaterThan(100);
-  await expect(charts.nth(1).locator('.dash-legend')).toContainText('完成'); await expect(charts.nth(1).locator('.dash-legend')).toContainText('失败');
-  await expect(charts.nth(0).locator('.dash-legend')).toContainText('近 7 天活跃');
-
-  // Activation: each step against the one before, the return steps against the accounts old enough.
+  // Growth. Each step against the one before, the return steps against the accounts old enough.
+  await go('增长'); await drawn(1);
   const funnel = page.locator('.dash-funnel li');
   await expect(funnel).toHaveCount(6);
-  await expect(funnel.nth(1)).toContainText('上一步的 40%');
-  await expect(funnel.nth(2)).toContainText('上一步的 75% · 占注册 75%');
-  await expect(funnel.nth(4)).toContainText('满期 7 人中 43%');
+  await expect(funnel.nth(1)).toContainText('上一步的 40%'); await expect(funnel.nth(4)).toContainText('满期 7 人中 43%');
   // Retention: newest week first; a week too young says so.
   const cohorts = page.locator('.dash-retention tbody tr');
   await expect(cohorts).toHaveCount(3);
   await expect(cohorts.first()).toContainText('10-12 当周'); await expect(cohorts.first()).toContainText('未满期');
   await expect(cohorts.nth(2)).toContainText('67%');
 
-  // Features by accounts using them, unused ones on one line; welcome cards by their own titles.
-  const features = page.locator('section[aria-labelledby="dash-features"] .dash-bars li');
-  await expect(features.first()).toContainText('手动提交任务'); await expect(features.first()).toContainText('8'); await expect(features.first()).toContainText('占活跃 89% · 30 次 · ▲ 33%');
-  await expect(page.locator('.dash-unused')).toContainText('本期未使用'); await expect(page.locator('.dash-unused')).toContainText('开启通知');
-  await expect(page.locator('.dash-chips').first()).toContainText('Clawpages 小程序'); await expect(page.locator('.dash-chips').first()).toContainText('帮我盯价格');
-  // Quality: the outcome split and the signals.
-  await expect(page.locator('section[aria-labelledby="dash-quality"]')).toContainText('完成 30（75%）');
-  await expect(page.locator('.dash-stats')).toContainText('42分钟');
-  // Opening speed per platform: how often from the saved page, and each step's median / P90.
-  const boot = page.locator('.dash-boot tbody tr').first();
-  await expect(boot).toContainText('iOS App'); await expect(boot).toContainText('75%'); await expect(boot).toContainText('2.8 / 5.6');
-  // Browser restores that failed: whose, and at what step.
-  await expect(page.locator('.dash-restore-detail')).toContainText('cr 2、yzmy 1');
-  await expect(page.locator('.dash-restore-detail')).toContainText('浏览器 MCP 未就绪 2、超时 1');
+  // Usage: the most used features; the others, the unused and the welcome cards on demand.
+  await go('使用');
+  const features = page.locator('section[aria-labelledby="dash-features"]');
+  await expect(features.locator('.dash-bars li')).toHaveCount(8);
+  await expect(features.locator('.dash-bars li').first()).toHaveText('手动提交任务▲ 33%8');
+  await expect(page.locator('.dash-unused, .dash-chips')).toHaveCount(0);
+  await features.getByRole('button', { name: /^显示全部/ }).click();
+  await expect(features.locator('.dash-bars li')).toHaveCount(12);
+  await expect(page.locator('.dash-unused')).toContainText('开启通知');
+  await expect(page.locator('.dash-chips')).toContainText('Clawpages 小程序'); await expect(page.locator('.dash-chips')).toContainText('帮我盯价格');
+  await features.getByRole('button', { name: '收起' }).click(); await expect(features.locator('.dash-bars li')).toHaveCount(8);
+  await expect(page.getByRole('tabpanel')).toContainText('人均 7.1 次 · 人均活跃 20 天');
 
-  // Accounts: latest first, sortable and searchable, with tokens from the usage report.
+  // Quality: the outcome split, three figures, and only the signals that happened.
+  await go('质量');
+  await expect(page.locator('section[aria-labelledby="dash-quality"]')).toContainText('完成 30（75%）');
+  const stats = page.locator('.dash-stats');
+  await expect(stats).toContainText('▲ 6.3 个百分点'); await expect(stats).toContainText('42分钟');
+  // Shorter is better: a faster median is good news.
+  await expect(stats.locator('.dash-delta.good', { hasText: '▼ 30%' })).toBeVisible();
+  await expect(page.locator('.dash-signals div')).toHaveCount(6);
+  await expect(page.locator('.dash-restore-detail')).toContainText('cr 2、yzmy 1'); await expect(page.locator('.dash-restore-detail')).toContainText('浏览器 MCP 未就绪 2、超时 1');
+  const boot = page.locator('.dash-boot');
+  await expect(boot.locator('thead th')).toHaveText(['平台', '打开次数', '对话流', '开屏收起']); await expect(boot.locator('tbody tr').first()).toContainText('2.8 / 5.6');
+  await page.getByRole('button', { name: '显示各步耗时' }).click(); await expect(boot.locator('thead th')).toHaveCount(8); await expect(boot).toContainText('75%');
+
+  // Accounts: latest first, sortable and searchable, with tokens and cost in the same table.
+  await go('账号'); await drawn(1);
+  await expect(page.locator('.dash-tokens')).toHaveCount(0);
   const rows = page.locator('.dash-accounts tbody tr');
-  await expect(rows).toHaveCount(3);
-  await expect(rows.first()).toContainText('yzmy');
+  await expect(rows).toHaveCount(3); await expect(rows.first()).toContainText('yzmy');
+  await expect(rows.first()).toContainText('US$120'); await expect(rows.first()).toContainText('37%'); await expect(rows.first()).toContainText('6000');
+  await expect(rows.nth(1)).toContainText('未定价');
+  await expect(page.locator('.dash-accounts thead th')).toHaveCount(7);
+  // A phone's short table fits without scrolling sideways and still says what each account costs.
+  if (mobile) { await page.setViewportSize({ width: 360, height: 844 }); await expect(page.getByRole('button', { name: '按token排序' })).toBeHidden(); }
+  await rows.first().scrollIntoViewIfNeeded(); await expect(rows.first().getByText('US$120')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: '更多列' }).click();
+  await expect(page.locator('.dash-accounts thead th')).toHaveCount(11); await expect(rows.first()).toContainText('claude-sonnet-5.5');
+  expect(await overflow(page)).toBeLessThanOrEqual(1);
+  await page.getByRole('button', { name: '精简列' }).click();
   await page.getByRole('button', { name: '按任务排序' }).click();
   await expect(rows.first()).toContainText('owner'); await expect(rows.first()).toContainText('90%');
   await page.getByRole('button', { name: '按任务排序' }).click();
   await expect(rows.first()).toContainText('cr'); await expect(rows.first()).toContainText('无近期活动');
   await page.getByRole('searchbox', { name: '搜索账号' }).fill('yz');
   await expect(rows).toHaveCount(1); await expect(page.getByText('1 / 3 个账号')).toBeVisible();
-  await expect(rows.first()).toContainText('6000');
-  await page.getByRole('searchbox', { name: '搜索账号' }).fill('');
-
-  // The active-today figure still opens who it counts.
-  await page.getByRole('button', { name: /今日活跃/ }).click();
-  const dialog = page.getByRole('dialog', { name: '今日活跃账号 · 4' });
-  await expect(dialog.locator('li')).toHaveCount(4); await settle(page);
-  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
 
   // A failing source keeps the rest and says what is stale.
+  await go('概览');
   setFailUsage(true); await page.getByRole('button', { name: '刷新看板' }).click();
   await expect(page.getByRole('alert')).toContainText('暂时无法读取'); await expect(tile('活跃账号')).toContainText('9');
   setFailUsage(false); await page.getByRole('button', { name: '刷新看板' }).click(); await expect(page.getByRole('alert')).toHaveCount(0);
 
-  // One range above everything.
+  // One range for every tab, kept when moving between them.
   await page.getByRole('radio', { name: '近 7 天' }).click();
   await expect(page.getByRole('radio', { name: '近 7 天' })).toHaveAttribute('aria-checked', 'true');
   await expect(tile('新注册')).toContainText('3'); await expect(tile('新注册').locator('.dash-delta.bad')).toHaveText('▼ 63%');
   expect(asked).toContain(7);
-  await expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(4);
-  await page.getByRole('radio', { name: '近 30 天' }).click(); await expect(tile('新注册').locator('.dash-delta')).toHaveText('持平');
+  await go('增长'); await expect(page.getByRole('radio', { name: '近 7 天' })).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('radio', { name: '近 30 天' }).click();
 
   await expect.poll(() => reported.some(e => e.name === 'page_view' && e.props?.view === 'analytics')).toBe(true);
   expect(reported.find(e => e.name === 'app_open')).toMatchObject({ platform: 'web', props: { lang: 'zh-CN', ui: expect.stringMatching(/^\d+\.\d+\.\d+/) } });
@@ -186,27 +191,39 @@ test('the owner reads the redesigned dashboard: overview with changes, trends, f
     await page.evaluate(t => { document.documentElement.dataset.theme = t; }, theme);
     for (const width of mobile ? [390, 360] : [1440]) {
       await page.setViewportSize({ width, height: mobile ? 844 : 900 });
-      await expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(4);
-      expect(await overflow(page)).toBeLessThanOrEqual(1);
-      const body = page.locator('.usage-body');
-      const height = await body.evaluate(el => el.scrollHeight);
-      for (let i = 0, top = 0; top < height && i < 8; i++, top += mobile ? 760 : 820) {
-        await body.evaluate((el, y) => { el.scrollTop = y; }, top);
+      for (const [i, name] of ['概览', '增长', '使用', '质量', '账号'].entries()) {
+        await go(name);
+        await expect(page.locator('.dash-canvas:not([data-state="ready"])')).toHaveCount(0);
+        expect(await overflow(page)).toBeLessThanOrEqual(1);
+        // Every tab is in reach without scrolling the row of tabs.
+        expect(await page.locator('.dash-tabs').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
         await page.waitForTimeout(150);
         await page.screenshot({ path: info.outputPath(`dashboard-${theme}-${width}-${i}.png`) });
       }
-      await body.evaluate(el => { el.scrollTop = 0; });
     }
   }
+});
+
+test('many accounts open at the first eight, with the rest one tap away', async ({ page }, info) => {
+  const many = (days: number): AnalyticsReport => { const r = full(days); return { ...r, accounts: Array.from({ length: 40 }, (_, i) => ({ ...r.accounts![1]!, id: `m${i}`, username: `member${i}`, tasks: i })) }; };
+  await open(page, many, info.project.name.startsWith('mobile'));
+  await page.getByRole('tab', { name: '账号', exact: true }).click();
+  const rows = page.locator('.dash-accounts tbody tr');
+  await expect(rows).toHaveCount(8);
+  // Search and sorting go over all of them, not only the ones shown.
+  await page.getByRole('button', { name: '按任务排序' }).click(); await expect(rows.first()).toContainText('member39');
+  await page.getByRole('button', { name: '显示全部 40 个账号' }).click(); await expect(rows).toHaveCount(40);
 });
 
 test('an older control plane gets the basic figures and a note, without the new sections', async ({ page }, info) => {
   await open(page, basic, info.project.name.startsWith('mobile'));
   await expect(page.getByText(/控制面版本较旧/)).toBeVisible();
   await expect(page.locator('.dash-kpis')).toContainText('40');
-  await expect(page.locator('.dash-funnel')).toHaveCount(0);
-  await expect(page.locator('.dash-accounts')).toHaveCount(0);
-  await expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(4);
+  await expect(page.getByRole('tab')).toHaveText(['概览', '账号']);
+  await expect(page.locator('.dash-canvas[data-state="ready"]')).toHaveCount(2);
+  // Its accounts tab has the token table alone.
+  await page.getByRole('tab', { name: '账号', exact: true }).click();
+  await expect(page.locator('.dash-tokens tbody tr')).toHaveCount(2); await expect(page.locator('.dash-accounts')).toHaveCount(0);
   expect(await overflow(page)).toBeLessThanOrEqual(1);
 });
 

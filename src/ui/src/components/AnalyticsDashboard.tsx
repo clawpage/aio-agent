@@ -104,6 +104,15 @@ function DashChart({ label, summary, spec }: { label: string; summary: string; s
 /** A horizontal bar: its share of the largest value, in the dashboard's one series hue. */
 const Bar = ({ value, max }: { value: number; max: number }) => <b className="dash-bar" aria-hidden="true"><i style={{ width: `${max ? Math.max(value ? 2 : 0, value / max * 100) : 0}%` }}/></b>;
 
+/** Lists open at their top entries; the rest is one tap away. */
+const TOP = 8;
+const ShowAll = ({ open, label, onToggle }: { open: boolean; label: string; onToggle: () => void }) =>
+  <button type="button" className="ghost dash-show-all" aria-expanded={open} onClick={onToggle}>{open ? a().showLess : label}</button>;
+
+/** How the figures of a tab are counted, folded away under it. */
+const Method = ({ children }: { children: ReactNode }) => <details className="dash-details dash-method"><summary>{a().methodology}</summary>{children}</details>;
+const Note = ({ children }: { children: ReactNode }) => <p className="dash-note muted tiny">{children}</p>;
+
 function Section({ id, title, aside, children, className = '' }: { id: string; title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`dash-card ${className}`} aria-labelledby={id}>
     <div className="dash-card-head"><h2 id={id}>{title}</h2>{aside}</div>
@@ -121,12 +130,10 @@ function Funnel({ steps }: { steps: FunnelEntry[] }) {
     <ol className="dash-funnel">{steps.map((s, i) => {
       const prev = steps[i - 1];
       const note = s.eligible !== null ? f.ofEligible(pct(s.count, s.eligible), fmt(s.eligible))
-        : s.step === 'register_view' ? '' : s.step === 'signup' ? f.ofPrevious(pct(s.count, prev?.count ?? 0))
-        : `${f.ofPrevious(pct(s.count, prev?.count ?? 0))} · ${f.ofSignups(pct(s.count, signups))}`;
+        : s.step === 'register_view' ? '' : f.ofPrevious(pct(s.count, prev?.count ?? 0));
       return <li key={s.step}>
-        <div className="dash-row-head"><span>{f.steps[s.step] ?? s.step}</span><strong>{fmt(s.count)}</strong></div>
+        <div className="dash-row-head"><span>{f.steps[s.step] ?? s.step}</span>{note && <span className="muted tiny">{note}</span>}<strong>{fmt(s.count)}</strong></div>
         <Bar value={s.count} max={max}/>
-        {note && <span className="muted tiny">{note}</span>}
       </li>;
     })}</ol>
   </>;
@@ -151,7 +158,7 @@ function Features({ report }: { report: AnalyticsReport }) {
   const order = new Map(FEATURES.map((x, i) => [x, i]));
   const used = (report.features ?? []).filter(x => x.users || x.count).sort((x, y) => y.users - x.users || y.count - x.count || order.get(x.feature)! - order.get(y.feature)!);
   const unused = (report.features ?? []).filter(x => !x.users && !x.count);
-  const active = report.current?.active ?? 0;
+  const [all, setAll] = useState(false);
   const max = Math.max(1, ...used.map(x => x.users));
   // The welcome cards are named by the cards' own titles in this language.
   const cards = t.feed.empty.features, starters = t.feed.empty.starters;
@@ -161,19 +168,19 @@ function Features({ report }: { report: AnalyticsReport }) {
     return cards.find(c => c.icon === id)?.title ?? id ?? key;
   };
   return <>
-    {used.length === 0 ? <p className="muted">{a().noEvents}</p> : <ul className="dash-bars dash-bars-2">{used.map(x => {
+    {used.length === 0 ? <p className="muted">{a().noEvents}</p> : <ul className="dash-bars dash-bars-2">{(all ? used : used.slice(0, TOP)).map(x => {
       const change = countChange(x.users, x.prevUsers);
-      return <li key={x.feature}>
-        <div className="dash-row-head"><span>{f.names[x.feature] ?? x.feature}</span><strong title={f.columns.users}>{fmt(x.users)}</strong></div>
+      return <li key={x.feature} title={f.uses(fmt(x.count))}>
+        <div className="dash-row-head"><span>{f.names[x.feature] ?? x.feature}</span>{change && change.tone !== 'flat' && <span className={`dash-delta ${change.tone}`} title={a().vsPrevious(report.days)} aria-label={`${change.label} · ${a().vsPrevious(report.days)}`}>{change.text}</span>}<strong>{fmt(x.users)}</strong></div>
         <Bar value={x.users} max={max}/>
-        <span className="muted tiny">{f.share(pct(x.users, active))} · {f.uses(fmt(x.count))}{change && <> · <span className={`dash-delta ${change.tone}`} aria-label={`${change.label} · ${a().vsPrevious(report.days)}`}>{change.text}</span></>}</span>
       </li>;
     })}</ul>}
-    {unused.length > 0 && <p className="muted tiny dash-unused">{f.unused}: {unused.map(x => f.names[x.feature] ?? x.feature).join(a().activeList.separator)}</p>}
-    {report.welcomeCards && report.welcomeCards.length > 0 && <div className="dash-sub">
+    {all && unused.length > 0 && <p className="muted tiny dash-unused">{f.unused}: {unused.map(x => f.names[x.feature] ?? x.feature).join(a().activeList.separator)}</p>}
+    {all && report.welcomeCards && report.welcomeCards.length > 0 && <div className="dash-sub">
       <h3>{f.welcome}</h3>
       <ul className="dash-chips">{report.welcomeCards.map(w => <li key={w.card}><span>{cardName(w.card)}</span><span className="muted tiny">{f.taps(fmt(w.count), fmt(w.users))}</span></li>)}</ul>
     </div>}
+    {(used.length > TOP || unused.length > 0 || !!report.welcomeCards?.length) && <ShowAll open={all} label={a().showAll(fmt(used.length + unused.length))} onToggle={() => setAll(v => !v)}/>}
   </>;
 }
 
@@ -188,7 +195,7 @@ function Platforms({ report }: { report: AnalyticsReport }) {
   </li>)}</ul>;
 }
 
-function Quality({ quality }: { quality: NonNullable<AnalyticsReport['quality']> }) {
+function Quality({ quality, report }: { quality: NonNullable<AnalyticsReport['quality']>; report: AnalyticsReport }) {
   const q = a().quality;
   const o = quality.outcomes;
   const parts: Array<{ key: string; n: number; color: DashSeries['color']; label: string }> = [
@@ -198,6 +205,8 @@ function Quality({ quality }: { quality: NonNullable<AnalyticsReport['quality']>
     { key: 'failed', n: o.failed + o.unknown, color: '--dash-bad', label: q.outcomes.failed },
   ];
   const total = parts.reduce((s, x) => s + x.n, 0);
+  const cur = report.current, prev = report.previous;
+  const signals = ([['stops', quality.stops], ['retries', quality.retries], ['likes', quality.likes ?? 0], ['dislikes', quality.dislikes ?? 0], ['reports', quality.reports], ['restoreFailures', quality.restoreFailures]] as const).filter(([, n]) => n > 0);
   return <>
     {total === 0 ? <p className="muted">{q.noTasks}</p> : <>
       <div className="dash-stack" role="img" aria-label={parts.map(x => q.share(x.label, fmt(x.n), pct(x.n, total))).join(', ')}>
@@ -205,20 +214,13 @@ function Quality({ quality }: { quality: NonNullable<AnalyticsReport['quality']>
       </div>
       <div className="dash-legend">{parts.map(x => <span key={x.key}><i style={{ background: `var(${x.color})` }}/>{q.share(x.label, fmt(x.n), pct(x.n, total))}</span>)}</div>
     </>}
-    <dl className="dash-stats">
-      <div><dt>{q.failRate}</dt><dd>{pct(o.failed + o.unknown, total)}</dd></div>
-      <div><dt>{q.interrupted}</dt><dd>{pct(o.interrupted, total)}</dd></div>
-      <div><dt>{q.median}</dt><dd>{duration(quality.medianMs)}</dd></div>
-      <div><dt>{q.p90}</dt><dd>{duration(quality.p90Ms)}</dd></div>
-    </dl>
-    <dl className="dash-signals">
-      <div><dt>{q.signals.stops}</dt><dd>{fmt(quality.stops)}</dd></div>
-      <div><dt>{q.signals.retries}</dt><dd>{fmt(quality.retries)}</dd></div>
-      <div><dt>{q.signals.likes}</dt><dd>{fmt(quality.likes ?? 0)}</dd></div>
-      <div><dt>{q.signals.dislikes}</dt><dd>{fmt(quality.dislikes ?? 0)}</dd></div>
-      <div><dt>{q.signals.reports}</dt><dd>{fmt(quality.reports)}</dd></div>
-      <div><dt>{q.signals.restoreFailures}</dt><dd>{fmt(quality.restoreFailures)}</dd></div>
-    </dl>
+    <dl className="dash-stats">{([
+      [a().kpi.completion, pct(o.completed, total), cur && prev ? rateChange(rate(cur), rate(prev)) : null],
+      [a().kpi.duration, duration(quality.medianMs), cur?.medianTaskMs && prev?.medianTaskMs ? countChange(cur.medianTaskMs, prev.medianTaskMs, false) : null],
+      [q.p90, duration(quality.p90Ms), null],
+    ] as Array<[string, string, Change]>).map(([label, value, change]) => <div key={label}><dt>{label}</dt><dd>{value}{change && <span className={`dash-delta ${change.tone}`} title={a().vsPrevious(report.days)} aria-label={`${change.label} · ${a().vsPrevious(report.days)}`}>{change.text}</span>}</dd></div>)}</dl>
+    {/* Only what happened: a row of zeros says nothing. */}
+    {signals.length > 0 && <dl className="dash-signals">{signals.map(([k, n]) => <div key={k}><dt>{q.signals[k]}</dt><dd>{fmt(n)}</dd></div>)}</dl>}
     {/* Whose browser, and at what step: enough to tell one account's stuck page from a fault everyone hits. */}
     {quality.restoreAccounts?.length ? <p className="dash-restore-detail muted tiny">{q.signals.restoreFailures}: {quality.restoreAccounts.map(x => `${x.username} ${fmt(x.count)}`).join(a().activeList.separator)}
       {' · '}{Object.entries(quality.restoreReasons ?? {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${q.restoreReasons[k] ?? k} ${fmt(n)}`).join(a().activeList.separator)}</p> : null}
@@ -230,14 +232,17 @@ type SortKey = 'account' | 'lastSeen' | 'activeDays' | 'sessions' | 'tasks' | 'c
 function Boot({ rows }: { rows: BootPlatform[] }) {
   const b = a().boot;
   const sec = (ms: number | null) => (ms === null ? "—" : (ms / 1000).toFixed(1));
-  const steps = BOOT_METRICS.filter((m): m is Exclude<typeof m, 'version'> => m !== 'version');
+  const [all, setAll] = useState(false);
+  // What the person waits for; the steps on the way there are for finding out why.
+  const steps = BOOT_METRICS.filter((m): m is Exclude<typeof m, 'version'> => m !== 'version' && (all || m === 'feed' || m === 'cover'));
   if (!rows.length) return <p className="muted">{b.empty}</p>;
   return <>
     <div className="dash-table-scroll"><table className="dash-table dash-boot">
-      <thead><tr><th scope="col">{b.columns.platform}</th><th scope="col">{b.columns.opens}</th><th scope="col">{b.columns.cached}</th>{steps.map(m => <th scope="col" key={m}>{b.columns[m]}</th>)}</tr></thead>
-      <tbody>{rows.map(r => <tr key={r.platform}><th scope="row">{a().platformNames[r.platform] ?? r.platform}</th><td>{fmt(r.opens)}</td><td>{pct(r.cached, r.opens)}</td>
+      <thead><tr><th scope="col">{b.columns.platform}</th><th scope="col">{b.columns.opens}</th>{all && <th scope="col">{b.columns.cached}</th>}{steps.map(m => <th scope="col" key={m}>{b.columns[m]}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.platform}><th scope="row">{a().platformNames[r.platform] ?? r.platform}</th><td>{fmt(r.opens)}</td>{all && <td>{pct(r.cached, r.opens)}</td>}
         {steps.map(m => <td key={m}>{sec(r.times[m].p50)} / {sec(r.times[m].p90)}</td>)}</tr>)}</tbody>
     </table></div>
+    <ShowAll open={all} label={b.allSteps} onToggle={() => setAll(v => !v)}/>
   </>;
 }
 
@@ -245,6 +250,7 @@ function Boot({ rows }: { rows: BootPlatform[] }) {
 function Accounts({ rows, usage, now, total }: { rows: AccountRow[]; usage: Map<string, AccountUsage> | null; now: number; total: number }) {
   const c = a().accounts;
   const [query, setQuery] = useState('');
+  const [columns, setColumns] = useState(false), [all, setAll] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'lastSeen', desc: true });
   const value = (r: AccountRow, key: SortKey): number | string => {
     switch (key) {
@@ -258,48 +264,52 @@ function Accounts({ rows, usage, now, total }: { rows: AccountRow[]; usage: Map<
       case 'cost': return usage?.get(r.id)?.totals.usd ?? -1;
     }
   };
-  const shown = rows.filter(r => r.username.toLowerCase().includes(query.trim().toLowerCase())).sort((x, y) => {
+  const found = rows.filter(r => r.username.toLowerCase().includes(query.trim().toLowerCase())).sort((x, y) => {
     const vx = value(x, sort.key), vy = value(y, sort.key);
     const cmp = typeof vx === 'string' ? vx.localeCompare(String(vy)) : vx - (vy as number);
     return (sort.desc ? -cmp : cmp) || x.username.localeCompare(y.username);
   });
-  const head = (key: SortKey, wide = false) => {
+  const shown = all ? found : found.slice(0, TOP);
+  // On a phone the short table keeps the cost and leaves the token count and today's share to "more columns".
+  const wide = columns ? undefined : 'dash-wide';
+  const head = (key: SortKey, className?: string) => {
     const label = key === 'cost' ? t.usage.columns.cost : c.columns[key];
     const on = sort.key === key;
-    return <th scope="col" className={wide ? 'dash-wide' : undefined} aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+    return <th scope="col" className={className} aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
       <button type="button" className="dash-sort" aria-label={c.sort(label)} onClick={() => setSort(s => ({ key, desc: s.key === key ? !s.desc : key !== 'account' }))}>{label}<span aria-hidden="true">{on ? (sort.desc ? ' ↓' : ' ↑') : ''}</span></button>
     </th>;
   };
   return <>
     <div className="dash-table-tools">
       <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={c.search} aria-label={c.search}/>
-      <span className="muted tiny">{c.count(fmt(shown.length), fmt(total))}</span>
+      <span className="muted tiny">{c.count(fmt(found.length), fmt(total))}</span>
+      <button type="button" className="ghost dash-columns" aria-pressed={columns} onClick={() => setColumns(v => !v)}>{columns ? c.fewerColumns : c.moreColumns}</button>
     </div>
     <div className="dash-table-scroll"><table className="dash-table dash-accounts">
-      <thead><tr>{head('account')}{head('lastSeen')}{head('activeDays')}{head('sessions', true)}{head('tasks')}{head('completion')}{usage && <>{head('tokens')}{head('cost')}<th scope="col">{t.usage.columns.quota}</th></>}<th scope="col" className="dash-wide dash-text">{c.columns.platforms}</th><th scope="col" className="dash-wide dash-text">{c.columns.model}</th></tr></thead>
+      <thead><tr>{head('account')}{head('lastSeen')}{columns && <>{head('activeDays')}{head('sessions')}</>}{head('tasks')}{head('completion')}{usage && <>{head('tokens', wide)}{head('cost')}<th scope="col" className={wide}>{t.usage.columns.quota}</th></>}{columns && <><th scope="col" className="dash-text">{c.columns.platforms}</th><th scope="col" className="dash-text">{c.columns.model}</th></>}</tr></thead>
       <tbody>{shown.map(r => <tr key={r.id}>
         <th scope="row">{r.username}<small>{r.role === 'owner' ? t.usage.roles.owner : t.usage.roles.member}</small></th>
         <td>{r.lastSeenAt ? <time dateTime={new Date(r.lastSeenAt).toISOString()} title={new Date(r.lastSeenAt).toLocaleString(locale)}>{ago(r.lastSeenAt, now)}</time> : <span className="muted">{c.never}</span>}</td>
-        <td>{fmt(r.activeDays)}</td>
-        <td className="dash-wide">{fmt(r.sessions)}</td>
+        {columns && <><td>{fmt(r.activeDays)}</td><td>{fmt(r.sessions)}</td></>}
         <td>{fmt(r.tasks)}</td>
         <td>{pct(r.completed, r.tasks)}</td>
-        {usage && <UsageCells x={usage.get(r.id)}/>}
-        <td className="dash-wide dash-text">{r.platforms.map(p => a().platformNames[p] ?? p).join(a().activeList.separator) || '—'}</td>
-        <td className="dash-wide dash-text">{r.model ?? '—'}</td>
+        {usage && <UsageCells x={usage.get(r.id)} wide={wide}/>}
+        {columns && <><td className="dash-text">{r.platforms.map(p => a().platformNames[p] ?? p).join(a().activeList.separator) || '—'}</td>
+        <td className="dash-text">{r.model ?? '—'}</td></>}
       </tr>)}</tbody>
     </table></div>
-    {shown.length === 0 && <p className="muted">{c.empty}</p>}
+    {found.length === 0 && <p className="muted">{c.empty}</p>}
+    {found.length > TOP && <ShowAll open={all} label={c.showAll(fmt(found.length))} onToggle={() => setAll(v => !v)}/>}
   </>;
 }
 
 /** An account's token columns; a dash where its ledger could not be read or it has none. */
-function UsageCells({ x }: { x: AccountUsage | undefined }) {
-  if (!x?.available) return <><td>—</td><td>—</td><td>—</td></>;
+function UsageCells({ x, wide }: { x: AccountUsage | undefined; wide: string | undefined }) {
+  if (!x?.available) return <><td className={wide}>—</td><td>—</td><td className={wide}>—</td></>;
   return <>
-    <td><span title={`${fmt(x.totals.total)} · ${t.usage.columns.input} ${fmt(x.totals.input)} · ${t.usage.columns.cached} ${fmt(x.totals.cached)} · ${t.usage.columns.output} ${fmt(x.totals.output)}`}>{short(x.totals.total)}</span></td>
+    <td className={wide}><span title={`${fmt(x.totals.total)} · ${t.usage.columns.input} ${fmt(x.totals.input)} · ${t.usage.columns.cached} ${fmt(x.totals.cached)} · ${t.usage.columns.output} ${fmt(x.totals.output)}`}>{short(x.totals.total)}</span></td>
     <td>{x.totals.usd == null ? <span className="muted" title={x.model ?? undefined}>{t.usage.columns.noPrice}</span> : <span title={x.model ?? undefined}>{usd(x.totals.usd)}</span>}</td>
-    <td>{x.quota ? <span title={`${fmt(x.quota.used)} / ${fmt(x.quota.limit)}`}>{pct(x.quota.used, x.quota.limit)}</span> : '—'}</td>
+    <td className={wide}>{x.quota ? <span title={`${fmt(x.quota.used)} / ${fmt(x.quota.limit)}`}>{pct(x.quota.used, x.quota.limit)}</span> : '—'}</td>
   </>;
 }
 
@@ -327,10 +337,11 @@ function ActiveTodayDialog({ accounts, timezone, onClose }: { accounts: ActiveAc
 
 /* ---------------------------------------------------------------- the page */
 
+type Tab = 'overview' | 'growth' | 'usage' | 'quality' | 'accounts';
 /**
- * The owner's dashboard (src/control/analytics.ts, src/control/usage): an overview with the change against the
- * period before, daily trends, the activation funnel and new accounts' retention, feature use, platforms, task
- * quality, every account and token usage. One range above everything scopes it all.
+ * The owner's dashboard (src/control/analytics.ts, src/control/usage), one question per tab: how it is going
+ * (four figures with the change against the period before, two daily charts), growth, use, quality, accounts and
+ * their cost. Each opens at what matters, with the rest one tap away. One range scopes it all.
  */
 export function AnalyticsDashboard({ onExpired }: { onExpired: () => void }) {
   const [days, setDays] = useState(30);
@@ -338,6 +349,7 @@ export function AnalyticsDashboard({ onExpired }: { onExpired: () => void }) {
   const [errors, setErrors] = useState<{ product?: string; usage?: string }>({});
   const [refresh, setRefresh] = useState(0);
   const [showActive, setShowActive] = useState(false);
+  const [picked, setTab] = useState<Tab>('overview');
   const activeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -395,68 +407,83 @@ export function AnalyticsDashboard({ onExpired }: { onExpired: () => void }) {
   // Figures still on screen may be old; with none there is only the failure to report. The same failure is said once.
   const problems = [...new Set([errors.product && (p ? a().stale(errors.product) : errors.product), errors.usage && (u ? a().stale(errors.usage) : errors.usage)].filter(Boolean) as string[])];
 
+  // A tab whose figures did not come (an older control plane, a failed report) is left out.
+  const tabs = (['overview', 'growth', 'usage', 'quality', 'accounts'] as const).filter(k => k === 'overview' || (k === 'growth' ? p?.activation : k === 'usage' ? p?.features : k === 'quality' ? p?.quality || p?.boot : p?.accounts || u));
+  const tab = tabs.includes(picked) ? picked : 'overview';
+  const unread = u?.accounts.filter(x => !x.available).map(x => x.username) ?? [];
+  const priced = valid.some(x => x.totals.usd !== undefined && x.totals.usd !== null);
+
   return <section className="usage-dashboard" aria-labelledby="analytics-title">
-    <PageHead id="analytics-title" title={a().title} note={a().subtitle}><button className="ghost" onClick={retry}>{a().refresh}</button></PageHead>
+    <PageHead id="analytics-title" title={a().title} note={tz ? a().updated(new Date(generated).toLocaleTimeString(locale, { timeZone: tz, hour: '2-digit', minute: '2-digit' })) : undefined}><button className="ghost" onClick={retry}>{a().refresh}</button></PageHead>
     <div className="usage-body dash-body">
       <div className="dash-toolbar">
+        <div className="dash-tabs" role="tablist" aria-label={a().tabGroup}>{tabs.map(k => <button key={k} type="button" role="tab" className="clawpage-tab" aria-selected={tab === k} onClick={() => setTab(k)}>{a().tabs[k]}</button>)}</div>
         <div className="dash-range" role="radiogroup" aria-label={a().range}>{RANGES.map(n => <button key={n} type="button" role="radio" aria-checked={days === n} className={days === n ? 'on' : undefined} onClick={() => setDays(n)}>{a().lastDays(n)}</button>)}</div>
-        {tz && <span className="dash-updated muted tiny">{a().updated(new Date(generated).toLocaleTimeString(locale, { timeZone: tz, hour: '2-digit', minute: '2-digit' }))}</span>}
       </div>
       {problems.map(text => <LoadError key={text} text={text} onRetry={retry}/>)}
       {p && !cur && <p className="banner">{a().olderControl}</p>}
-      {!p && !u ? !problems.length && <ListSkeleton label={a().loading} rows={5}/> : <div className={`dash-content${stale ? ' is-refreshing' : ''}`} aria-busy={stale ? true : undefined}>
+      {!p && !u ? !problems.length && <ListSkeleton label={a().loading} rows={5}/> : <div className={`dash-content${stale ? ' is-refreshing' : ''}`} role="tabpanel" aria-label={a().tabs[tab]} aria-busy={stale ? true : undefined}>
 
-        <section className="dash-overview" aria-labelledby="dash-overview"><h2 id="dash-overview" className="dash-sr-only">{a().sections.overview}</h2><div className="dash-kpis">
-          {p && cur && prev && <>
-            <Kpi days={p.days} label={a().kpi.active} value={fmt(cur.active)} change={countChange(cur.active, prev.active)} sub={a().kpi.activeSub(fmt(p.totals.activeToday), fmt(p.totals.active7), fmt(p.totals.active30))}/>
-            <Kpi days={p.days} label={a().kpi.today} value={fmt(p.totals.activeToday)} sub={a().kpi.todaySub(pct(p.totals.activeToday, p.totals.active30))} onClick={() => setShowActive(true)} buttonRef={activeButton} more={a().activeList.open}/>
-            <Kpi days={p.days} label={a().kpi.signups} value={fmt(cur.signups)} change={countChange(cur.signups, prev.signups)} sub={a().kpi.signupsSub(fmt(p.totals.accounts))}/>
-            <Kpi days={p.days} label={a().kpi.tasks} value={fmt(cur.tasks)} change={countChange(cur.tasks, prev.tasks)} sub={a().kpi.tasksSub(fmt(p.totals.sources.manual), fmt(p.totals.sources.schedule), fmt(p.totals.sources.gadget))}/>
-            <Kpi days={p.days} label={a().kpi.completion} value={pct(cur.completed, cur.tasks)} change={rateChange(rate(cur), rate(prev))} sub={a().kpi.completionSub(fmt(cur.failed), fmt(cur.interrupted))}/>
-            <Kpi days={p.days} label={a().kpi.duration} value={duration(cur.medianTaskMs)} change={cur.medianTaskMs !== null && prev.medianTaskMs !== null ? countChange(cur.medianTaskMs, prev.medianTaskMs, false) : null} sub={a().kpi.durationSub(duration(p.quality?.p90Ms ?? null))}/>
-            <Kpi days={p.days} label={a().kpi.sessions} value={fmt(cur.sessions)} change={countChange(cur.sessions, prev.sessions)} sub={a().kpi.sessionsSub(one(cur.active ? cur.sessions / cur.active : 0), one(engaged.length ? engaged.reduce((n, x) => n + x.activeDays, 0) / engaged.length : 0))}/>
-          </>}
-          {p && !cur && <>
-            <Kpi days={p.days} label={a().kpi.signups} value={fmt(p.totals.signups)} sub={a().kpi.signupsSub(fmt(p.totals.accounts))}/>
-            <Kpi days={p.days} label={a().kpi.today} value={fmt(p.totals.activeToday)} sub={a().kpi.activeSub(fmt(p.totals.activeToday), fmt(p.totals.active7), fmt(p.totals.active30))} onClick={() => setShowActive(true)} buttonRef={activeButton} more={a().activeList.open}/>
-            <Kpi days={p.days} label={a().kpi.tasks} value={fmt(p.totals.tasks)} sub={a().kpi.tasksSub(fmt(p.totals.sources.manual), fmt(p.totals.sources.schedule), fmt(p.totals.sources.gadget))}/>
-            <Kpi days={p.days} label={a().kpi.completion} value={pct(p.totals.completed, p.totals.tasks)}/>
-          </>}
-          {u && <Kpi days={u.days} label={a().kpi.tokens} value={<span title={fmt(tokenTotal)}>{short(tokenTotal)}</span>}
-            sub={<>{valid.some(x => x.totals.usd !== undefined) && <span className="dash-kpi-cost">{a().kpi.cost(usd(costTotal))}</span>}{a().kpi.tokensSub(short(valid.reduce((n, x) => n + x.totals.input, 0)), short(valid.reduce((n, x) => n + x.totals.output, 0)))}</>}/>}
-        </div></section>
-
-        {(charts || tokenChart) && <Section id="dash-trends" title={a().sections.trends} className="dash-wide-card"><div className="dash-charts">
-          {charts && p && <>
-            <DashChart label={c.active} summary={c.avg(one(p.daily.reduce((n, d) => n + d.active, 0) / Math.max(1, p.daily.length)))} spec={charts.active}/>
-            <DashChart label={c.tasks} summary={c.total(fmt(p.totals.tasks))} spec={charts.tasks}/>
-            <DashChart label={c.signups} summary={c.total(fmt(p.totals.signups))} spec={charts.signups}/>
-          </>}
-          {tokenChart && <DashChart label={c.tokens} summary={c.total(short(tokenTotal))} spec={tokenChart}/>}
-        </div></Section>}
-
-        {p?.activation && <div className="dash-grid">
-          <Section id="dash-activation" title={a().sections.activation}><Funnel steps={p.activation}/></Section>
-          <div className="dash-column">
-            <Section id="dash-retention" title={a().sections.retention}><Retention cohorts={p.cohorts ?? []}/></Section>
-            {p.features && <Section id="dash-platforms" title={a().sections.platforms}><Platforms report={p}/></Section>}
+        {tab === 'overview' && <>
+          <div className="dash-kpis">
+            {p && <>
+              <Kpi days={p.days} label={a().kpi.active} value={fmt(cur?.active ?? p.totals.active30)} change={cur && prev ? countChange(cur.active, prev.active) : null} sub={a().kpi.activeSub(fmt(p.totals.activeToday))} onClick={() => setShowActive(true)} buttonRef={activeButton} more={a().activeList.open}/>
+              <Kpi days={p.days} label={a().kpi.signups} value={fmt(cur?.signups ?? p.totals.signups)} change={cur && prev ? countChange(cur.signups, prev.signups) : null} sub={a().kpi.signupsSub(fmt(p.totals.accounts))}/>
+              <Kpi days={p.days} label={a().kpi.tasks} value={fmt(cur?.tasks ?? p.totals.tasks)} change={cur && prev ? countChange(cur.tasks, prev.tasks) : null} sub={a().kpi.tasksSub(pct(cur?.completed ?? p.totals.completed, cur?.tasks ?? p.totals.tasks), fmt(cur?.failed ?? p.totals.failed))}/>
+            </>}
+            {u && <Kpi days={u.days} label={a().kpi.cost} value={priced ? usd(costTotal) : '—'} sub={<span title={fmt(tokenTotal)}>{a().kpi.costSub(short(tokenTotal))}</span>}/>}
           </div>
-        </div>}
+          {charts && p && <div className="dash-grid">
+            <section className="dash-card"><DashChart label={c.active} summary={c.avg(one(p.daily.reduce((n, d) => n + d.active, 0) / Math.max(1, p.daily.length)))} spec={charts.active}/></section>
+            <section className="dash-card"><DashChart label={c.tasks} summary={c.total(fmt(p.totals.tasks))} spec={charts.tasks}/></section>
+          </div>}
+          {p && <div className="dash-more">
+            <details className="dash-details"><summary>{a().daily}</summary><div className="dash-table-scroll"><table className="dash-table">
+              <thead><tr><th scope="col">{a().columns.date}</th>{(['active', 'signups', 'logins', 'sessions', 'tasks', 'completed', 'failed'] as const).map(k => <th scope="col" key={k}>{a().columns[k]}</th>)}</tr></thead>
+              <tbody>{[...p.daily].reverse().map(d => <tr key={d.date}><th scope="row">{d.date}</th>{(['active', 'signups', 'logins', 'sessions', 'tasks', 'completed', 'failed'] as const).map(k => <td key={k}>{d[k] === undefined ? '—' : fmt(d[k]!)}</td>)}</tr>)}</tbody>
+            </table></div></details>
+            <Method><Note>{a().note(p.collectionStartedAt ? new Date(p.collectionStartedAt).toLocaleString(locale, { timeZone: tz }) : null)}</Note></Method>
+          </div>}
+        </>}
 
-        {p?.quality && <Section id="dash-quality" title={a().sections.quality} className="dash-wide-card"><Quality quality={p.quality}/></Section>}
+        {tab === 'growth' && p?.activation && <>
+          <div className="dash-grid">
+            <Section id="dash-activation" title={a().sections.activation}><Funnel steps={p.activation}/></Section>
+            <div className="dash-column">
+              {charts && <section className="dash-card"><DashChart label={c.signups} summary={c.total(fmt(p.totals.signups))} spec={charts.signups}/></section>}
+              <Section id="dash-retention" title={a().sections.retention}><Retention cohorts={p.cohorts ?? []}/></Section>
+            </div>
+          </div>
+          <div className="dash-more"><Method><Note>{a().funnel.note}</Note></Method></div>
+        </>}
 
-        {p?.features && <Section id="dash-features" title={a().sections.features} className="dash-wide-card"><Features report={p}/></Section>}
+        {tab === 'usage' && p?.features && <>
+          <Section id="dash-features" title={a().sections.features} aside={<span className="muted tiny">{a().features.byAccounts}</span>}><Features report={p}/></Section>
+          <div className="dash-grid">
+            <Section id="dash-platforms" title={a().sections.platforms} aside={<span className="muted tiny">{a().features.byAccounts}</span>}><Platforms report={p}/></Section>
+            {cur && prev && <Kpi days={p.days} label={a().kpi.sessions} value={fmt(cur.sessions)} change={countChange(cur.sessions, prev.sessions)} sub={a().kpi.sessionsSub(one(cur.active ? cur.sessions / cur.active : 0), one(engaged.length ? engaged.reduce((n, x) => n + x.activeDays, 0) / engaged.length : 0))}/>}
+          </div>
+          <div className="dash-more">
+            <details className="dash-details"><summary>{a().allEvents}</summary>{p.events.length === 0 ? <p className="muted">{a().noEvents}</p> : <div className="dash-table-scroll"><table className="dash-table">
+              <thead><tr><th scope="col">{a().eventColumns.event}</th><th scope="col">{a().eventColumns.count}</th><th scope="col">{a().eventColumns.users}</th></tr></thead>
+              <tbody>{p.events.map(e => <tr key={e.name}><th scope="row">{a().events[e.name] ?? e.name}</th><td>{fmt(e.count)}</td><td>{fmt(e.users)}</td></tr>)}</tbody>
+            </table></div>}</details>
+            <Method><Note>{a().features.note}</Note></Method>
+          </div>
+        </>}
 
-        {p?.boot && <Section id="dash-boot" title={a().sections.boot} className="dash-wide-card"><Boot rows={p.boot}/></Section>}
+        {tab === 'quality' && p && <>
+          {p.quality && <Section id="dash-quality" title={a().sections.quality}><Quality quality={p.quality} report={p}/></Section>}
+          {p.boot && <Section id="dash-boot" title={a().sections.boot} aside={<span className="muted tiny">{a().boot.unit}</span>}><Boot rows={p.boot}/></Section>}
+          {p.boot && <div className="dash-more"><Method><Note>{a().boot.note}</Note></Method></div>}
+        </>}
 
-        {p?.accounts && <Section id="dash-accounts" title={a().sections.accounts} className="dash-wide-card">
-          {u?.accounts.some(x => !x.available) && <p className="banner error" role="alert">{t.usage.unavailable(u.accounts.filter(x => !x.available).map(x => x.username))}</p>}
-          <Accounts rows={p.accounts} usage={usageOf} now={now} total={p.accounts.length}/>
-        </Section>}
+        {tab === 'accounts' && <>
+          {unread.length > 0 && <p className="banner error" role="alert">{t.usage.unavailable(unread)}</p>}
+          {p?.accounts && <Section id="dash-accounts" title={a().sections.accounts}><Accounts rows={p.accounts} usage={usageOf} now={now} total={p.accounts.length}/></Section>}
 
-        {/* Without the activity report the token table stands alone. */}
-        {u && !p?.accounts && <Section id="dash-tokens" title={a().sections.tokens} className="dash-wide-card dash-tokens">
-          {u.accounts.some(x => !x.available) && <p className="banner error" role="alert">{t.usage.unavailable(u.accounts.filter(x => !x.available).map(x => x.username))}</p>}
+          {/* Without the activity report the token table stands alone. */}
+          {u && !p?.accounts && <Section id="dash-tokens" title={a().sections.tokens} className="dash-tokens">
           {tokenTotal === 0 ? <p className="muted">{t.usage.noUsage}</p> : <div className="dash-table-scroll"><table className="dash-table">
             <thead><tr><th scope="col">{t.usage.columns.user}</th><th scope="col">{t.usage.columns.total}</th><th scope="col">{t.usage.columns.share}</th><th scope="col">{t.usage.columns.input}</th><th scope="col" className="dash-wide">{t.usage.columns.cached}</th><th scope="col">{t.usage.columns.output}</th><th scope="col">{t.usage.columns.cost}</th><th scope="col">{t.usage.columns.quota}</th></tr></thead>
             <tbody>{[...u.accounts].sort((x, y) => (y.available ? y.totals.total : -1) - (x.available ? x.totals.total : -1)).map(x => <tr key={x.id}><th scope="row">{x.username}<small>{x.role === 'owner' ? t.usage.roles.owner : t.usage.roles.member}</small></th>
@@ -467,31 +494,13 @@ export function AnalyticsDashboard({ onExpired }: { onExpired: () => void }) {
                 <td>{x.quota ? <span title={`${fmt(x.quota.used)} / ${fmt(x.quota.limit)}`}>{pct(x.quota.used, x.quota.limit)}</span> : '—'}</td>
               </> : <td colSpan={7}>{t.usage.notAvailable}</td>}</tr>)}</tbody>
           </table></div>}
-        </Section>}
-
-        <div className="dash-card dash-wide-card dash-more">
-          {p && <details className="dash-details"><summary>{a().daily}</summary><div className="dash-table-scroll"><table className="dash-table">
-          <thead><tr><th scope="col">{a().columns.date}</th>{(['active', 'signups', 'logins', 'sessions', 'tasks', 'completed', 'failed'] as const).map(k => <th scope="col" key={k}>{a().columns[k]}</th>)}</tr></thead>
-          <tbody>{[...p.daily].reverse().map(d => <tr key={d.date}><th scope="row">{d.date}</th>{(['active', 'signups', 'logins', 'sessions', 'tasks', 'completed', 'failed'] as const).map(k => <td key={k}>{d[k] === undefined ? '—' : fmt(d[k]!)}</td>)}</tr>)}</tbody>
-        </table></div></details>}
-
-          {p && <details className="dash-details"><summary>{a().allEvents}</summary>{p.events.length === 0 ? <p className="muted">{a().noEvents}</p> : <div className="dash-table-scroll"><table className="dash-table">
-          <thead><tr><th scope="col">{a().eventColumns.event}</th><th scope="col">{a().eventColumns.count}</th><th scope="col">{a().eventColumns.users}</th></tr></thead>
-          <tbody>{p.events.map(e => <tr key={e.name}><th scope="row">{a().events[e.name] ?? e.name}<small>{e.name}</small></th><td>{fmt(e.count)}</td><td>{fmt(e.users)}</td></tr>)}</tbody>
-        </table></div>}</details>}
-
-          <details className="dash-details"><summary>{a().methodology}</summary>
-          {p?.activation && <p className="dash-note muted tiny">{a().funnel.note}</p>}
-          {p?.features && <p className="dash-note muted tiny">{a().features.note}</p>}
-          {p?.boot && <p className="dash-note muted tiny">{a().boot.note}</p>}
-          {p && <p className="dash-note muted tiny">{a().note(p.collectionStartedAt ? new Date(p.collectionStartedAt).toLocaleString(locale, { timeZone: tz }) : null)}</p>}
-          {u && <p className="dash-note muted tiny">{t.usage.note}</p>}
-          {u && <p className="dash-note muted tiny">{t.usage.historyNote}</p>}
-          {u && <p className="dash-note muted tiny">{t.usage.costNote}</p>}
-          {u && <p className="dash-note muted tiny">{t.usage.quotaNote}</p>}
-          {u && <ul className="usage-coverage muted tiny">{u.accounts.map(x => <li key={x.id}>{t.usage.coverage(x.username, x.collectionStartedAt ? new Date(x.collectionStartedAt).toLocaleString(locale, { timeZone: tz }) : null, x.firstRecordAt ? new Date(x.firstRecordAt).toLocaleDateString(locale, { timeZone: tz }) : null)}</li>)}</ul>}
-          </details>
-        </div>
+          </Section>}
+          {tokenChart && <section className="dash-card"><DashChart label={c.tokens} summary={c.total(short(tokenTotal))} spec={tokenChart}/></section>}
+          {u && <div className="dash-more"><Method>
+            <Note>{t.usage.note}</Note><Note>{t.usage.historyNote}</Note><Note>{t.usage.costNote}</Note><Note>{t.usage.quotaNote}</Note>
+            <ul className="usage-coverage muted tiny">{u.accounts.map(x => <li key={x.id}>{t.usage.coverage(x.username, x.collectionStartedAt ? new Date(x.collectionStartedAt).toLocaleString(locale, { timeZone: tz }) : null, x.firstRecordAt ? new Date(x.firstRecordAt).toLocaleDateString(locale, { timeZone: tz }) : null)}</li>)}</ul>
+          </Method></div>}
+        </>}
       </div>}
     </div>
     <PopupPresence onExited={() => activeButton.current?.focus()}>{showActive && p && <ActiveTodayDialog accounts={p.activeTodayAccounts} timezone={p.timezone} onClose={() => setShowActive(false)}/>}</PopupPresence>

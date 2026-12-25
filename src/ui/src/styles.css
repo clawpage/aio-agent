@@ -5015,9 +5015,9 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 /* A dashboard reads across: it may use more of a wide screen than a page of text. */
 .usage-body.dash-body > * { max-width: 1240px; }
 .usage-body > .banner { margin-block: 0; }
-.dash-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dash-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
-.dash-updated { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.dash-tabs .clawpage-tab { font-size: var(--fs-md); margin-bottom: 0; }
 .dash-range { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-soft); }
 .dash-range button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
 .dash-range button:hover { color: var(--text); background: var(--hover); }
@@ -5032,7 +5032,6 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 .dash-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 18px; }
 /* The figure and its change read as one line. */
 .dash-kpi-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
-.dash-kpi-cost { display: block; color: var(--text); font-weight: 500; }
 .dash-kpi-button { height: auto; text-align: left; font: inherit; color: inherit; cursor: pointer; }
 .dash-kpi-button:hover { border-color: var(--border-strong); }
 .dash-kpi-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -5054,7 +5053,6 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 .dash-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .dash-column > :last-child { flex: 1; }
 
-.dash-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 28px; }
 .dash-chart { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dash-chart figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); color: var(--text-dim); }
 .dash-chart figcaption strong { color: var(--text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -5072,6 +5070,7 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 .dash-funnel li, .dash-bars li { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .dash-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
 .dash-row-head > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dash-row-head > span:not(:first-child) { margin-left: auto; text-align: right; }
 .dash-row-head strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dash-bar { display: block; height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; }
 .dash-bar i { display: block; height: 100%; border-radius: 4px; background: var(--dash-series); }
@@ -5084,7 +5083,7 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 /* Part-to-whole: one row, a 2px surface gap between segments. */
 .dash-stack { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--hover); }
 .dash-stack i { display: block; min-width: 3px; }
-.dash-stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dash-stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 /* What people did about a task: quieter than the rates above, one line each. */
 .dash-signals { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 32px; }
 .dash-signals div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; font-size: 13px; }
@@ -5093,7 +5092,7 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 .dash-restore-detail { margin: 0; line-height: 1.7; }
 .dash-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dash-stats dt { font-size: 12px; color: var(--text-dim); }
-.dash-stats dd { margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-stats dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .dash-table-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .dash-table-tools input { width: min(280px, 100%); height: var(--control-h); padding: 0 12px; background: var(--bg); color: var(--text); }
@@ -5116,8 +5115,11 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 .dash-heat { min-width: 5em; }
 .dash-heat strong { font-weight: 600; }
 .dash-heat small { display: inline; margin: 0 0 0 6px; }
-/* The fine print: three disclosures in one quiet card. */
-.dash-more { padding: 4px 20px; gap: 0; }
+.dash-show-all, .dash-columns { font-size: var(--fs-sm); }
+.dash-show-all { align-self: flex-start; }
+.dash-columns { margin-left: auto; }
+/* The fine print of a tab: quiet disclosures under its cards. */
+.dash-more { padding: 0 4px; }
 .dash-details { padding: 14px 0; }
 .dash-details + .dash-details { border-top: 1px solid var(--border); }
 .dash-details summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-dim); }
@@ -5136,7 +5138,6 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 @media (max-width: 1100px) {
   .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .dash-bars-2 { grid-template-columns: minmax(0, 1fr); }
-  .dash-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-signals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
@@ -5146,13 +5147,17 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
   .dash-kpi { padding: 14px; }
   .dash-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .dash-card { padding: 14px; }
-  .dash-more { padding: 2px 14px; }
   .dash-signals { grid-template-columns: minmax(0, 1fr); }
-  .dash-charts { grid-template-columns: minmax(0, 1fr); }
   .dash-canvas { height: 170px; }
   .dash-range { width: 100%; }
   .dash-range button { flex: 1; min-width: 0; padding: 0 6px; line-height: 1.2; white-space: normal; }
   .dash-wide { display: none; }
+  .dash-table th, .dash-table td { padding-inline: 5px; }
+  .dash-table tr > :first-child { padding-left: 0; }
+  .dash-table tr > :last-child { padding-right: 0; }
+  .dash-accounts tbody th { min-width: 5em; }
+  .dash-accounts tbody th small { white-space: nowrap; }
+  .dash-tabs { gap: 14px; }
 }
 
 
