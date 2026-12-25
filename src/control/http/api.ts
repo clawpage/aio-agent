@@ -2752,7 +2752,8 @@ export function createApiRouter(context: AppContext): Router {
       const target = checkedDocumentPath(String(req.query.path ?? ""));
       // `known`: the version of a copy the console already keeps; unchanged answers 304, no bytes.
       const known = typeof req.query.known === "string" ? req.query.known : undefined;
-      const image = await context.documents.image(target, known);
+      // `fit`: as a message shows it, a smaller copy of a large picture.
+      const image = await context.documents.image(target, known, req.query.fit === "1");
       res.setHeader("Cache-Control", "no-store");
       if ("notModified" in image) {
         res.setHeader("ETag", image.etag);

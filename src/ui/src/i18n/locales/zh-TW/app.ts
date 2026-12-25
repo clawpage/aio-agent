@@ -1,5 +1,7 @@
 import type { app as zh } from '../zh/app';
 export const app: typeof zh = {
+  /** Opened with the saved main session while the server does not answer. */
+  behind: "網路不穩定，先顯示上次的內容，連上後自動更新。",
   brand: {
     name: "一站",
     tagline: "什麼事情都在這裡一站解決吧",

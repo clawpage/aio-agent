@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, openEventStream } from "../api";
 import { track } from "../analytics";
 import type { Attachment, Task } from "../types";
-import { AttachmentCards, MessageFileCards } from "./Chat";
+import { AttachmentCards, MessageFileCards } from "./MessageCards";
 import { DispatchLog } from "./DispatchLog";
 import { Markdown } from "./Markdown";
 import { WidgetComposer } from "./WidgetCard";
@@ -28,6 +28,7 @@ import { FormCard } from "./FormCard";
 import { VoiceButton } from "./VoiceInput";
 import { PushNudge } from "./PushSettings";
 import { bootStep, reportBoot } from "../bootTiming";
+import { saveFeed, type SavedFeed } from "../savedFeed";
 import { QuotaNotice } from "./QuotaNotice";
 import type {TaskFeed} from '../taskStatus';
 import { t as i18n } from "../i18n";
@@ -67,7 +68,12 @@ interface Outgoing {
     state: "sending" | "failed";
     error?: string;
 }
-export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired, onFeed, onRevealBrowser, notices = [], debug = false, member = false, greeting = null }: {
+/** The feed answers in well under a second; one that takes this long was lost on the way. */
+const ANSWER_MS = 10_000;
+export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired, onFeed, onRevealBrowser, notices = [], debug = false, member = false, greeting = null, account = null, saved = null }: {
+    /** Whose feed this is, to keep it on the device; and the kept one to open with (savedFeed.ts). */
+    account?: Pick<SavedFeed, "username" | "role"> | null;
+    saved?: SavedFeed | null;
     /** What the person's profile says to call them: the hello on an empty main session uses it. */
     greeting?: string | null;
     /** The console's own notices (MainApp), shown where this chat shows its errors: just above the composer. */
@@ -85,9 +91,9 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
     onExpired: () => void;
     onFeed?: (feed:TaskFeed)=>void;
 }) {
-    const [tasks, setTasks] = useState<Task[]>([]);
+    const [tasks, setTasks] = useState<Task[]>(saved?.tasks ?? []);
     const [dispatchLogFor, setDispatchLogFor] = useState<string | null>(null);
-    const [nextBefore, setNextBefore] = useState<number | null>(null);
+    const [nextBefore, setNextBefore] = useState<number | null>(saved?.nextBefore ?? null);
     const [reference, setReference] = useState<{ id: string; title: string } | null>(null);
     /** Answers tapped, by the task (and its revision) they answer. */
     const [choosing, setChoosing] = useState<Record<string, string>>({});
@@ -99,7 +105,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
     const [preview, setPreview] = useState<string | null>(null);
     const [connected, setConnected] = useState(false);
     /** "loading" until the feed first arrives: the loading screen stays over the console, never the empty state. */
-    const [arrival, setArrival] = useState<"loading" | "ready">("loading");
+    const [arrival, setArrival] = useState<"loading" | "ready">(saved ? "ready" : "loading");
     /** The loading screen is lifted once the feed is here and its drawing has finished, so the conversation shows at once. */
     const [covered, setCovered] = useState(true);
     /** A feed that does not come still gives the console back after a while, loading in place. */
@@ -119,8 +125,8 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         input.current?.focus();
     }, []);
     const pageLoaded = useRef(false);
-    const callbacks = useRef({ onExpired });
-    callbacks.current = { onExpired };
+    const callbacks = useRef({ onExpired, account });
+    callbacks.current = { onExpired, account };
     const merge = useCallback((fresh: Task[]) => setTasks(old => {
         const map = new Map(old.map(t => [t.id, t]));
         for (const t of fresh)
@@ -129,14 +135,25 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         return [...map.values()].sort((a, b) => a.createdAt - b.createdAt);
     }), []);
     /** The feed version on screen: an unchanged feed is not downloaded again. */
-    const version = useRef<string | null>(null);
-    const refresh = useCallback(async () => {
+    const version = useRef<string | null>(saved?.version ?? null);
+    /** The question under way: on a slow connection the polls wait for it instead of piling up behind it. */
+    const asking = useRef<{ controller: AbortController; at: number; again: boolean } | null>(null);
+    const refresh = useCallback(async (poll = false) => {
+        const under = asking.current;
+        if (under && Date.now() - under.at < ANSWER_MS) { if (!poll) under.again = true; return; }
+        // No answer for so long is a lost one: asked anew.
+        under?.controller.abort();
+        const mine = asking.current = { controller: new AbortController(), at: Date.now(), again: false };
         try {
-            const data = await api.mainSince(version.current);
+            const data = await api.mainSince(version.current, mine.controller.signal);
+            if (asking.current !== mine) return;
             setConnected(true);
-            if (data.unchanged) return;
+            if (data.unchanged) { pageLoaded.current = true; return; }
             version.current = data.version;
-            merge(data.tasks);
+            if (callbacks.current.account) saveFeed({ ...callbacks.current.account, version: data.version, tasks: data.tasks, nextBefore: data.nextBefore });
+            // Over the saved feed the first answer replaces it: a task archived since is not in it.
+            if (pageLoaded.current) merge(data.tasks);
+            else setTasks([...data.tasks].sort((a, b) => a.createdAt - b.createdAt));
             if (!pageLoaded.current) {
                 setNextBefore(data.nextBefore);
                 pageLoaded.current = true;
@@ -145,21 +162,31 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
             }
         }
         catch (err) {
+            if (asking.current !== mine) return;
             setConnected(false);
             if ((err as {
                 status?: number;
             }).status === 401)
                 callbacks.current.onExpired();
         }
+        finally {
+            if (asking.current === mine) {
+                asking.current = null;
+                if (mine.again) void refresh();
+            }
+        }
     }, [merge]);
     // Each poll costs the sandbox a tab listing: a hidden console waits, and asks at once when shown again.
     useEffect(() => {
+        if (saved) bootStep("feed");
         void refresh();
-        const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(); }, 2500);
+        const timer = window.setInterval(() => { if (document.visibilityState === "visible") void refresh(true); }, 2500);
         const shown = () => { if (document.visibilityState === "visible") void refresh(); };
         document.addEventListener("visibilitychange", shown);
         return () => { clearInterval(timer); document.removeEventListener("visibilitychange", shown); };
-    }, [refresh]);
+    }, [refresh, saved]);
+    // Signed out or another account: an answer still on its way must not be shown, nor kept on the device.
+    useEffect(() => () => { asking.current?.controller.abort(); asking.current = null; }, []);
     useEffect(() => { if (scroll.current && stick.current)
         scroll.current.scrollTop = scroll.current.scrollHeight; }, [tasks]);
     // A phone keyboard, or the composer growing on focus, resizes the feed without scrolling it: keep the
@@ -636,7 +663,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         : connected ? i18n.feed.head.idle : i18n.feed.head.connecting}</span></div></header>
     <div className={`chat-scroll task-feed${bubbles ? " has-needs-you" : ""}${quiet ? " quiet" : ""}`} ref={scroll} onScroll={e => onFeedScroll(e.currentTarget)} onWheel={byHand} onPointerDown={byHand} onKeyDown={byHand}
       onTouchStart={() => { touching.current = true; byHand(); }} onTouchMove={byHand} onTouchEnd={() => { touching.current = false; byHand(); }} onTouchCancel={() => { touching.current = false; }} aria-busy={arrival === "loading" || undefined}>
-      {covered && createPortal(<BootCover ready={arrival === "ready" || waited} label={i18n.common.loading} onDone={() => { setCovered(false); reportBoot(); }}/>, document.body)}
+      {covered && createPortal(<BootCover ready={arrival === "ready" || waited} label={i18n.common.loading} onDone={() => { setCovered(false); reportBoot(!!saved); }}/>, document.body)}
       {arrival === "loading" && !covered && <div className="feed-loading"><InlineLoading label={i18n.common.loading}/></div>}
       {nextBefore && <div className="feed-older" ref={olderTop}>{olderState === "failed"
         ? <button className="ghost tiny" onClick={() => void loadOlder()}>{i18n.feed.older.retry}</button>

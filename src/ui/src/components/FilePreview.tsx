@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { onDownloadClick } from "../saveFile";
 import { ZoomableImage } from "./ZoomableImage";
-import { cachedImage, holdImage, retryImage } from "../imageCache";
+import { cachedImage, fullImage, holdImage, retryImage } from "../imageCache";
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { t } from "../i18n";
@@ -192,11 +192,20 @@ export function FilePreview({ path: initialPath, onClose, onOpenLink, onOpenInBr
           // Shared through the image cache: a picture already shown in a message
           // opens at once instead of being fetched again. Only an image response
           // (the server sniffs the bytes) is ever used.
-          if (attempt > 0) retryImage(path);
-          const held = holdImage(path, (url) => { if (!controller.signal.aborted) setImageUrl(url); });
+          const full = fullImage(path);
+          if (attempt > 0) retryImage(full);
+          const held = holdImage(full, (url) => { if (!controller.signal.aborted) setImageUrl(url); });
           release = held.release;
-          const cached = cachedImage(path);
+          const cached = cachedImage(full);
           if (cached) { setImageUrl(cached); setPhase("ready"); return; }
+          // The message's smaller copy stands in until the full picture is here, and stays if that one is lost on the way.
+          const shown = cachedImage(path);
+          if (shown) {
+            setImageUrl(shown);
+            setPhase("ready");
+            held.promise.then((url) => { if (!controller.signal.aborted) setImageUrl(url); }, () => undefined);
+            return;
+          }
           try {
             const url = await held.promise;
             if (controller.signal.aborted) return;

@@ -18,6 +18,16 @@ import { dropImage, readImage, saveImage, touchImage } from "./imageStore";
  */
 export type ImageSource = string;
 
+/**
+ * A workspace picture in full, for the preview it opens in: messages get a copy the size they show it (the
+ * server makes it, `fit`), a fraction of the bytes. Kept beside that copy, under its own name.
+ */
+const FULL = "#full";
+export const fullImage = (path: string): ImageSource => (entries.get(path)?.url && !reduced.has(path) ? path : `${path}${FULL}`);
+/** Pictures whose cached copy may be a smaller one: the server makes those WebP. */
+const reduced = new Set<ImageSource>();
+const noteCopy = (src: ImageSource, type: string) => { if (type === "image/webp" && src.startsWith("/") && !src.endsWith(FULL)) reduced.add(src); else reduced.delete(src); };
+
 interface Entry {
   promise: Promise<string>;
   url: string | null;
@@ -44,6 +54,7 @@ function fetchImage(src: ImageSource, replace: (url: string) => void): Promise<s
     const web = !src.startsWith("/");
     const kept = await readImage(src);
     if (!kept) return URL.createObjectURL((await download(src, null))!);
+    noteCopy(src, kept.meta.type);
     void touchImage(kept.meta);
     if (!web || Date.now() - kept.meta.savedAt >= WEB_KEEP_MS) {
       // A changed web picture is kept for the next opening; swapping it now would only flicker.
@@ -56,12 +67,14 @@ function fetchImage(src: ImageSource, replace: (url: string) => void): Promise<s
 /** A picture's bytes from the server, kept on the device; null when the kept version is still current. */
 async function download(src: ImageSource, known: string | null): Promise<Blob | null> {
   const web = !src.startsWith("/");
-  const res = await fetch(web ? api.webImageUrl(src) : `${api.documentImageUrl(src)}${known ? `&known=${encodeURIComponent(known)}` : ""}`, { credentials: API_CREDENTIALS });
+  const full = src.endsWith(FULL);
+  const res = await fetch(web ? api.webImageUrl(src) : `${api.documentImageUrl(full ? src.slice(0, -FULL.length) : src)}${full ? "" : "&fit=1"}${known ? `&known=${encodeURIComponent(known)}` : ""}`, { credentials: API_CREDENTIALS });
   if (known && res.status === 304) return null;
   if (res.status === 404) void dropImage(src);
   if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) throw new Error("unavailable");
   const blob = await res.blob();
   if (!blob.size) throw new Error("empty");
+  noteCopy(src, blob.type);
   void saveImage(src, blob, web ? null : res.headers.get("etag"));
   return blob;
 }
@@ -128,6 +141,7 @@ export function primeImage(src: ImageSource, blob: Blob): void {
   const known = entries.get(src);
   if (known && !known.failed) return;
   const url = URL.createObjectURL(blob);
+  reduced.delete(src);
   entries.set(src, { promise: Promise.resolve(url), url, failed: false, refs: 0, used: ++clock, listeners: new Set() });
   evict();
 }

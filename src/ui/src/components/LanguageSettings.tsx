@@ -10,7 +10,7 @@ import { ModelKeySettings } from "./ModelKeySettings";
 import type { Profile } from "../types";
 import { api } from "../api";
 import { InlineLoading } from "./Brand";
-import { LOCALES, locale, setLocale, t, type Locale } from "../i18n";
+import { LOCALE_NAMES, locale, setLocale, t, type Locale } from "../i18n";
 
 /** The account remembers the choice too (scheduled runs and the voice gadget answer in it); the switch never waits on that. */
 function chooseLocale(next: Locale) {
@@ -58,7 +58,7 @@ export function LanguageSettings() {
         <p>{t.settings.language.description}</p>
       </div>
       <select aria-label={t.settings.language.title} value={locale} onChange={event => chooseLocale(event.target.value as Locale)}>
-        {Object.entries(LOCALES).map(([id, messages]) => <option key={id} value={id} lang={id}>{messages.settings.language.name}</option>)}
+        {Object.entries(LOCALE_NAMES).map(([id, name]) => <option key={id} value={id} lang={id}>{name}</option>)}
       </select>
     </section>
   );

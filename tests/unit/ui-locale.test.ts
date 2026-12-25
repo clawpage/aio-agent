@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOCALES, matchLocale, systemLocale } from "../../src/ui/src/i18n";
+import { LOCALE_NAMES, matchLocale, systemLocale } from "../../src/ui/src/i18n";
 
 describe("the console's language", () => {
   it("matches system language tags to the languages it speaks", () => {
@@ -24,6 +24,6 @@ describe("the console's language", () => {
   });
 
   it("names Japanese in Japanese in the language picker", () => {
-    expect(LOCALES.ja.settings.language.name).toBe("日本語");
+    expect(LOCALE_NAMES.ja).toBe("日本語");
   });
 });

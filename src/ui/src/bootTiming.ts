@@ -30,7 +30,7 @@ export function build(): string {
 }
 
 /** Sent when the mark lifts: the opening is over then, as far as the person can tell. */
-export function reportBoot(): void {
+export function reportBoot(saved = false): void {
   bootStep("cover");
   if (sent) return;
   sent = true;
@@ -44,5 +44,7 @@ export function reportBoot(): void {
     session: marks.session ?? -1,
     feed: marks.feed ?? -1,
     cover: marks.cover ?? -1,
+    // Opened with the main session kept on the device (savedFeed.ts).
+    ...(saved ? { saved } : {}),
   });
 }

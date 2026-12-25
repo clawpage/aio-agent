@@ -16,6 +16,21 @@ export default defineConfig({
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "aio-ui.json", source: JSON.stringify({ component: "ui", version, api: API_VERSION }) });
       },
+      // The page names the build's files it does not load by itself: each language's messages, so boot.js asks for
+      // the console's own beside the app's script (src/i18n/index.ts), and the other pages, which the service
+      // worker keeps for opening offline (public/sw.js).
+      transformIndexHtml: {
+        order: "post",
+        handler(_html, { bundle }) {
+          const files = Object.values(bundle ?? {}).flatMap((c) => (c.type === "chunk" && c.facadeModuleId ? [{ file: `/${c.fileName}`, from: c.facadeModuleId }] : []));
+          const languages = files.flatMap(({ file, from }) => { const dir = /\/locales\/([\w-]+)\/index\.ts$/.exec(from)?.[1]; return dir ? [`${dir === "zh" ? "zh-CN" : dir} ${file}`] : []; });
+          const pages = files.filter(({ from }) => from.endsWith("/components/pages.ts")).map(({ file }) => file);
+          return [
+            { tag: "meta", attrs: { name: "aio-languages", content: languages.join(" ") }, injectTo: "head-prepend" },
+            { tag: "meta", attrs: { name: "aio-pages", content: pages.join(" ") }, injectTo: "head-prepend" },
+          ];
+        },
+      },
       // A Brotli copy at the highest level beside each script and style: edge.mjs serves it.
       async writeBundle(options, bundle) {
         await Promise.all(Object.keys(bundle).filter((name) => /^assets\/.*\.(js|css)$/.test(name)).map(async (name) => {
@@ -34,6 +49,9 @@ export default defineConfig({
     outDir: "../../dist/ui",
     emptyOutDir: true,
     sourcemap: false,
+    // The libraries every opening needs change far less often than the app: in a file of their own, a deploy
+    // leaves the device's copy in use.
+    rollupOptions: { output: { codeSplitting: { groups: [{ name: "vendor", test: /node_modules\/(react|react-dom|scheduler|dompurify|marked)\// }] } } },
   },
   server: {
     host: "127.0.0.1",

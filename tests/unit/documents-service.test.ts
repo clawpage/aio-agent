@@ -582,6 +582,35 @@ describe("DocumentService image", () => {
     await expect(broken.svc.image(`${ROOT}/b.png`)).rejects.toMatchObject({ code: "too_large" });
   });
 
+  it("gives a message a smaller copy of a large picture, made once, and the original when there is none", async () => {
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
+    const webp = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(4), Buffer.from("WEBP"), Buffer.alloc(8)]);
+    let copies = 0, copy = webp.toString("base64");
+    const sized = (size: string) => {
+      const handler = baseHandler({ realPath: `${ROOT}/a.png`, size });
+      return service((argv) => { if (argv[0] === "python3" && argv[2]?.includes("WEBP")) { copies++; return { code: 0, stdout: copy, stderr: "" }; } return handler(argv); }).svc;
+    };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(png, { status: 200 }));
+    try {
+      const svc = sized("900000");
+      const small = await svc.image(`${ROOT}/a.png`, undefined, true), whole = await svc.image(`${ROOT}/a.png`, undefined);
+      if ("notModified" in small || "notModified" in whole) throw new Error("expected bytes");
+      expect([small.contentType, whole.contentType]).toEqual(["image/webp", "image/png"]);
+      expect(small.etag).not.toBe(whole.etag);
+      await svc.image(`${ROOT}/a.png`, undefined, true);
+      expect(copies).toBe(1);
+      // Either copy the console keeps is current while the file is.
+      for (const known of [small.etag!, whole.etag!]) expect(await svc.image(`${ROOT}/a.png`, known, true)).toEqual({ notModified: true, etag: known });
+      // A small file, and one whose copy would not be smaller (the script prints nothing), go out as they are.
+      expect(await sized("90000").image(`${ROOT}/a.png`, undefined, true)).toMatchObject({ contentType: "image/png" });
+      expect(copies).toBe(1);
+      copy = "";
+      expect(await sized("900000").image(`${ROOT}/a.png`, undefined, true)).toMatchObject({ contentType: "image/png" });
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("refuses a non-image kind and a file that is not really an image", async () => {
     const notImage = service(baseHandler({ realPath: `${ROOT}/a.txt` }));
     await expect(notImage.svc.image(`${ROOT}/a.txt`)).rejects.toMatchObject({ code: "unsupported" });

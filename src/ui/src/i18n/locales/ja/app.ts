@@ -1,6 +1,8 @@
 import type { app as zh } from '../zh/app';
 
 export const app: typeof zh = {
+  /** Opened with the saved main session while the server does not answer. */
+  behind: "接続が不安定なため、前回の内容を表示しています。つながると自動で更新されます。",
   brand: {
     name: "Clawpage Agent",
     tagline: "なんでも、ここでまとめて片づけましょう",

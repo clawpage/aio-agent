@@ -48,6 +48,34 @@ except Exception as e:
     sys.exit(2)
 sys.stdout.write(base64.b64encode(out.getvalue()).decode())
 `;
+/**
+ * A picture inside a message is some hundred points wide, and its file is often a megabyte of PNG, many seconds on a
+ * slow line: the console asks for it at most FIT_SIDE pixels long, as WebP. The full picture is fetched when it is opened.
+ */
+const FIT_SIDE = 1600;
+/** Below this a smaller copy is not worth the sandbox's time. */
+const FIT_MIN_BYTES = 150 * 1024;
+const FIT_CACHE_BYTES = 32 * 1024 * 1024;
+/** Prints nothing for a picture to show as it is: an animation, or one its copy would not make clearly smaller. */
+const FIT_SCRIPT = `import base64, io, os, sys
+from PIL import Image, ImageOps
+try:
+    img = Image.open(sys.argv[1])
+    if getattr(img, "is_animated", False):
+        sys.exit(0)
+    img.draft("RGB", (${FIT_SIDE}, ${FIT_SIDE}))
+    img = ImageOps.exif_transpose(img)
+    alpha = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
+    img = img.convert("RGBA" if alpha else "RGB")
+    img.thumbnail((${FIT_SIDE}, ${FIT_SIDE}))
+    out = io.BytesIO()
+    img.save(out, "WEBP", quality=82, method=3)
+except Exception as e:
+    sys.stderr.write(type(e).__name__)
+    sys.exit(2)
+if out.tell() < os.path.getsize(sys.argv[1]) * 0.8:
+    sys.stdout.write(base64.b64encode(out.getvalue()).decode())
+`;
 /** A web picture in a message (a product photo, say): fetched by the sandbox, bounded, cached. */
 const MAX_WEB_IMAGE_BYTES = 6 * 1024 * 1024;
 const WEB_IMAGE_CACHE_BYTES = 64 * 1024 * 1024;
@@ -292,6 +320,9 @@ export class DocumentService {
   #scriptsReady = false;
   #webImages = new Map<string, { bytes: Buffer; contentType: string; at: number } | { failed: DocumentError; at: number }>();
   #webImageBytes = 0;
+  /** Smaller copies made for messages, by their version (`etag`), newest last; null: the picture is shown as it is. */
+  #fitted = new Map<string, Buffer | null>();
+  #fittedBytes = 0;
   #webImageInflight = new Map<string, Promise<{ bytes: Buffer; contentType: string }>>();
 
   constructor(cfg: Config, log: Logger, container: SandboxContainer) {
@@ -1129,8 +1160,8 @@ print("venv" if venv_python else "novenv")
    * serve a non-image or a host file.
    */
   async image(validatedPath: string): Promise<{ bytes: Buffer; contentType: string; etag?: string }>;
-  async image(validatedPath: string, known: string | undefined): Promise<{ bytes: Buffer; contentType: string; etag?: string } | { notModified: true; etag: string }>;
-  async image(validatedPath: string, known?: string): Promise<{ bytes: Buffer; contentType: string; etag?: string } | { notModified: true; etag: string }> {
+  async image(validatedPath: string, known: string | undefined, fit?: boolean): Promise<{ bytes: Buffer; contentType: string; etag?: string } | { notModified: true; etag: string }>;
+  async image(validatedPath: string, known?: string, fit = false): Promise<{ bytes: Buffer; contentType: string; etag?: string } | { notModified: true; etag: string }> {
     const kind = documentKind(validatedPath);
     if (kind !== "image") {
       throw new DocumentError("unsupported", t().documents.notImage, 415);
@@ -1145,8 +1176,16 @@ print("venv" if venv_python else "novenv")
     }
     // The version a console keeps a copy under: the same file, size and mtime answer
     // "unchanged" without the bytes ever leaving the sandbox.
-    const etag = `"${createHash("sha256").update(`${stat.realPath}\0${stat.size}\0${stat.mtimeToken}${large ? "\0preview" : ""}`).digest("hex").slice(0, 32)}"`;
-    if (known && known === etag) return { notModified: true, etag };
+    const fitted = fit && stat.size > FIT_MIN_BYTES && extensionOf(validatedPath) !== "svg";
+    const versionOf = (copy: string) => `"${createHash("sha256").update(`${stat.realPath}\0${stat.size}\0${stat.mtimeToken}${copy}`).digest("hex").slice(0, 32)}"`;
+    const whole = versionOf(large ? "\0preview" : "");
+    const etag = fitted ? versionOf("\0fit") : whole;
+    // A console that keeps the whole picture has no use for the smaller copy.
+    if (known && (known === etag || known === whole)) return { notModified: true, etag: known };
+    if (fitted) {
+      const bytes = await this.#fit(stat.realPath, etag);
+      if (bytes) return { bytes, contentType: "image/webp", etag };
+    }
     if (large) {
       const preview = await this.#container.execInSandbox(["python3", "-c", PREVIEW_SCRIPT, stat.realPath], { timeoutMs: 60_000 });
       const bytes = preview.code === 0 ? Buffer.from(preview.stdout.trim(), "base64") : Buffer.alloc(0);
@@ -1162,6 +1201,25 @@ print("venv" if venv_python else "novenv")
       throw new DocumentError("unsupported", t().documents.notRecognizedImage, 415);
     }
     return { bytes, contentType, etag };
+  }
+
+  /** A picture's smaller copy, or null when it is to be shown as it is (also when no copy could be made). */
+  async #fit(realPath: string, etag: string): Promise<Buffer | null> {
+    const kept = this.#fitted.get(etag);
+    if (kept !== undefined) return kept;
+    const made = await this.#container.execInSandbox(["python3", "-c", FIT_SCRIPT, realPath], { timeoutMs: 30_000 });
+    const bytes = made.code === 0 ? Buffer.from(made.stdout.trim(), "base64") : Buffer.alloc(0);
+    const copy = sniffImage(bytes) === "image/webp" ? bytes : null;
+    if (!this.#fitted.has(etag)) {
+      this.#fitted.set(etag, copy);
+      this.#fittedBytes += copy?.length ?? 0;
+    }
+    for (const [key, old] of this.#fitted) {
+      if (this.#fittedBytes <= FIT_CACHE_BYTES && this.#fitted.size <= 500) break;
+      this.#fitted.delete(key);
+      this.#fittedBytes -= old?.length ?? 0;
+    }
+    return copy;
   }
 
   /** A workspace file's bytes, whatever it is, for aio_env to hand to a device (envs/gateway.ts); at most `limit` bytes. */

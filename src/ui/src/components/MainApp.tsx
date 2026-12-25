@@ -16,21 +16,11 @@ type DetailFrom = "main" | "tasks" | "files" | "schedules" | "knowledge";
 import { BrandMark, LoadingMark, PageLoading } from "./Brand";
 import { NavIcon } from "./NavIcon";
 import { devicePushEndpoint } from "./PushSettings";
-import { Chat } from "./Chat";
 import { ForeignAccount, Login } from "./Login";
-import { Settings } from "./Settings";
-import { MemberSettings } from "./LanguageSettings";
-import { AnalyticsDashboard } from './AnalyticsDashboard';
 import { accountLabel, GadgetHistory } from './GadgetHistory';
 import { useDebugMode } from "../debugMode";
-import { Workspace } from "./Workspace";
 import { TaskChat } from "./TaskChat";
-import { TaskList } from "./TaskList";
-import { FileLibrary } from "./FileLibrary";
-import { ClawpageList } from "./ClawpageList";
-import { ScheduleList } from "./ScheduleList";
-import { VaultList } from "./VaultList";
-import { KnowledgeList } from "./KnowledgeList";
+import { AnalyticsDashboard, Chat, ClawpageList, FileLibrary, KnowledgeList, MemberSettings, ScheduleList, Settings, TaskList, VaultList, Workspace } from "./LazyPages";
 import { ProfileOnboarding } from "./ProfileOnboarding";
 import { AndroidUpdateNotice } from "./AndroidUpdate";
 import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
@@ -42,6 +32,7 @@ import { attention } from "../attention";
 import { locale, localeChosen, localeSynced, markLocaleSynced, t } from "../i18n";
 import { reportCampaign, track, trackOpen } from "../analytics";
 import { bootStep } from "../bootTiming";
+import { forgetFeed, savedConsole } from "../savedFeed";
 /** One owner-facing inbox; executor conversations are implementation details. */
 /** The site a link goes to, named on the opening card. */
 function hostOf(url: string): string {
@@ -79,9 +70,11 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         document.addEventListener("keydown", key);
         return () => document.removeEventListener("keydown", key);
     }, [mobile, menuOpen, closeMenu]);
-    const [role, setRole] = useState<"owner" | "member">("member");
+    /** The main session as last shown on this device: the console opens with it while the session is checked behind it. */
+    const [saved, setSaved] = useState(savedConsole);
+    const [role, setRole] = useState<"owner" | "member">(saved?.role ?? "member");
     const [debug] = useDebugMode();
-    const [username, setUsername] = useState<string | null>(null);
+    const [username, setUsername] = useState<string | null>(saved?.username ?? null);
     const imageAccount = useRef<string | null>(null);
     useEffect(() => {
         setImageAccount(username);
@@ -91,7 +84,9 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     }, [username]);
     /** The address names another account than the one signed in. */
     const [foreign, setForeign] = useState<string | null>(null);
-    const [auth, setAuth] = useState<boolean | null>(null);
+    const [auth, setAuth] = useState<boolean | null>(saved ? true : null);
+    /** What shows is the saved session, and the server could not be asked yet: said above the composer, and asked again. */
+    const [behind, setBehind] = useState(false);
     /** A new account's first step (its profile) is still ahead; the console is already loading behind it. */
     const [onboarding, setOnboarding] = useState(false);
     /** What the profile says to call the person, for the main session's hello. */
@@ -203,7 +198,24 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         window.addEventListener("popstate", back);
         return () => window.removeEventListener("popstate", back);
     }, [auth, username, role, applyRoute]);
-    const expired = useCallback(() => { setAuth(false); setMenuOpen(false); setNotice(t.auth.sessionExpired); }, []);
+    /** The account the console is open for, from the saved session or the server's answer. */
+    const entered = useRef<string | null>(null);
+    /** Whether the address named an account when the console opened. */
+    const savedAddress = useRef(pathUser());
+    const enter = useCallback((session: { username: string; role?: "owner" | "member" }) => {
+        const at = pathUser();
+        // An address without an account (the root, /login, an old link) becomes your own; one naming a page keeps it.
+        if (!at) history.replaceState(null, "", homePath(session.username) + (namesPage(location.pathname) ? location.pathname : "") + location.search);
+        setForeign(at && at !== session.username ? at : null);
+        setUsername(session.username);
+        // The page the address names is the one shown, after signing in too. Already open: the person may have moved on.
+        if (entered.current === session.username) return;
+        entered.current = session.username;
+        if (!at || at === session.username) applyRoute(parseRoute(location.pathname), { owner: (session.role ?? (session.username === "owner" ? "owner" : "member")) === "owner", username: session.username, from: (history.state as { from?: DetailFrom } | null)?.from ?? "main" });
+        else { setView("main"); setWorkspace(false); }
+    }, [applyRoute]);
+    const left = useCallback(() => { entered.current = null; setBehind(false); setSaved(null); forgetFeed(); }, []);
+    const expired = useCallback(() => { left(); setAuth(false); setMenuOpen(false); setNotice(t.auth.sessionExpired); }, [left]);
     const primed = useRef(firstSession);
     // Whether the server said who is signed in: a request that failed says nothing about it.
     const [answered, setAnswered] = useState(false);
@@ -215,24 +227,29 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         bootStep("session");
         setAnswered(true);
         if (session.authenticated && session.username) {
-            const at = pathUser();
-            // An address without an account (the root, /login, an old link) becomes your own; one naming a page keeps it.
-            if (!at) history.replaceState(null, "", homePath(session.username) + (namesPage(location.pathname) ? location.pathname : "") + location.search);
-            setForeign(at && at !== session.username ? at : null);
-            setUsername(session.username);
+            // Somebody else than the saved session's account.
+            if (entered.current && entered.current !== session.username) {
+                // The address may have named that account only because the saved session did.
+                if (!savedAddress.current) history.replaceState(null, "", "/");
+                left();
+            }
             setNotice(null);
-            // The page the address names is the one shown, after signing in too.
-            if (!at || at === session.username) applyRoute(parseRoute(location.pathname), { owner: (session.role ?? (session.username === "owner" ? "owner" : "member")) === "owner", username: session.username, from: (history.state as { from?: DetailFrom } | null)?.from ?? "main" });
-            else { setView("main"); setWorkspace(false); }
+            enter({ username: session.username, role: session.role });
         }
+        else left();
+        setBehind(false);
         setRole(session.role ?? (session.username === "owner" ? "owner" : "member"));
         setOnboarding(session.authenticated && !!session.onboarding);
         setAuth(session.authenticated);
     }
     catch {
+        // Not a sign-out: what is on screen stays, and the server is asked again.
+        if (entered.current) { setBehind(true); window.setTimeout(() => void checkAgain.current(), 3000); return; }
         setAnswered(false);
         setAuth(false);
-    } }, []);
+    } }, [enter, left]);
+    const checkAgain = useRef(check);
+    checkAgain.current = check;
     const refreshStatus = useCallback(async () => {
         try {
             setStatus(await api.status());
@@ -242,11 +259,11 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
                 expired();
         }
     }, [expired]);
-    useEffect(() => { void check(); }, [check]);
+    useEffect(() => { const kept = savedConsole(); if (kept) enter(kept); void check(); }, [check, enter]);
     // The iPhone and Android apps give their abilities only to the account signed in here (deviceTools.ts).
-    useEffect(() => { if (auth !== null && (auth || answered)) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
+    useEffect(() => { if (auth !== null && answered) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
     // Likewise the Mac app, which does not know accounts: a link another account left on this Mac ends.
-    useEffect(() => auth ? dropForeignMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id)) : undefined, [auth, username]);
+    useEffect(() => auth && answered ? dropForeignMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id)) : undefined, [auth, answered, username]);
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     useEffect(() => {
         if (!auth)
@@ -338,6 +355,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
         await api.logout(await devicePushEndpoint());
         // Pictures this account kept on the device leave with it.
         void forgetImages(username);
+        left();
         if (!keepAddress) history.replaceState(null, "", "/login");
         detailRequest.current++;
         setAuth(false);
@@ -361,6 +379,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     const startFailed = status && !status.agent.sessionReady && !status.sandbox.idle ? status.sandbox.setupError ?? null : null;
     const notices = [
         ...(startFailed ? [{ key: "start", text: t.app.agentNotReady(startFailed), error: true }] : []),
+        ...(behind ? [{ key: "behind", text: t.app.behind }] : []),
         ...(notice ? [{ key: "notice", text: notice, onClose: () => setNotice(null) }] : []),
     ];
     return <><div className="app main-inbox-app" inert={onboarding}>
@@ -388,7 +407,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     <main className="main" inert={mobile && menuOpen}>
       {/* Notices sit at the bottom, where the chat shows its own errors: above its composer, or at the foot of another view. */}
       {(view !== "main" || workspace) && notices.length > 0 && <div className="app-notices">{notices.map(n => <div key={n.key} className={`banner${n.error ? " error" : ""}`} role="alert">{n.text}{n.onClose && <button onClick={n.onClose}>{t.common.close}</button>}</div>)}</div>}
-      <div className="view-slot" hidden={view !== "main"}><TaskChat notices={view === "main" && !workspace ? notices : []} debug={role === "owner" && debug} member={role === "member"} greeting={greeting} onFeed={setTaskFeed} onDetails={t => void details(t)} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired} onRevealBrowser={revealBrowser}/></div>
+      <div className="view-slot" hidden={view !== "main"}><TaskChat key={username} account={username ? { username, role } : null} saved={saved?.username === username ? saved : null} notices={view === "main" && !workspace ? notices : []} debug={role === "owner" && debug} member={role === "member"} greeting={greeting} onFeed={setTaskFeed} onDetails={t => void details(t)} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired} onRevealBrowser={revealBrowser}/></div>
       <div className="view-slot" hidden={view !== 'tasks'}><TaskList feed={taskFeed} active={view === 'tasks'} onDetails={t=>void details(t,'tasks')} onStart={()=>navigate({view:'main'})} onExpired={expired}/></div>
       <div className="view-slot" hidden={view !== 'clawpages'}><ClawpageList active={view === 'clawpages' && !workspace} onStart={() => navigate({ view: 'main' })} onExpired={expired}/></div>
       <div className="view-slot" hidden={view !== 'files'}><FileLibrary active={view === 'files' && !workspace} onStart={() => navigate({ view: 'main' })} onOpenTask={id => void details(id, 'files')} onOpenLink={u => void openLink(u)} onOpenFileInBrowser={p => void openFileInBrowser(p)} onExpired={expired}/></div>

@@ -1337,7 +1337,9 @@ describe("document endpoints", () => {
       const same = await h.request(`/api/documents/image?path=/home/gem/workspace/a.png&known=${encodeURIComponent('"v1"')}`, { headers: { cookie } });
       expect(same.status).toBe(304);
       expect(same.headers.get("etag")).toBe('"v1"');
-      expect(image).toHaveBeenLastCalledWith("/home/gem/workspace/a.png", '"v1"');
+      expect(image).toHaveBeenLastCalledWith("/home/gem/workspace/a.png", '"v1"', false);
+      await h.request("/api/documents/image?path=/home/gem/workspace/a.png&fit=1", { headers: { cookie } });
+      expect(image).toHaveBeenLastCalledWith("/home/gem/workspace/a.png", undefined, true);
     } finally {
       image.mockRestore();
     }

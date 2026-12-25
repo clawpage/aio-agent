@@ -4,6 +4,7 @@ import { App } from "./App";
 import { ClawpageSignIn } from "./components/ClawpageSignIn";
 import { locale, t } from "./i18n";
 import { captureCampaign } from "./analytics";
+import { build } from "./bootTiming";
 import "./theme.css";
 import "./styles.css";
 
@@ -21,31 +22,38 @@ document.documentElement.dataset.theme ??= matchMedia("(prefers-color-scheme: li
 
 // The worker opens the console from the last page that loaded, fast and without a network (public/sw.js),
 // and keeps the deployed one for next time. Not in dev, where the page is rebuilt on every change.
+// The page may have finished loading while the console's language was still on its way (i18n/index.ts).
+const onceLoaded = (run: () => void) => { if (document.readyState === "complete") run(); else addEventListener("load", run); };
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  addEventListener("load", () => void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined));
+  onceLoaded(() => void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined));
   // Opening the console clears this device's notifications: it now shows what they said.
   const clearNotifications = () => {
     if (document.visibilityState !== "visible") return;
     void navigator.serviceWorker.getRegistration("/").then((registration) => registration?.getNotifications?.())
       .then((notifications) => notifications?.forEach((notification) => notification.close())).catch(() => undefined);
   };
-  addEventListener("load", clearNotifications);
+  onceLoaded(clearNotifications);
   document.addEventListener("visibilitychange", clearNotifications);
 }
 
-// A part loaded on first use (diagrams, charts, video) that the server no longer has: the console is
+// A part loaded later (the other pages, diagrams, charts, video) that the server no longer has: the console is
 // from a build older than the one deployed since. Load the current one, at most once in a while, so a
-// file that is really missing cannot reload the page over and over.
-addEventListener("vite:preloadError", (event) => {
-  const KEY = "aio-reloaded-for-build";
-  try {
-    if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 5 * 60_000) return;
-    sessionStorage.setItem(KEY, String(Date.now()));
-  } catch {
-    return;
-  }
-  event.preventDefault();
-  location.reload();
+// file that is really missing cannot reload the page over and over. A part a poor network lost is not that:
+// the page stays, and what needed the part asks again.
+let checkingBuild = false;
+addEventListener("vite:preloadError", () => {
+  if (checkingBuild) return;
+  checkingBuild = true;
+  void (async () => {
+    const KEY = "aio-reloaded-for-build";
+    try {
+      if (Date.now() - Number(sessionStorage.getItem(KEY) || 0) < 5 * 60_000) return;
+      const html = await (await fetch("/", { cache: "no-store" })).text();
+      if (!html.includes("/assets/") || html.includes(`/${build()}.js`)) return;
+      sessionStorage.setItem(KEY, String(Date.now()));
+      location.reload();
+    } catch { /* not reachable now, or nothing stored */ } finally { checkingBuild = false; }
+  })();
 });
 
 // On a poor network the stylesheet can fail while the script arrives, leaving an unstyled page.
@@ -62,8 +70,7 @@ function retryStyles(link: HTMLLinkElement, attempt: number) {
   link.replaceWith(again);
 }
 const checkStyles = () => document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]').forEach((link) => retryStyles(link, 1));
-if (document.readyState === "complete") checkStyles();
-else addEventListener("load", checkStyles);
+onceLoaded(checkStyles);
 
 const container = document.getElementById("root");
 if (!container) throw new Error("#root not found");

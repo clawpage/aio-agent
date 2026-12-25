@@ -76,9 +76,9 @@ it("keeps every color in theme.css", () => {
   expect(problems).toEqual([]);
 });
 
-it("gives every language every message", () => {
+it("gives every language every message", async () => {
   const shape = (value: unknown): unknown =>
     typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shape(v)])) : typeof value;
-  const [reference, ...others] = Object.values(LOCALES);
+  const [reference, ...others] = await Promise.all(Object.values(LOCALES).map((load) => load()));
   for (const messages of others) expect(shape(messages)).toEqual(shape(reference));
 });

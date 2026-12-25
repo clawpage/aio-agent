@@ -1,4 +1,6 @@
 export const app = {
+  /** Opened with the saved main session while the server does not answer. */
+  behind: "网络不稳定，先显示上次的内容，连上后自动更新。",
   brand: {
     name: "一站",
     tagline: "什么事情都在这里一站解决吧",

@@ -103,6 +103,15 @@ async function early(path: string, method: string, signal?: AbortSignal): Promis
   }
 }
 
+/** A question lost on the way (a poor connection resets one now and then) is asked once more; anything else is sent once. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try { return await fetch(url, init); } catch (err) {
+    if (init.method !== "GET" || init.signal?.aborted || navigator.onLine === false) throw err;
+    await new Promise((r) => setTimeout(r, 500));
+    return fetch(url, init);
+  }
+}
+
 async function request<T>(
   path: string,
   init: { method?: string; body?: unknown; signal?: AbortSignal; cache?: RequestCache; keepalive?: boolean } = {},
@@ -114,7 +123,7 @@ async function request<T>(
   headers["x-client-platform"] = clientPlatform();
   // The control plane writes its messages in this console's language.
   headers["x-aio-locale"] = locale;
-  const res = (await early(apiUrl(path), init.method ?? "GET", init.signal)) ?? await fetch(apiUrl(path), {
+  const res = (await early(apiUrl(path), init.method ?? "GET", init.signal)) ?? await send(apiUrl(path), {
     method: init.method ?? "GET",
     headers,
     credentials: API_CREDENTIALS,
@@ -143,6 +152,20 @@ async function request<T>(
     throw new ApiError(res.status, body.error ?? "error", readable, typeof body.retryAfter === "number" ? body.retryAfter : undefined);
   }
   return (parsed ?? {}) as T;
+}
+
+/**
+ * Something safe to ask twice, asked again when it was lost on the way (a poor connection drops one in
+ * several) or the server was just restarting; an answer that refuses it is final, and offline there is no point.
+ */
+async function resend<T>(ask: () => Promise<T>): Promise<T> {
+  for (const wait of [800, 2500]) {
+    try { return await ask(); } catch (err) {
+      if ((err instanceof ApiError && ![502, 504].includes(err.status) && err.status < 520) || navigator.onLine === false) throw err;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  return ask();
 }
 
 /**
@@ -255,12 +278,12 @@ export const api = {
   /** The files page: the main session's messages that hold files, newest first; older ones by `before`. */
   mainFiles: (before?: number, signal?: AbortSignal) => request<{ messages: import("./types").FileMessage[]; nextBefore: number | null }>(`/api/main/files${before ? `?before=${before}` : ""}`, { signal, cache: "no-store" }),
   /** The live first page, unless it is still the version the caller holds. */
-  mainSince: (version: string | null) => request<{ mode: "tasks"; unchanged: true; version: string } | { mode: "tasks"; unchanged?: undefined; tasks: import("./types").Task[]; nextBefore: number | null; version: string }>(`/api/main${version ? `?v=${encodeURIComponent(version)}` : ""}`),
+  mainSince: (version: string | null, signal?: AbortSignal) => request<{ mode: "tasks"; unchanged: true; version: string } | { mode: "tasks"; unchanged?: undefined; tasks: import("./types").Task[]; nextBefore: number | null; version: string }>(`/api/main${version ? `?v=${encodeURIComponent(version)}` : ""}`, { signal }),
   /** The task list: counts by status and one filtered page; `cursor` continues where the last page ended. */
   taskPage: (q: { filter: import("../../common/taskList").TaskFilter; query: string; cursor: string | null; limit: number }, signal?: AbortSignal) =>
     request<import("../../common/taskList").TaskListPage<import("./types").Task>>(`/api/tasks?${new URLSearchParams({ filter: q.filter, limit: String(q.limit), ...(q.query ? { q: q.query } : {}), ...(q.cursor ? { cursor: q.cursor } : {}) })}`, { signal, cache: "no-store" }),
-  // The console language travels with each message: the agents write for the person in it.
-  submitTask: (body: { text: string; clientMessageId: string; attachments: Attachment[]; relatedTaskId: string | null }) => request<{ task: import("./types").Task; duplicate: boolean }>("/api/tasks", { method: "POST", body: { ...body, locale } }),
+  // The console language travels with each message: the agents write for the person in it. Its id makes sending it again safe.
+  submitTask: (body: { text: string; clientMessageId: string; attachments: Attachment[]; relatedTaskId: string | null }) => resend(() => request<{ task: import("./types").Task; duplicate: boolean }>("/api/tasks", { method: "POST", body: { ...body, locale }, signal: AbortSignal.timeout(20_000) })),
   // keepalive: the page reloads into the new language right away, and the request outlives it.
   /** A member's email and password (Settings): whether the page works here, and the account's email (null: bind one first). */
   accountSecurity: (signal?: AbortSignal) => request<{ available: boolean; email: string | null; minPassword: number }>("/api/account/security", { cache: "no-store", signal }),

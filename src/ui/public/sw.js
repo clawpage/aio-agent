@@ -91,12 +91,30 @@ async function remember(response) {
       if (path.startsWith("/assets/") && !html.includes(path) && !previous.includes(path)) await cache.delete(key);
     }
   }
-  const named = new Set(html.match(/\/assets\/[^"'\s)]+/g) || []);
+  // Of the languages the page names, only the ones this device uses: kept from the build before, else the system's.
+  const languages = (text) => Object.fromEntries([...((/<meta name="aio-languages" content="([^"]*)"/.exec(text || "") || [])[1] || "").matchAll(/(\S+) (\S+)/g)].map((m) => [m[1], m[2]]));
+  const now = languages(html), then = languages(previous);
+  const used = [];
+  for (const name of Object.keys(now)) if ((await cache.match(now[name])) || (then[name] && (await cache.match(then[name])))) used.push(name);
+  if (!used.length) used.push(systemLanguage());
+  const others = new Set(Object.keys(now).filter((name) => !used.includes(name)).map((name) => now[name]));
+  const named = new Set((html.match(/\/assets\/[^"'\s)]+/g) || []).filter((path) => !others.has(path)));
   await Promise.all([...named].map(async (path) => {
     if (await cache.match(path)) return;
     const file = await fetch(path).catch(() => undefined);
     if (file && keepable(file)) await cache.put(path, file);
   }));
+}
+
+/** The language a console with none chosen opens in (systemLocale in src/i18n/index.ts). */
+function systemLanguage() {
+  for (const tag of self.navigator.languages || []) {
+    const lower = tag.toLowerCase();
+    if (/^zh\b/.test(lower)) return /^zh-(hant|tw|hk|mo)\b/.test(lower) ? "zh-TW" : "zh-CN";
+    const known = ["en", "es", "ja"].find((l) => lower === l || lower.startsWith(`${l}-`));
+    if (known) return known;
+  }
+  return "en";
 }
 
 async function buildFile(event) {

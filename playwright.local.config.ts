@@ -18,6 +18,7 @@ export default defineConfig({
   // backend must run under the default `playwright.config.ts` against a local
   // instance, never here.
   testMatch: [
+    "**/slow-network.spec.ts",
     "**/languages.spec.ts",
     "**/knowledge.spec.ts",
     "**/support.spec.ts",

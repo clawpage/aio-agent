@@ -12,7 +12,12 @@
  */
 if (window.fetch) {
   const paths = ["/api/version", "/api/auth/session"];
-  if (/(?:^|;\s*)pa_csrf=/.test(document.cookie)) paths.push("/api/main");
+  if (/(?:^|;\s*)pa_csrf=/.test(document.cookie)) {
+    // The feed kept on this device (src/savedFeed.ts) names its version: an unchanged one answers in a few bytes.
+    let version = null;
+    try { version = localStorage.getItem("aio.savedFeed.version"); } catch { /* nothing kept */ }
+    paths.push(version ? `/api/main?v=${encodeURIComponent(version)}` : "/api/main");
+  }
   window.__aioEarly = {};
   for (const path of paths) {
     const asked = fetch(path, { cache: "no-store" });
@@ -20,6 +25,28 @@ if (window.fetch) {
     window.__aioEarly[path] = asked;
   }
 }
+/*
+ * The console's language is a file of its own (named in the page by vite.config.ts), which the app's script asks
+ * for only once it runs: asked for here, it arrives beside it. The choice is made as in src/i18n/index.ts.
+ */
+(() => {
+  const words = (document.querySelector('meta[name="aio-languages"]')?.content || "").split(" ");
+  const files = {};
+  for (let i = 0; i + 1 < words.length; i += 2) files[words[i]] = words[i + 1];
+  const match = (tag) => {
+    const lower = String(tag).toLowerCase();
+    if (/^zh\b/.test(lower)) return /^zh-(hant|tw|hk|mo)\b/.test(lower) ? "zh-TW" : "zh-CN";
+    return ["en", "es", "ja"].find((l) => lower === l || lower.startsWith(`${l}-`));
+  };
+  let saved = null;
+  try { saved = localStorage.getItem("aio.locale"); } catch { /* no stored choice */ }
+  const file = files[saved] || files[(navigator.languages || [navigator.language]).map(match).find(Boolean) || "en"];
+  if (!file) return;
+  const link = document.createElement("link");
+  link.rel = "modulepreload";
+  link.href = file;
+  document.head.append(link);
+})();
 (() => {
   const KEY = "aio-boot-retry";
   const WAIT_MS = 20000;
@@ -34,6 +61,8 @@ if (window.fetch) {
   addEventListener("unhandledrejection", (event) => {
     const reason = event.reason;
     errors.push(`unhandled: ${(reason && reason.message) || String(reason)}`);
+    // A part the app cannot start without (its language) was lost on the way.
+    if (/module/i.test(errors[errors.length - 1])) setTimeout(check, 0);
   });
   setTimeout(check, WAIT_MS);
 

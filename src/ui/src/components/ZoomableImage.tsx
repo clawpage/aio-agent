@@ -49,7 +49,6 @@ export function ZoomableImage({ src, alt, testId, onError, onTap, onPull, onDism
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [settling, setSettling] = useState(false);
 
-  useEffect(() => { setView(FIT); setDrag(null); }, [src]);
   useEffect(() => () => clearTimeout(tapTimer.current), []);
   const endPull = () => { pull.current = null; setSettling(true); setDrag(null); onPull?.(0); };
 

@@ -5565,3 +5565,5 @@ a.settings-entry { text-decoration: none; }
 .settings-subpage .settings-section-head:not(.own-title) p { margin-top: 0; }
 .settings-subpage[data-swiping] { box-shadow: var(--shadow-dialog); background: var(--bg); }
 .dash-restore-detail { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+/* A page beyond the main session whose code is still on its way (LazyPages.tsx). */
+.page-waiting { display: grid; place-items: center; flex: 1; min-height: 40vh; }

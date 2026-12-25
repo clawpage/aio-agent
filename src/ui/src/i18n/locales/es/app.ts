@@ -1,5 +1,7 @@
 import type { app as zh } from '../zh/app';
 export const app: typeof zh = {
+  /** Opened with the saved main session while the server does not answer. */
+  behind: "La conexión es inestable. Se muestra lo último que había; se actualizará al conectar.",
   brand: { name: 'Clawpage Agent', tagline: 'Todo lo que necesitas, en un solo lugar', legacyTagline: 'Codex + entorno aislado AIO' },
   versionMismatch: (needed: number, min: number, max: number, outdated: 'server' | 'ui') => `Esta página y el servidor no son compatibles (la página necesita la API v${needed}; el servidor ofrece v${min}–v${max}). Recarga la página; si el aviso continúa, hay que actualizar ${outdated === 'server' ? 'el servidor' : 'la aplicación'}.`,
   httpErrors: { unauthorized: 'Tu sesión ha caducado. Inicia sesión de nuevo', forbidden: 'Solicitud denegada', notFound: 'No se encontró el endpoint', tooLarge: 'El contenido es demasiado grande', rateLimited: 'Demasiadas solicitudes. Inténtalo más tarde', unavailable: 'Servicio temporalmente no disponible. Inténtalo más tarde', other: (status: number) => `La solicitud falló (HTTP ${status})` },
