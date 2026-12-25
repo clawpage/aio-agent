@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import type { ChildProcess } from "node:child_process";
@@ -35,7 +37,10 @@ class FakeDocker {
   calls: Array<{ args: string[]; stdin?: string; env?: Record<string, string> }> = [];
   spawned: Array<{ args: string[]; env: Record<string, string> }> = [];
   created = false;
+  running = true;
+  attached = true;
   managed = true;
+  publishesLate = true;
   async run(args: string[], opts: { stdin?: string; env?: Record<string, string> } = {}): Promise<ExecResult> {
     this.calls.push({ args, stdin: opts.stdin, env: opts.env });
     if (args[0] === "inspect" && args.includes("--format") && args[2]!.startsWith("{{json .State}}")) {
@@ -45,9 +50,17 @@ class FakeDocker {
         { Name: "aio-user-abc-codex", Destination: "/home/gem/.codex" },
         { Name: "aio-user-abc-browser", Destination: "/home/gem/.config/browser" },
       ];
-      return { code: 0, stdout: `{"Status":"running"}|${IMAGE}|${this.managed ? "1" : ""}|${JSON.stringify(mounts)}`, stderr: "" };
+      return { code: 0, stdout: `{"Status":"${this.running ? "running" : "exited"}"}|${IMAGE}|${this.managed ? "1" : ""}|${JSON.stringify(mounts)}`, stderr: "" };
     }
     if (args[0] === "run" && args[1] === "-d") this.created = true;
+    if (args[0] === "create") { this.created = true; this.running = false; }
+    if (args[0] === "start") this.running = true;
+    if (args[0] === "stop") this.running = false;
+    if (args[0] === "network" && args[1] === "disconnect") this.attached = false;
+    if (args[0] === "network" && args[1] === "connect") this.attached = true;
+    if (args[0] === "inspect" && args[2]!.includes("NetworkSettings.Networks")) return { code: 0, stdout: this.attached ? "aio-user-abc " : "", stderr: "" };
+    if (args[0] === "inspect" && args[2]!.includes("NetworkMode")) return { code: 0, stdout: args.at(-1) === "personal-agent-sandbox" ? "bridge" : "aio-user-abc", stderr: "" };
+    if (args[0] === "port") return { code: 0, stdout: this.publishesLate ? "127.0.0.1:18082" : "", stderr: "" };
     if (args[0] === "image") return { code: 0, stdout: "1", stderr: "" };
     if (args.includes("supervisorctl")) return { code: 0, stdout: "code-server RUNNING", stderr: "" };
     return { code: 0, stdout: "", stderr: "" };
@@ -81,7 +94,7 @@ describe("sandbox node driver", () => {
     const state = await driver.ensure(spec({ hostPort: port, member: { networkName: "aio-user-abc", gatewayPort: 4902 } }), 10_000);
     expect(state).toMatchObject({ exists: true, running: true, managedLabel: "1" });
     const chown = docker.calls.findIndex((c) => c.args[0] === "run" && c.args.includes("chown"));
-    const boot = docker.calls.findIndex((c) => c.args[0] === "run" && c.args[1] === "-d");
+    const boot = docker.calls.findIndex((c) => c.args[0] === "create");
     expect(chown).toBeGreaterThanOrEqual(0);
     expect(chown).toBeLessThan(boot);
     expect(docker.calls[chown]!.args).toEqual(expect.arrayContaining(["--network", "none", "aio-user-abc-browser:/v", "1000:1000", "/v"]));
@@ -140,12 +153,84 @@ describe("sandbox node driver", () => {
     expect(docker.calls.some((c) => c.args.includes("container:personal-agent-sandbox") && c.stdin?.includes("18082 18083"))).toBe(true);
   });
 
+  // A member once ran without its rules after Docker restarted: the owner's sandbox was open to it.
+  it("never lets a member's container run with a network before its rules are set", async () => {
+    for (const existing of [false, true]) {
+      const docker = new FakeDocker();
+      docker.created = existing;
+      docker.running = false;
+      const real = docker.run.bind(docker);
+      const open: string[] = [];
+      let guarded = false;
+      docker.run = async (args, opts) => {
+        if (args.includes("container:aio-user-abc")) guarded = true;
+        const res = await real(args, opts);
+        if (args[0] === "start") guarded = false;
+        if (docker.running && docker.attached && !guarded) open.push(args.join(" "));
+        return res;
+      };
+      const driver = new SandboxDriver(config(), log, docker as unknown as DockerCli);
+      const port = await healthServer();
+      const member = { networkName: "aio-user-abc", gatewayPort: 4902 };
+      await driver.ensure(spec({ hostPort: port, member }), 10_000);
+      expect(open).toEqual([]);
+      expect(docker).toMatchObject({ running: true, attached: true });
+      if (!existing) expect(docker.calls.find((c) => c.args[0] === "create")!.args.join(" ")).toContain("--restart no");
+      // A restart goes the same way.
+      await driver.restart("aio-user-abc", 10_000);
+      expect(open).toEqual([]);
+      expect(docker.calls.some((c) => c.args[0] === "restart")).toBe(false);
+    }
+  });
+
+  it("sets the rules right after the start where Docker publishes no ports on a network connected later", async () => {
+    const docker = new FakeDocker();
+    docker.publishesLate = false;
+    const driver = new SandboxDriver(config(), log, docker as unknown as DockerCli);
+    const port = await healthServer();
+    const member = { networkName: "aio-user-abc", gatewayPort: 4902 };
+    await driver.ensure(spec({ hostPort: port, member }), 10_000);
+    const steps = () => docker.calls.map((c) => (c.args.includes("container:aio-user-abc") ? "rules" : c.args[0] === "network" ? c.args[1]! : c.args[0]!)).filter((x) => ["rules", "start", "stop", "connect", "disconnect"].includes(x));
+    expect(steps().slice(0, 7)).toEqual(["disconnect", "start", "rules", "connect", "stop", "start", "rules"]);
+    // Known from then on.
+    docker.calls = [];
+    await driver.restart("aio-user-abc", 10_000);
+    expect(steps().slice(0, 3)).toEqual(["stop", "start", "rules"]);
+  });
+
+  it("stops a member's container whose rules cannot be set, instead of leaving it running open", async () => {
+    const docker = new FakeDocker();
+    const real = docker.run.bind(docker);
+    docker.run = async (args, opts) => (args.includes("container:aio-user-abc") ? { code: 1, stdout: "", stderr: "no" } : real(args, opts));
+    const driver = new SandboxDriver(config(), log, docker as unknown as DockerCli);
+    await expect(driver.ensure(spec({ member: { networkName: "aio-user-abc", gatewayPort: 4902 } }), 1_000)).rejects.toThrow("Unable to enforce member network isolation");
+    expect(docker).toMatchObject({ running: false, attached: false });
+  });
+
+  it("puts the rules back on running members at start, and on each container Docker starts by itself", async () => {
+    const docker = new FakeDocker();
+    docker.created = true;
+    const real = docker.run.bind(docker);
+    docker.run = async (args, opts) => (args[0] === "ps" ? { code: 0, stdout: "aio-user-abc|running\naio-user-off|exited\n", stderr: "" } : real(args, opts));
+    const events = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), stdin: new PassThrough(), kill: () => true });
+    docker.spawn = (() => events) as never;
+    const driver = new SandboxDriver(config(), log, docker as unknown as DockerCli);
+    const rules = () => docker.calls.flatMap((c) => c.args.filter((a) => a.startsWith("container:") && c.stdin?.includes("AIO_MEMBER")));
+    const stop = driver.watch();
+    try {
+      await vi.waitFor(() => expect(rules()).toEqual(["container:aio-user-abc"]));
+      events.stdout.write("aio-user-");
+      events.stdout.write("abc\n");
+      await vi.waitFor(() => expect(rules()).toEqual(["container:aio-user-abc", "container:aio-user-abc"]));
+    } finally { stop(); }
+  });
+
   it("gives new sandboxes the node's own memory cap", async () => {
     const docker = new FakeDocker();
     const driver = new SandboxDriver(config({ memory: "4g" }), log, docker as unknown as DockerCli);
     const port = await healthServer();
     await driver.ensure(spec({ hostPort: port, member: { networkName: "aio-user-abc", gatewayPort: 4902 } }), 10_000);
-    const run = docker.calls.find((c) => c.args[0] === "run" && c.args[1] === "-d")!.args;
+    const run = docker.calls.find((c) => c.args[0] === "create")!.args;
     expect(run[run.indexOf("--memory") + 1]).toBe("4g");
   });
 

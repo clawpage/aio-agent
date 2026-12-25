@@ -225,14 +225,17 @@ export class SharedKbs {
       return { dissolved: true };
     }
     this.#db.prepare("DELETE FROM kb_library_members WHERE library_id=? AND user_id=?").run(id, userId);
+    this.#db.prepare("UPDATE kb_library_invites SET revoked_at=? WHERE library_id=? AND created_by=? AND revoked_at IS NULL").run(Date.now(), id, userId);
     return { dissolved: false };
   }
 
+  /** Every open invitation goes with the member: they know at least the one they joined by. */
   removeMember(id: string, adminId: string, userId: string): void {
     this.#admin(id, adminId);
     if (userId === adminId) throw new SharedKbError(400, "bad_request", t().knowledge.cannotRemoveSelf);
     const r = this.#db.prepare("DELETE FROM kb_library_members WHERE library_id=? AND user_id=?").run(id, userId);
     if (!r.changes) throw new SharedKbError(404, "not_found", t().knowledge.notFound);
+    this.#db.prepare("UPDATE kb_library_invites SET revoked_at=? WHERE library_id=? AND revoked_at IS NULL").run(Date.now(), id);
   }
 
   transfer(id: string, adminId: string, to: string): void {

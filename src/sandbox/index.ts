@@ -25,7 +25,9 @@ async function main(): Promise<void> {
     await new Promise<void>((resolve) => relay.listen(cfg.gateway!.port, cfg.gateway!.bind, resolve));
     log.info("gateway relay listening", { bind: cfg.gateway.bind, port: cfg.gateway.port });
   }
+  const unwatch = driver.watch();
   const close = (signal: string) => {
+    unwatch();
     log.info("shutting down", { signal });
     // Running sandboxes and the commands inside them are left alone; only connections end.
     server.closeAllConnections();

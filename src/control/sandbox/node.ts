@@ -109,11 +109,14 @@ export class SandboxNode {
     return { url: this.url, headers: { ...this.headers(), [SANDBOX_HEADER]: name } };
   }
 
-  /** `fetch` against the sandbox's own web port, through the node. */
+  /**
+   * `fetch` against the sandbox's own web port, through the node. Redirects are never followed: what
+   * runs in the sandbox chooses them, and they would carry the node's token to wherever it points.
+   */
   async fetch(name: string, pathname: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     for (const [k, v] of Object.entries(this.upstream(name).headers)) headers.set(k, v);
-    return await fetch(new URL(pathname.replace(/^\//, ""), this.url), { ...init, headers });
+    return await fetch(new URL(pathname.replace(/^\//, ""), this.url), { ...init, headers, redirect: "manual" });
   }
 
   async #call<T>(method: string, pathname: string, body: unknown, timeoutMs: number): Promise<T> {

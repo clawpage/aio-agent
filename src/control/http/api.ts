@@ -499,6 +499,8 @@ export function createApiRouter(context: AppContext): Router {
       // waiting for the TTL to expire.
       context.browser.releaseViewersForSession(session.id);
       for (const linked of sessions.linkedIds(session.id)) context.browser.releaseViewersForSession(linked);
+      // This device stops getting the account's notifications.
+      if (typeof req.body?.endpoint === "string") context.push?.unsubscribe(session.ownerId, req.body.endpoint);
       sessions.revoke(session.id, "logout");
       sessions.revokeLinked(session.id, "parent-logout");
       res.setHeader("Set-Cookie", clearSessionCookies("primary", ctx.secure));

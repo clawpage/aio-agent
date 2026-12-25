@@ -354,7 +354,7 @@ owner 与成员默认都开启（`PA_SANDBOX_RELEASE_IDLE=1` / `PA_MEMBER_SANDBO
 
 - 看状态：`grep -E "sandbox (stopped after idle|waking from idle)|sandbox idle" var/logs/personal-agent.log var/users/*/logs/personal-agent.log`；`docker ps -a --filter name=aio-user-` 或 `--filter name=personal-agent-sandbox` 里 `Exited` 是休眠，不是故障。
 - 休眠时巡检会跳过这个容器，不要手动 `docker start`：控制面会以为它还在休眠，就不会把 Codex 会话接回来。要唤醒就打开该成员的控制台，或在工作区页面刷新一下。
-- 已知窗口：成员容器刚启动、还没装好出站隔离规则之前，有几秒不受网络限制（镜像自带的服务在跑，智能体进程还没启动）。休眠后容器启停变频繁，这个窗口出现得也更多。
+- 成员容器的出站规则在它自己的网络命名空间里，每次启动都会丢。节点因此断网启动容器、装好规则再接网（Docker 29 起；更早的版本不给后接的网络发布端口，退回「启动后立即装规则」，留约 1 秒窗口并记警告）。装不上规则就停掉容器。新建的成员容器重启策略为 `no`；旧容器若仍是 `unless-stopped`，主进程结束或 Docker 重启时会被 Docker 自己拉起，由 sandboxd 监听启动事件补装规则（约 1 至 2 秒），sandboxd 启动时也逐个补装。核对：在容器里 `curl http://host.docker.internal:18081/` 必须连不上。
 - 预备沙箱：`sqlite3 <控制面库> "SELECT value FROM meta WHERE key='spare_user_id'"` 是它的 id，容器名是 `aio-user-<该 id 的 sha256 前 20 位>`；
   日志里 `spare sandbox taken by a new account` 表示被注册接手、下一个已开始准备，`spare sandbox not prepared` 表示准备失败（下次服务启动或下一次接手时重试）。
   它常驻运行、不因空闲停掉（`docker ps` 里一直是 `Up`），注册接手后才按普通成员休眠；它没有账号，不要为它手动建账号或删除它的卷。

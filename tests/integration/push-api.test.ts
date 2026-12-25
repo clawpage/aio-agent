@@ -36,6 +36,20 @@ it("subscribes this account's device, sends a test, marks presence and unsubscri
   expect(h.ctx.push!.count("owner_1")).toBe(0);
 });
 
+it("stops notifying a device once its account signs out, or once another account is on it", async () => {
+  const push = h.ctx.push!;
+  const keys = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
+  const endpoint = "https://web.push.apple.com/shared-device", other = "https://web.push.apple.com/other-device";
+  const { cookie, csrf } = await login(h);
+  push.subscribe("owner_1", { endpoint, keys });
+  push.subscribe("owner_1", { endpoint: other, keys });
+  await h.request("/api/auth/logout", { method: "POST", headers: { cookie, "x-csrf-token": csrf, "content-type": "application/json" }, body: JSON.stringify({ endpoint }) });
+  expect([push.has("owner_1", endpoint), push.has("owner_1", other)]).toEqual([false, true]);
+  // The session ended without signing out; someone else now has the console open there.
+  push.presence("user_b", other);
+  expect(push.has("owner_1", other)).toBe(false);
+});
+
 it("keeps the iOS app's device token, tells the app it is on, and forgets a token Apple refuses", async () => {
   const { cookie, csrf } = await login(h);
   const headers = { cookie, "x-csrf-token": csrf, "content-type": "application/json" };

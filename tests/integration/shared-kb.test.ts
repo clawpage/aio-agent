@@ -167,3 +167,28 @@ it("reads shared libraries beside the personal one, and sends what fits to the l
     } finally { gateway.close(); }
   } finally { await h.shutdown(); }
 });
+
+it("closes the way back in for someone removed: no invitation from before works any more", async () => {
+  const h = await startHarness();
+  try {
+    await createMember(h.ctx.db, "cr", "member-secret-123");
+    await createMember(h.ctx.db, "dd", "member-secret-123");
+    const id = (name: string) => (h.ctx.db.prepare("SELECT id FROM owners WHERE username=?").get(name) as { id: string }).id;
+    const cr = id("cr"), dd = id("dd");
+    const kbs = new SharedKbs({ db: h.ctx.db, dataDir: h.dataDir, log: h.ctx.log });
+    const lib = kbs.create("owner_1", "Family", "");
+    const used = kbs.createInvite(lib, "owner_1").token;
+    kbs.join(used, cr);
+    const own = kbs.createInvite(lib, cr).token;
+    kbs.removeMember(lib, "owner_1", cr);
+    expect(() => kbs.join(used, cr)).toThrow();
+    expect(() => kbs.join(own, cr)).toThrow();
+    // Someone who leaves takes only their own invitations along.
+    const fresh = kbs.createInvite(lib, "owner_1").token;
+    kbs.join(fresh, dd);
+    const theirs = kbs.createInvite(lib, dd).token;
+    kbs.leave(lib, dd);
+    expect(() => kbs.join(theirs, cr)).toThrow();
+    expect(kbs.join(fresh, cr)).toBe(lib);
+  } finally { await h.shutdown(); }
+});

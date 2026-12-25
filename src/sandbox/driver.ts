@@ -77,6 +77,10 @@ export class SandboxDriver {
   #ports = new Map<string, number>();
   #managed = new Map<string, number>();
   #peerPolicy = new Map<string, Promise<void>>();
+  /** Members being started here: their rules are this start's own to set. */
+  #starting = new Set<string>();
+  /** Whether this Docker publishes a container's ports on a network connected after its start. */
+  #lateNetwork = true;
   #peers = new Map<string, number[]>();
 
   constructor(cfg: SandboxdConfig, log: Logger, docker: DockerCli) {
@@ -151,9 +155,12 @@ export class SandboxDriver {
     this.assertOwned(state, spec);
     this.#specs.set(spec.name, spec);
     this.#ports.set(spec.name, spec.hostPort);
-    if (!state.exists) {
-      await this.#create(spec);
-    } else if (!state.running) {
+    if (!state.exists) await this.#create(spec);
+    if (spec.member) {
+      if (!state.running) await this.#startIsolated(spec);
+      // Left without its network by a start that was cut short; connected already is the normal case.
+      else await this.#isolateNetwork(spec).then(() => this.#connect(spec));
+    } else if (state.exists && !state.running) {
       const res = await this.#docker.run(["start", spec.name], { timeoutMs: 60_000 });
       if (res.code !== 0) throw new Error(`failed to start sandbox: ${res.stderr.trim()}`);
     }
@@ -168,7 +175,8 @@ export class SandboxDriver {
         await this.#fixOwnership(spec);
         await this.#ensurePrograms(spec);
       })(),
-      spec.member ? this.#isolateNetwork(spec) : spec.peerPorts?.length ? this.peerPorts(spec.name, spec.peerPorts) : Promise.resolve(),
+      // Just started: the same rules again, with the gateway's address now that it can be looked up.
+      spec.member ? (state.running ? Promise.resolve() : this.#isolateNetwork(spec)) : spec.peerPorts?.length ? this.peerPorts(spec.name, spec.peerPorts) : Promise.resolve(),
     ]);
     this.#managed.set(spec.name, Date.now());
     return await this.inspect(spec.name);
@@ -179,12 +187,71 @@ export class SandboxDriver {
     await this.#docker.run(["stop", "--time", "20", name], { timeoutMs: 60_000 });
   }
 
+  /** Stopped, then brought up like any other start: `docker restart` would come back without the network rules. */
   async restart(name: string, readyTimeoutMs: number): Promise<ContainerState> {
-    await this.#assertManaged(name);
-    await this.#docker.run(["restart", "--time", "20", name], { timeoutMs: 180_000 });
-    const port = await this.port(name);
-    await this.#waitHealth(port, readyTimeoutMs);
-    return await this.inspect(name);
+    const spec = this.#specs.get(name);
+    if (!spec) throw new Error(`sandbox ${name} has not been brought up by this node yet`);
+    await this.stop(name);
+    return await this.ensure(spec, readyTimeoutMs);
+  }
+
+  /**
+   * Put the network rules back on containers this process did not start itself: Docker brings a
+   * container back when its main process ends (which its own root can do) or when Docker restarts,
+   * in a new network namespace without them. Every running one is checked at the beginning and
+   * whenever the event stream comes back; after that, each start as it happens.
+   */
+  watch(): () => void {
+    let stopped = false;
+    let events: ChildProcess | null = null;
+    const follow = (): void => {
+      if (stopped) return;
+      events = this.#docker.spawn(["events", "--filter", "type=container", "--filter", "event=start", "--filter", "label=personal-agent.managed=1", "--format", "{{.Actor.Attributes.name}}"]);
+      let rest = "";
+      events.stdout?.on("data", (chunk: Buffer) => {
+        const lines = (rest + chunk.toString()).split("\n");
+        rest = lines.pop()!;
+        for (const name of lines) void this.#reguard(name.trim());
+      });
+      events.stdin?.end();
+      events.stderr?.resume();
+      let over = false;
+      const again = (): void => {
+        if (over) return;
+        over = true;
+        if (!stopped) setTimeout(follow, 2_000).unref();
+      };
+      events.on("error", again);
+      events.on("close", again);
+      void this.info().then(async ({ sandboxes }) => {
+        for (const s of sandboxes) if (s.running) await this.#reguard(s.name);
+      });
+    };
+    follow();
+    return () => { stopped = true; events?.kill(); };
+  }
+
+  async #reguard(name: string): Promise<void> {
+    if (!NAME.test(name) || this.#starting.has(name)) return;
+    try {
+      const mode = (await this.#docker.run(["inspect", "--format", "{{.HostConfig.NetworkMode}}", name], { timeoutMs: 15_000 })).stdout.trim();
+      if (!mode || this.#starting.has(name)) return;
+      if (mode === "bridge" || mode === "default") {
+        const ports = this.#peers.get(name);
+        if (ports?.length) await this.peerPorts(name, ports);
+        return;
+      }
+      try {
+        await this.#applyMemberRules(name, this.#specs.get(name)?.member?.gatewayPort ?? this.#cfg.gateway?.port ?? 4902);
+        this.#log.info("member network rules checked", { name });
+      } catch (err) {
+        // Without its rules it could reach other accounts' sandboxes: better stopped, and started again on use.
+        this.#log.error("member network rules missing; stopping the sandbox", { name, error: String(err) });
+        await this.#docker.run(["stop", "--time", "5", name], { timeoutMs: 60_000 });
+      }
+    } catch (err) {
+      this.#log.warn("sandbox network check failed", { name, error: String(err) });
+    }
   }
 
   async exec(name: string, req: ExecRequest): Promise<ExecResult> {
@@ -291,12 +358,12 @@ export class SandboxDriver {
       if (found.code !== 0) await this.#createMemberNetwork(spec.member.networkName);
     }
     const args = [
-      "run",
-      "-d",
+      // A member's is started by #startIsolated, never by Docker on its own.
+      ...(spec.member ? ["create"] : ["run", "-d"]),
       "--name",
       spec.name,
       "--restart",
-      "unless-stopped",
+      spec.member ? "no" : "unless-stopped",
       // Every sandbox, the owner's included, gets the node's memory cap (2 GB unless the node
       // says otherwise); members are also limited in CPU and processes.
       "--memory",
@@ -332,7 +399,7 @@ export class SandboxDriver {
     let lastError = "";
     while (Date.now() < deadline) {
       try {
-        const res = await fetch(`http://${this.#cfg.containerHost}:${port}/health`, { signal: AbortSignal.timeout(5000) });
+        const res = await fetch(`http://${this.#cfg.containerHost}:${port}/health`, { redirect: "manual", signal: AbortSignal.timeout(5000) });
         if (res.ok) return;
         lastError = `health ${res.status}`;
       } catch (err) {
@@ -356,10 +423,58 @@ export class SandboxDriver {
     throw new Error(`sandbox user ${spec.containerUser} not ready after ${Math.round(timeoutMs / 1000)}s: ${last}`);
   }
 
-  /** Apply policy from a trusted read-only helper; never elevate code inside an agent-writable container. */
+  /**
+   * Start a member's container off every network, set its rules, then connect it: nothing in it ever
+   * runs with a network and without the rules, whatever its boot does. A failure leaves it stopped.
+   */
+  async #startIsolated(spec: SandboxSpec): Promise<void> {
+    const { networkName } = spec.member!;
+    this.#starting.add(spec.name);
+    try {
+      await this.#guardImage(spec.image);
+      if (this.#lateNetwork) {
+        await this.#docker.run(["network", "disconnect", "-f", networkName, spec.name], { timeoutMs: 30_000 });
+        const attached = await this.#docker.run(["inspect", "--format", "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}", spec.name], { timeoutMs: 15_000 });
+        if (attached.code !== 0 || attached.stdout.trim()) throw new Error("Unable to detach the sandbox from its network before starting it");
+      }
+      const res = await this.#docker.run(["start", spec.name], { timeoutMs: 60_000 });
+      if (res.code !== 0) throw new Error(`failed to start sandbox: ${res.stderr.trim()}`);
+      try {
+        // The gateway's address cannot be looked up yet: closed to everything private until connected.
+        if (this.#lateNetwork) {
+          await this.#applyMemberRules(spec.name, null);
+          await this.#connect(spec);
+          const published = await this.#docker.run(["port", spec.name, "8080"], { timeoutMs: 15_000 });
+          if (published.stdout.trim()) return;
+          // Docker before 29 publishes ports only for a network the container started with.
+          this.#lateNetwork = false;
+          this.#log.warn("this Docker publishes no ports on a network connected later: member rules go in right after the start instead; Docker 29 closes that moment");
+          await this.#docker.run(["stop", "--time", "5", spec.name], { timeoutMs: 60_000 });
+          const again = await this.#docker.run(["start", spec.name], { timeoutMs: 60_000 });
+          if (again.code !== 0) throw new Error(`failed to start sandbox: ${again.stderr.trim()}`);
+        }
+        await this.#applyMemberRules(spec.name, spec.member!.gatewayPort);
+      } catch (err) {
+        await this.#docker.run(["stop", "--time", "5", spec.name], { timeoutMs: 60_000 });
+        throw err;
+      }
+    } finally {
+      this.#starting.delete(spec.name);
+    }
+  }
+
+  async #connect(spec: SandboxSpec): Promise<void> {
+    const res = await this.#docker.run(["network", "connect", spec.member!.networkName, spec.name], { timeoutMs: 30_000 });
+    if (res.code !== 0 && !/already (exists|attached|connected)/i.test(res.stderr)) throw new Error(`failed to connect the sandbox to its network: ${res.stderr.trim()}`);
+  }
+
   async #isolateNetwork(spec: SandboxSpec): Promise<void> {
     await this.#guardImage(spec.image);
-    const port = spec.member!.gatewayPort;
+    await this.#applyMemberRules(spec.name, spec.member!.gatewayPort);
+  }
+
+  /** Apply policy from a trusted read-only helper; never elevate code inside an agent-writable container. */
+  async #applyMemberRules(name: string, gatewayPort: number | null): Promise<void> {
     const script = `set -eu
 for family in 4 6; do
   if [ "$family" = 4 ]; then
@@ -378,17 +493,17 @@ for family in 4 6; do
     echo '-A OUTPUT -j AIO_MEMBER'
     echo '-A AIO_MEMBER -o lo -j ACCEPT'
     echo '-A AIO_MEMBER -m conntrack --ctdir REPLY --ctstate ESTABLISHED,RELATED -j ACCEPT'
-    if [ "$family" = 4 ]; then
+${gatewayPort === null ? "" : `    if [ "$family" = 4 ]; then
       for ip in $(getent ahostsv4 host.docker.internal | awk '{print $1}' | sort -u); do
-        echo "-A AIO_MEMBER -d $ip -p tcp --dport ${port} -j ACCEPT"
+        echo "-A AIO_MEMBER -d $ip -p tcp --dport ${gatewayPort} -j ACCEPT"
       done
     fi
-    for ip in $private; do echo "-A AIO_MEMBER -d $ip -j REJECT"; done
+`}    for ip in $private; do echo "-A AIO_MEMBER -d $ip -j REJECT"; done
     echo COMMIT
   } | $restore
 done
 `;
-    const applied = await this.#guard(spec.name, script, 60_000);
+    const applied = await this.#guard(name, script, 60_000);
     if (applied.code !== 0) throw new Error("Unable to enforce member network isolation");
   }
 

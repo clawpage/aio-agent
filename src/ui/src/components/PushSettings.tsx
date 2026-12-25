@@ -80,7 +80,8 @@ function usePush() {
     if (Notification.permission === "denied") { setState("denied"); return; }
     const registration = await navigator.serviceWorker.getRegistration("/");
     const subscription = await registration?.pushManager.getSubscription();
-    setState(subscription && Notification.permission === "granted" ? "on" : "off");
+    // One left by another account on this device is not this account's.
+    setState(subscription && Notification.permission === "granted" && (await api.pushInfo(subscription.endpoint)).subscribed ? "on" : "off");
   }, []);
   useEffect(() => {
     void refresh().catch(() => setState("unsupported"));

@@ -46,6 +46,22 @@ export function unlinkThisMac(): void {
   bridge()?.postMessage(JSON.stringify({ type: "unlink" }));
 }
 
+/**
+ * Unlink this Mac when the link it holds is not among the signed-in account's: whoever linked it
+ * before would keep reaching its phones, the AI's Chrome and its terminal. Nothing is dropped when
+ * the account's links cannot be read.
+ */
+export function dropForeignMacLink(ownLinks: () => Promise<string[]>): (() => void) | undefined {
+  if (!hasDeviceLink()) return undefined;
+  let checked: string | undefined, over = false;
+  const stop = listenDeviceLink(({ linkId }) => {
+    if (!linkId || linkId === checked) return;
+    checked = linkId;
+    void ownLinks().then((ids) => { if (!over && !ids.includes(linkId)) unlinkThisMac(); }, () => { checked = undefined; });
+  });
+  return () => { over = true; stop(); };
+}
+
 /** Let the agent use this Mac's terminal, or not: the app keeps the choice and restarts its bridge. */
 export function setMacShell(enabled: boolean): void {
   bridge()?.postMessage(JSON.stringify({ type: "shell", enabled }));

@@ -37,6 +37,7 @@ import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { syncDeviceToolsAccount } from "../deviceTools";
+import { dropForeignMacLink } from "../deviceLink";
 import { attention } from "../attention";
 import { locale, localeChosen, localeSynced, markLocaleSynced, t } from "../i18n";
 import { reportCampaign, track, trackOpen } from "../analytics";
@@ -244,6 +245,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     useEffect(() => { void check(); }, [check]);
     // The iPhone and Android apps give their abilities only to the account signed in here (deviceTools.ts).
     useEffect(() => { if (auth !== null && (auth || answered)) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
+    // Likewise the Mac app, which does not know accounts: a link another account left on this Mac ends.
+    useEffect(() => auth ? dropForeignMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id)) : undefined, [auth, username]);
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     useEffect(() => {
         if (!auth)
@@ -332,7 +335,7 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     const navigate = (route: AppRoute) => { closeMenu(); go(route); };
     // Signing out leaves the account's address; switching to another account keeps its address to name it on the form.
     const logout = async (keepAddress = false) => { try {
-        await api.logout();
+        await api.logout(await devicePushEndpoint());
         // Pictures this account kept on the device leave with it.
         void forgetImages(username);
         if (!keepAddress) history.replaceState(null, "", "/login");

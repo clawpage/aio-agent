@@ -198,10 +198,13 @@ export class PushService {
   /**
    * The console is on screen on one device (its presence heartbeat). Only that device,
    * named by its own push subscription, is spared notifications meanwhile: a console
-   * left open on a computer must not silence the phone.
+   * left open on a computer must not silence the phone. A subscription another account
+   * left on this device ends here, or its task results would show to whoever uses it now.
    */
   presence(ownerId: string, endpoint: unknown, now = Date.now()): void {
-    if (typeof endpoint === "string" && validEndpoint(endpoint)) this.#seen.set(`${ownerId}\n${endpoint}`, now);
+    if (typeof endpoint !== "string" || !validEndpoint(endpoint)) return;
+    this.#seen.set(`${ownerId}\n${endpoint}`, now);
+    this.#db.prepare("DELETE FROM push_subscriptions WHERE endpoint=? AND owner_id<>?").run(endpoint, ownerId);
   }
 
   /** Whether this device shows the console right now. */

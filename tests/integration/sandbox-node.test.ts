@@ -51,11 +51,13 @@ let sandboxd: http.Server;
 let node: SandboxNode;
 let base: string;
 const seenHeaders: http.IncomingHttpHeaders[] = [];
+let redirectTo: string | null = null;
 
 beforeAll(async () => {
   // The sandbox's own web port: an echo of what reached it, plus a WebSocket echo.
   web = http.createServer((req, res) => {
     seenHeaders.push(req.headers);
+    if (redirectTo) { res.writeHead(302, { location: redirectTo }).end(); return; }
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => res.writeHead(200, { "content-type": "application/json", "set-cookie": ["a=1", "b=2"] }).end(JSON.stringify({ url: req.url, method: req.method, body })));
@@ -164,6 +166,18 @@ describe("control plane <-> sandbox node", () => {
     expect(seen["x-aio-protocol"]).toBeUndefined();
     // Without the token the proxy is closed like everything else.
     expect((await fetch(`${base}/v1/file/read`, { headers: { "x-aio-sandbox": NAME } })).status).toBe(401);
+  });
+
+  it("never follows a redirect a sandbox answers, which would hand the node's token to its target", async () => {
+    let reached: http.IncomingHttpHeaders | null = null;
+    const elsewhere = http.createServer((req, res) => { reached = req.headers; res.end("stolen"); });
+    await new Promise<void>((resolve) => elsewhere.listen(0, "127.0.0.1", resolve));
+    redirectTo = `http://127.0.0.1:${(elsewhere.address() as AddressInfo).port}/`;
+    try {
+      const res = await node.fetch(NAME, "/health", { redirect: "follow" });
+      expect(res.status).toBe(302);
+      expect(reached).toBeNull();
+    } finally { redirectTo = null; elsewhere.close(); }
   });
 
   it("proxies WebSocket upgrades the same way", async () => {

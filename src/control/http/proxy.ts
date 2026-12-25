@@ -276,6 +276,8 @@ function upstreamRequestLine(req: http.IncomingMessage, ctx: RequestContext, ups
     const lower = key.toLowerCase();
     if (STRIPPED_REQUEST_HEADERS.has(lower)) continue;
     if (lower.startsWith("x-pa-") || lower.startsWith("x-aio-")) continue;
+    // Headers named here are dropped by the next proxy: a client must not be able to name the node's.
+    if (lower === "connection") continue;
     if (Array.isArray(value)) {
       for (const v of value) lines.push(`${key}: ${v}`);
     } else {
@@ -284,6 +286,7 @@ function upstreamRequestLine(req: http.IncomingMessage, ctx: RequestContext, ups
   }
   const cookie = filterUpstreamCookie(req.headers.cookie);
   if (cookie) lines.push(`Cookie: ${cookie}`);
+  lines.push("Connection: Upgrade");
   lines.push(`Host: ${ctx.host}`);
   lines.push(`X-Forwarded-Host: ${ctx.host}`);
   lines.push(`X-Forwarded-Proto: ${ctx.secure ? "https" : "http"}`);
