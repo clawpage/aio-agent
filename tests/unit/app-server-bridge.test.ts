@@ -181,7 +181,20 @@ it("lets the next control plane's session join the same Codex, and rejoins it wh
   await waitUntil(() => attached !== cut && after.s.ready);
   expect(after.s.reattached).toBe(true);
   expect(after.closed).toEqual([]);
-  after.s.restartIdle();
+  after.s.close();
+
+  // An address of the gateway's tools was replaced meanwhile: threads this Codex has loaded still use the old one.
+  cfg.env = { url: "http://gateway/env/new/mcp" };
+  const moved = session();
+  await moved.s.start();
+  expect(moved.s.reattached).toBe(true);
+  expect(moved.s.stale).toBe(true);
+  expect(moved.s.restartIdle()).toBe(true);
+  await waitUntil(() => attached!.exitCode !== null || attached!.signalCode !== null);
+  await moved.s.start();
+  expect(moved.s.reattached).toBe(false);
+  expect(moved.s.stale).toBe(false);
+  moved.s.restartIdle();
 });
 
 async function waitUntil(check: () => boolean) {

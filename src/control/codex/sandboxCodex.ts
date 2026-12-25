@@ -316,7 +316,9 @@ export class SandboxCodexSession {
    * the hello; a hello with nothing lost from an initialized Codex means its turns carry on.
    */
   async #attachBridge(extraConfig: string[], secretEnv: Record<string, string>): Promise<JsonRpcPeer> {
-    const key = createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(extraConfig), secretEnv, CODEX_REQUIREMENTS_TOML])).digest("hex").slice(0, 16);
+    // The gateway servers count too: a loaded thread keeps the addresses it began with, and a replaced one refuses its calls.
+    const servers = this.#executionConfig({ key: "", title: "" });
+    const key = createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(extraConfig), secretEnv, CODEX_REQUIREMENTS_TOML, servers])).digest("hex").slice(0, 16);
     let started = false;
     for (let attempt = 0; attempt < 40; attempt++) {
       const peer = this.#wire(new JsonRpcPeer(this.#container.attachCodexBridge(), "sandbox-codex"));
