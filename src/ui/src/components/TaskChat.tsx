@@ -21,7 +21,7 @@ import { TaskPhone } from "./TaskPhone";
 import { TaskUserBrowser } from "./TaskUserBrowser";
 import { MessagePreview } from "./MessagePreview";
 import { DraftReply } from "./DraftReply";
-import { nextDraft, type Draft } from "../draftText";
+import { caughtUp, nextDraft, type Draft } from "../draftText";
 import { ComposerAttachments, releasePreviews, useUploadTray, type PendingUpload } from "./ComposerAttachments";
 import { TurnPills } from "./TurnPills";
 import { FormCard } from "./FormCard";
@@ -275,25 +275,36 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         observer.observe(top);
         return () => observer.disconnect();
     }, [nextBefore, loadOlder]);
-    const runningIds = tasks.filter(t => ["running", "queued"].includes(t.status)).map(t => t.conversationId).sort().join(",");
+    // From planning on, so the feed learns at once that a message was planned and started, not at the next poll.
+    const followedIds = [...new Set(tasks.filter(t => !t.mergedInto && ["planning", "queued", "running", "stopping"].includes(t.status)).map(t => t.conversationId))].sort().join(",");
     /** The final answer each execution conversation is writing, followed on its event stream: the feed shows it as it is written. */
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+    const streams = useRef(new Map<string, () => void>());
     useEffect(() => {
-        const closes = runningIds.split(",").filter(Boolean).map(id => {
-            let live = false;
-            // The stream replays from the beginning, which rebuilds the answer in progress.
-            setDrafts(old => { if (!(id in old)) return old; const next = { ...old }; delete next[id]; return next; });
-            return openEventStream(id, 0, {
-                onOpen: () => { live = true; }, onError: () => { live = false; }, onRevoked: () => callbacks.current.onExpired(),
+        const wanted = new Set(followedIds.split(",").filter(Boolean));
+        const show = (id: string, draft: Draft) => setDrafts(old => draft === (old[id] ?? null) ? old : { ...old, [id]: draft });
+        for (const [id, close] of streams.current) if (!wanted.has(id)) { close(); streams.current.delete(id); show(id, null); }
+        // A stream already open stays open while other tasks come and go.
+        for (const id of wanted) if (!streams.current.has(id)) {
+            // First, and after every reconnect, the stream goes through what was missed, earlier answers
+            // included: that is only read, and the answer being written now shows once it has caught up.
+            let live = false, over = false, draft: Draft = null;
+            streams.current.set(id, openEventStream(id, "answer", {
+                onOpen: () => { if (live) return; live = true; draft = caughtUp(draft, over); show(id, draft); },
+                onError: () => { live = false; }, onRevoked: () => callbacks.current.onExpired(),
                 onEvent: event => {
-                    if (live && ["turn.finished", "turn.failed", "approval.requested", "approval.resolved"].includes(event.type))
+                    if (["turn.queued", "turn.started"].includes(event.type)) over = false;
+                    if (["turn.finished", "turn.failed", "turn.cancelled", "turn.reconciled"].includes(event.type)) over = true;
+                    draft = nextDraft(draft, event);
+                    if (!live) return;
+                    show(id, draft);
+                    if (["conversation.title_updated", "turn.started", "turn.finished", "turn.failed", "approval.requested", "approval.resolved"].includes(event.type))
                         void refresh();
-                    setDrafts(old => { const draft = nextDraft(old[id] ?? null, event); return draft === (old[id] ?? null) ? old : { ...old, [id]: draft }; });
                 },
-            });
-        });
-        return () => closes.forEach(close => close());
-    }, [runningIds, refresh]);
+            }));
+        }
+    }, [followedIds, refresh]);
+    useEffect(() => { const open = streams.current; return () => { open.forEach(close => close()); open.clear(); }; }, []);
     const quoteTask = (task: Task) => {
         setReference({ id: task.mergedInto ?? task.id, title: task.mergedTitle ?? task.title });
         input.current?.focus();
@@ -644,7 +655,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         const follows = report && !terminal.has(t.status) && i > 0 && !feed[i - 1].report && progressAt.get(feed[i - 1].task.id)?.id === t.id;
         return report && !terminal.has(t.status) ? <article className={`msg assistant task-report drafting${follows ? " follows-progress" : ""}`} key={`${t.id}:report`} data-task-id={t.id} data-at={at} aria-busy="true">
         <div className="task-report-heading">{!follows && <span className="task-report-title">{t.title}</span>}{t.schedule && <span className="schedule-badge">{i18n.feed.report.schedule(t.schedule.rule)}</span>}<span className="muted tiny">{i18n.feed.report.writing}</span></div>
-        <MessagePreview title={t.title}><DraftReply text={draftOf(t)!} onGrow={keepLatest} onOpenLink={onOpenLink} onOpenFile={setPreview}/></MessagePreview>
+        <MessagePreview title={t.title}><DraftReply text={draftOf(t)!} caught={drafts[t.conversationId]?.caught} onGrow={keepLatest} onOpenLink={onOpenLink} onOpenFile={setPreview}/></MessagePreview>
       </article> : report ? <article className={`msg assistant task-report ${t.status}`} key={`${t.id}:report`} data-task-id={t.id} data-at={at}>
         <div className="task-report-heading"><span className="task-report-title">{t.title}</span>{t.schedule && <span className="schedule-badge">{i18n.feed.report.schedule(t.schedule.rule)}</span>}{t.support && <span className="schedule-badge">{i18n.feed.report.support}</span>}<span className="muted tiny">{labels[t.status]}</span></div>
         <MessagePreview title={t.title}><Markdown source={t.result || (t.status === "completed" ? i18n.feed.report.noResult : t.error || labels[t.status] || t.status)} onOpenLink={onOpenLink} onOpenFile={setPreview} choices={{ onChoose: option => void choose(t, option), chosen: choosing[`${t.id}:${t.revision}`] ?? replyTo(t)?.text ?? null }}/>{t.result && <MessageFileCards text={t.result} onOpen={setPreview} onOpenLink={onOpenLink}/>}{t.error && t.result && <p className="error">{t.error}</p>}{t.schedule?.autoPaused && <p className="schedule-paused-note" role="note">{i18n.feed.schedulePaused(t.schedule.autoPaused)}</p>}</MessagePreview>

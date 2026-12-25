@@ -169,6 +169,28 @@ describe("conversation and agent endpoints", () => {
       expect(text).toContain(`"replayed":${replayed}`);
     }
 
+    // The main session's view: from the latest turn on, messages and turn state only.
+    const add = h.ctx.db.prepare("INSERT INTO events (conversation_id, turn_id, type, payload, created_at) VALUES (?,?,?,?,?)");
+    const event = (type: string, payload: unknown) => Number(add.run(conversation.id, null, type, JSON.stringify(payload), Date.now()).lastInsertRowid);
+    const message = (id: string) => ({ item: { type: "agentMessage", id, text: "", phase: "final_answer" } });
+    event("turn.queued", {}); event("item/started", message("old"));
+    const latest = event("turn.queued", {});
+    event("mcpServer/startupStatus/updated", {});
+    event("item/completed", { item: { type: "commandExecution", id: "c1", aggregatedOutput: "long output" } });
+    event("stream.delta", { itemId: "c1", kind: "item/commandExecution/outputDelta", delta: "long output" });
+    const answer = event("item/started", message("new"));
+    event("stream.delta", { itemId: "new", kind: "item/agentMessage/delta", delta: "written" });
+    for (const [extra, ids] of [[{}, [latest, latest + 2, answer, answer + 1]], [{ "last-event-id": String(answer) }, [answer + 1]]] as const) {
+      const sse = await fetch(`http://localhost:${h.primaryPort}/api/conversations/${conversation.id}/events?since=0&view=answer`, { headers: { cookie, ...extra } });
+      const reader = sse.body!.getReader();
+      let text = "";
+      while (!text.includes("event: replay.complete")) text += new TextDecoder().decode((await reader.read()).value);
+      await reader.cancel();
+      expect([...text.matchAll(/^id: (\d+)$/gm)].map((m) => Number(m[1]))).toEqual(ids);
+      expect(text).not.toContain("long output");
+      expect(text).toContain("written");
+    }
+
     const status = await h.request("/api/status", { headers: { cookie } });
     const body = (await status.json()) as { agent: { queuedTurns: number }; sandbox: { running: boolean } };
     expect(body.sandbox.running).toBe(true);

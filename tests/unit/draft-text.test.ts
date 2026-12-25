@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftSource, nextDraft, type Draft } from "../../src/ui/src/draftText";
+import { caughtUp, draftSource, nextDraft, type Draft } from "../../src/ui/src/draftText";
 
 describe("draftSource", () => {
   it("keeps plain text and closed blocks as they are", () => {
@@ -46,5 +46,11 @@ describe("nextDraft", () => {
   it("starts each answer from empty, so a replay from the beginning is not doubled", () => {
     const events = [started("f", "final_answer"), delta("f", "结论")];
     expect(run([...events, ...events])).toEqual({ item: "f", text: "结论" });
+  });
+  it("shows what a replay built only when its turn is still under way", () => {
+    const draft = run([started("f", "final_answer"), delta("f", "结论")]);
+    expect(caughtUp(draft, false)).toEqual({ item: "f", text: "结论", caught: 2 });
+    expect(caughtUp(draft, true)).toBeNull();
+    expect(nextDraft(caughtUp(draft, false), delta("f", "先说"))).toEqual({ item: "f", text: "结论先说", caught: 2 });
   });
 });

@@ -585,10 +585,13 @@ export const browserApi = {
   wake: () => request<{ ok: boolean; status: BrowserLifecycleStateView }>("/api/browser/wake", { method: "POST", body: {} }),
 };
 
-/** Open an authenticated EventSource for a conversation, resuming from `since`. */
+/**
+ * Open an authenticated EventSource for a conversation, resuming from `since`; "answer" follows
+ * only the latest turn's messages and state (the main session), without the rest of its process.
+ */
 export function openEventStream(
   conversationId: string,
-  since: number,
+  since: number | "answer",
   handlers: {
     onEvent: (event: import("./types").AgentEvent) => void;
     onOpen?: () => void;
@@ -596,7 +599,7 @@ export function openEventStream(
     onRevoked?: () => void;
   },
 ): () => void {
-  const source = new EventSource(apiUrl(`/api/conversations/${encodeURIComponent(conversationId)}/events?since=${since}`), { withCredentials: Boolean(API_BASE) });
+  const source = new EventSource(apiUrl(`/api/conversations/${encodeURIComponent(conversationId)}/events?${since === "answer" ? "since=0&view=answer" : `since=${since}`}`), { withCredentials: Boolean(API_BASE) });
   const handle = (raw: MessageEvent) => {
     try {
       handlers.onEvent(JSON.parse(raw.data) as import("./types").AgentEvent);

@@ -666,6 +666,12 @@ export class AgentManager {
     }));
   }
 
+  /** Just before the conversation's latest turn: a stream from here replays that turn and nothing older. */
+  latestTurnStart(conversationId: string): number {
+    const row = this.#db.prepare("SELECT MAX(id) AS id FROM events WHERE conversation_id = ? AND type = 'turn.queued'").get(conversationId) as { id: number | null };
+    return row.id === null ? 0 : row.id - 1;
+  }
+
   /**
    * The latest events before `beforeId`, newest last: about `limit` of them,
    * widened back to the start of the oldest turn they touch so a page never

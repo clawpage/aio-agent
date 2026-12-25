@@ -8,12 +8,12 @@ const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /**
  * A final answer while its executor writes it: what has arrived is typed out a few characters
  * at a time and catches up in about a second, so pieces fetched every half second read as
- * steady writing. Cards wait for their closing fence (draftSource).
+ * steady writing. What was already written when the page joined (`caught`) is there at once. Cards wait for their closing fence (draftSource).
  */
-export function DraftReply({ text, onGrow, onOpenLink, onOpenFile }: { text: string; onGrow?: () => void; onOpenLink?: (url: string) => void; onOpenFile?: (path: string) => void }) {
+export function DraftReply({ text, caught = 0, onGrow, onOpenLink, onOpenFile }: { text: string; caught?: number; onGrow?: () => void; onOpenLink?: (url: string) => void; onOpenFile?: (path: string) => void }) {
   // The reading page shows what has arrived at once: it was already typed out in the feed.
   const reading = useContext(ReadingPage);
-  const [shown, setShown] = useState(() => reading || reduced() ? text.length : 0);
+  const [shown, setShown] = useState(() => reading || reduced() ? text.length : Math.min(caught, text.length));
   const latest = useRef(text);
   latest.current = text;
   const behind = shown !== text.length;

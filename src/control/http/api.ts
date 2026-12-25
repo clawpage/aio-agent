@@ -2018,7 +2018,10 @@ export function createApiRouter(context: AppContext): Router {
         res.json({ events: agent.listEvents(conversationId, Number.isFinite(since) ? since : 0) });
         return;
       }
-      streamEvents(context, req, res, ctx, conversationId, Number.isFinite(since) ? since : 0);
+      // The main session follows only the answer being written: from the latest turn on, without the rest of the process.
+      const answer = req.query.view === "answer";
+      const from = answer && !req.get("last-event-id") ? agent.latestTurnStart(conversationId) : Number.isFinite(since) ? since : 0;
+      streamEvents(context, req, res, ctx, conversationId, from, answer ? answerEvent : undefined);
     }),
   );
 
@@ -3483,6 +3486,8 @@ function streamEvents(
   ctx: RequestContext,
   conversationId: string,
   since: number,
+  /** What of each event this stream carries; null leaves it out. */
+  view: (event: AgentEvent) => AgentEvent | null = event => event,
 ): void {
   const { agent, sessions, log } = context;
   // Written later from timers and other requests' events, so the request's language is taken now.
@@ -3496,6 +3501,10 @@ function streamEvents(
   res.write("retry: 3000\n\n");
 
   const member = isMember(context.db, ctx.session!.ownerId);
+  const send = (event: AgentEvent) => {
+    const shown = view(event);
+    if (shown) writeEvent(res, member ? publicPayload(shown) : shown);
+  };
   let lastId = since;
   // Replay the full backlog in pages so long histories reconnect completely.
   const REPLAY_PAGE = 2000;
@@ -3505,7 +3514,7 @@ function streamEvents(
     const page = agent.listEvents(conversationId, lastId, REPLAY_PAGE);
     if (!page.length) break;
     for (const event of page) {
-      writeEvent(res, member ? publicPayload(event) : event);
+      send(event);
       lastId = event.id;
       replayed++;
     }
@@ -3517,7 +3526,7 @@ function streamEvents(
     if (event.conversationId !== conversationId) return;
     if (event.id <= lastId) return;
     lastId = event.id;
-    writeEvent(res, member ? publicPayload(event) : event);
+    send(event);
   };
   agent.events.on("event", listener);
 
@@ -3549,6 +3558,18 @@ function streamEvents(
     cleanup();
     log.debug("SSE client disconnected", { conversationId });
   });
+}
+
+/**
+ * The main session's view of a process: what its turns do, its approvals, and the text of its messages.
+ * Command output and tool results, most of a process's bytes, stay out; of other items only that they began or ended.
+ */
+function answerEvent(event: AgentEvent): AgentEvent | null {
+  if (/^(turn|approval|conversation)\./.test(event.type)) return event;
+  const p = (event.payload ?? {}) as { kind?: string; item?: { type?: string; id?: string } };
+  if (event.type === "stream.delta") return p.kind === "item/agentMessage/delta" ? event : null;
+  if (event.type !== "item/started" && event.type !== "item/completed") return null;
+  return p.item?.type === "agentMessage" ? event : { ...event, payload: { item: { type: p.item?.type, id: p.item?.id } } };
 }
 
 function writeEvent(res: Response, event: AgentEvent): void {

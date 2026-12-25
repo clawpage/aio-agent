@@ -21,14 +21,19 @@ export function draftSource(text: string): string {
   return kept.join("\n").trimEnd();
 }
 
-/** The final answer an execution conversation is writing: which item it is, and its text so far. */
-export type Draft = { item: string; text: string } | null;
+/**
+ * The final answer an execution conversation is writing: which item it is, and its text so far.
+ * `caught` is how much of it was already written when the page caught up with the stream:
+ * that part shows at once instead of being typed out as if it were new.
+ */
+export type Draft = { item: string; text: string; caught?: number } | null;
 
 /**
  * One event of an execution conversation's stream, applied to the answer it is writing.
  * Codex marks its final answer (`phase: "final_answer"`) when the item starts; any item
  * started after it (a steer, more work) means that answer is not the last word any more.
- * A replay from the beginning ends where the live stream is: each answer starts from empty.
+ * A replay goes through answers that are long finished: what it builds is shown only once it
+ * has caught up (caughtUp).
  */
 export function nextDraft(draft: Draft, event: { type: string; payload: unknown }): Draft {
   const p = (event.payload ?? {}) as { item?: { type?: string; id?: string; phase?: string; text?: string }; itemId?: string; kind?: string; delta?: string };
@@ -44,4 +49,9 @@ export function nextDraft(draft: Draft, event: { type: string; payload: unknown 
     default:
       return draft;
   }
+}
+
+/** What to show when a replay ends: the answer being written now, nothing if its turn is already over. */
+export function caughtUp(draft: Draft, turnOver: boolean): Draft {
+  return draft && !turnOver ? { ...draft, caught: draft.text.length } : null;
 }

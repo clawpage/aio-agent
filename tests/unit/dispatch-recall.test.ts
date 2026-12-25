@@ -329,3 +329,16 @@ it("keeps another account's tasks, and supplements merged into them, out of disp
   expect(index()).toBe(before);
   expect(bound.searchHistoryFor("owner_1", { query: "断桥残雪" }).map((h) => h.id)).toEqual([ids[1]]);
 });
+
+it("reads a past task again once it changed, was added or removed", () => {
+  const ids = history(3, { 1: { title: "杭州西湖行程", input: "去杭州西湖玩三天", result: "行程好了" } });
+  const find = (query: string) => tasks.searchHistoryFor("owner_1", { query }).map((h) => h.id);
+  expect(find("西湖")).toEqual([ids[1]]);
+  db.prepare("UPDATE tasks SET result='改去雷峰塔' WHERE id=?").run(ids[1]!);
+  expect(find("雷峰塔")).toEqual([ids[1]]);
+  const added = db.prepare("INSERT INTO tasks (id,client_message_id,conversation_id,title,input_text,status,result,created_at,completed_at) VALUES ('task_new','n1',?,'断桥残雪','断桥残雪','completed','好',1,2)");
+  added.run(agent.createConversation({ ownerId: "owner_1", title: "x" }).id);
+  expect(find("断桥残雪")).toEqual(["task_new"]);
+  db.prepare("DELETE FROM tasks WHERE id='task_new'").run();
+  expect(find("断桥残雪")).toEqual([]);
+});

@@ -13,6 +13,7 @@ const streamingSource = () => {
       let id = 1;
       const emit = (type: string, payload: unknown) => { for (const fn of this.listeners[type] ?? []) fn(new MessageEvent(type, { data: JSON.stringify({ id: id++, conversationId: "exec", turnId: "t1", type, payload, createdAt: Date.now() }) })); };
       setTimeout(() => {
+        emit("replay.complete", {});
         emit("item/started", { item: { type: "agentMessage", id: "f1", text: "", phase: "final_answer" } });
         this.timer = window.setInterval(() => emit("stream.delta", { itemId: "f1", kind: "item/agentMessage/delta", delta: "今天多云，" }), 30);
       }, 200);

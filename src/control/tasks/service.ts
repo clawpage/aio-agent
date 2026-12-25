@@ -247,8 +247,22 @@ export class TaskService {
      */
     private ownRows(userId: string): TaskRow[] {
         if (this.cfg.runtimeUserId && this.cfg.runtimeUserId !== userId) return [];
-        return this.db.prepare("SELECT * FROM tasks WHERE +conversation_id IN (SELECT id FROM conversations WHERE owner_id=?) ORDER BY created_at, id").all(userId) as unknown as TaskRow[];
+        const known = this.#ownRows.get(userId);
+        const current = this.db.prepare("SELECT id, revision FROM tasks WHERE +conversation_id IN (SELECT id FROM conversations WHERE owner_id=?) ORDER BY created_at, id").all(userId) as Array<{ id: string; revision: number }>;
+        const changed = current.filter(r => known?.get(r.id)?.revision !== r.revision).map(r => r.id);
+        const read = new Map((changed.length ? this.db.prepare("SELECT * FROM tasks WHERE id IN (SELECT value FROM json_each(?))").all(JSON.stringify(changed)) as unknown as TaskRow[] : []).map(r => [r.id, r]));
+        const rows = current.map(r => read.get(r.id) ?? known!.get(r.id)!);
+        this.#ownRows.set(userId, new Map(rows.map(r => [r.id, r])));
+        return rows;
     }
+    /**
+     * Each account's tasks as last read by ownRows(). Every message is planned against all of them,
+     * and reading thousands of long replies again each time held the whole server up; only rows whose
+     * revision moved (the task_revision trigger bumps it on every update) are read again. Shared: do not modify.
+     */
+    #ownRows = new Map<string, Map<string, TaskRow>>();
+    /** The question in each row's plan, parsed once per row as read. */
+    #questions = new WeakMap<TaskRow, string | null>();
     /** rows() narrowed to some statuses (idx_tasks_status): the scheduler and the feed's wait reasons run often and need only these. */
     private rowsWithStatus(...statuses: string[]): TaskRow[] { return this.db.prepare(`SELECT * FROM tasks WHERE status IN (${statuses.map(() => "?").join(",")}) AND (? IS NULL OR conversation_id IN (SELECT id FROM conversations WHERE owner_id=?)) ORDER BY created_at, id`).all(...statuses, this.cfg.runtimeUserId ?? null, this.cfg.runtimeUserId ?? null) as unknown as TaskRow[]; }
     /** The supplements merged into a task (idx_tasks_merged). */
@@ -1058,7 +1072,8 @@ export class TaskService {
     }
     /** What the person asked in a task, supplements included; `supplements` when the caller has read them already. */
     private taskContext(row: TaskRow, supplements = this.db.prepare("SELECT input_text FROM tasks WHERE merged_into=? AND status='merged' ORDER BY created_at").all(row.id) as {input_text:string}[]): string {
-        const question = row.plan_json ? (JSON.parse(row.plan_json) as TaskPlan).clarification : null;
+        let question = this.#questions.get(row);
+        if (question === undefined) this.#questions.set(row, question = row.plan_json ? (JSON.parse(row.plan_json) as TaskPlan).clarification ?? null : null);
         return [row.input_text, ...(question ? [`This task's earlier question: ${question}`] : []),...supplements.map(r=>`User supplement: ${r.input_text}`)].join("\n\n");
     }
     /** The text messages an executor wrote during a turn, before its final answer (the last few). */

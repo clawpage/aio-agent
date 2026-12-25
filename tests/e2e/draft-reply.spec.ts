@@ -8,7 +8,14 @@ const fakeEventSource = () => {
     listeners: Record<string, Array<(e: MessageEvent) => void>> = {};
     onmessage: ((e: MessageEvent) => void) | null = null;
     onerror: (() => void) | null = null;
-    constructor(public url: string) { sources[decodeURIComponent(url.split('/api/conversations/')[1]!.split('/')[0]!)] = this; }
+    constructor(public url: string) {
+      const w = window as unknown as { __opened?: string[]; __holdReplay?: boolean };
+      const id = decodeURIComponent(url.split('/api/conversations/')[1]!.split('/')[0]!);
+      sources[id] = this;
+      (w.__opened ??= []).push(id);
+      // Nothing to replay, unless a test plays the replay itself.
+      if (!w.__holdReplay) setTimeout(() => this.emit('replay.complete', { lastEventId: 0, replayed: 0 }));
+    }
     addEventListener(type: string, fn: (e: MessageEvent) => void) { (this.listeners[type] ??= []).push(fn); }
     close() {}
     emit(type: string, data: unknown) { for (const fn of this.listeners[type] ?? []) fn(new MessageEvent(type, { data: JSON.stringify(data) })); }
@@ -219,4 +226,73 @@ test('Show more opens the reply while it is still being written', async ({ page 
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog')).toContainText('先看这几条路线的实际区别');
   await page.evaluate(() => clearInterval((window as unknown as { __writer: number }).__writer));
+});
+
+test('catching up with a session never shows its earlier answers, and other tasks coming and going do not reopen it', async ({ page }) => {
+  nextId = 1;
+  await page.addInitScript(fakeEventSource);
+  await page.addInitScript(() => { (window as unknown as { __holdReplay: boolean }).__holdReplay = true; });
+  await mockConsole(page, { conversations: [] });
+  const base = { revision: 1, result: null, error: null, attachments: [], relatedTaskId: null, dependencies: [], approvals: 0, completedAt: null, messages: [] };
+  const live = { ...base, id: 'live', title: '后天天气', text: '那后天呢', conversationId: 'exec', status: 'running', createdAt: Date.now() - 60_000, startedAt: Date.now() - 50_000 };
+  const other = { ...base, id: 'other', title: '查快递', text: '我的快递到哪了', conversationId: 'exec2', status: 'planning', createdAt: Date.now() - 30_000, startedAt: null };
+  let tasks: unknown[] = [live];
+  await page.route('**/api/main*', r => r.fulfill({ json: { mode: 'tasks', tasks, nextBefore: null, version: `v${tasks.length}` } }));
+  await page.goto('/');
+  const opened = () => page.evaluate(() => (window as unknown as { __opened?: string[] }).__opened ?? []);
+  await expect.poll(opened).toEqual(['exec']);
+  // Everything the feed ever shows as being written.
+  await page.evaluate(() => {
+    const seen: string[] = (window as unknown as { __seen: string[] }).__seen = [];
+    new MutationObserver(() => { const text = document.querySelector('.task-report.drafting')?.textContent; if (text) seen.push(text); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  // The replay arrives slowly: a finished turn with its answer, then the turn under way, half written.
+  await emit(page, 'turn.started', {});
+  await emit(page, 'item/started', started('f1', 'final_answer'));
+  await emit(page, 'stream.delta', delta('f1', '明天晴，适合出游。'));
+  await page.waitForTimeout(300);
+  await emit(page, 'turn.finished', { turnId: 't1' });
+  await emit(page, 'turn.started', {});
+  await emit(page, 'item/started', started('f2', 'final_answer'));
+  await emit(page, 'stream.delta', delta('f2', '后天有雨，记得带伞。'));
+  await page.waitForTimeout(300);
+  const draft = page.locator('.task-report.drafting[data-task-id="live"]');
+  await expect(draft).toHaveCount(0);
+  await emit(page, 'replay.complete', {});
+  await expect(draft).toContainText('后天有雨，记得带伞。');
+  await emit(page, 'stream.delta', delta('f2', '周末转晴。'));
+  await expect(draft).toContainText('周末转晴。');
+  // What was already written came at once, not typed out again; the earlier answer never came.
+  const seen = await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen);
+  expect(seen[0]).toContain('后天有雨，记得带伞。');
+  expect(seen.join('')).not.toContain('明天晴');
+  // Another message: its own stream opens while it is still being planned, this one is left alone.
+  await draft.evaluate(el => { el.dataset.same = 'yes'; });
+  tasks = [live, other];
+  await expect.poll(opened, { timeout: 10_000 }).toEqual(['exec', 'exec2']);
+  await expect(draft).toHaveAttribute('data-same', 'yes');
+  await expect(draft).toContainText('后天有雨，记得带伞。周末转晴。');
+});
+
+test('a session whose last turn is over shows nothing being written until its next turn answers', async ({ page }) => {
+  nextId = 1;
+  await page.addInitScript(fakeEventSource);
+  await page.addInitScript(() => { (window as unknown as { __holdReplay: boolean }).__holdReplay = true; });
+  await mockConsole(page, { conversations: [] });
+  const task = { id: 'live', revision: 1, title: '后天天气', text: '那后天呢', conversationId: 'exec', status: 'running', result: null, error: null, attachments: [], relatedTaskId: null, dependencies: [], approvals: 0, createdAt: Date.now() - 60_000, startedAt: null, completedAt: null, messages: [] };
+  await page.route('**/api/main*', r => r.fulfill({ json: { mode: 'tasks', tasks: [task], nextBefore: null, version: 'v1' } }));
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => 'exec' in ((window as unknown as { __sources: object }).__sources))).toBe(true);
+  await emit(page, 'item/started', started('f1', 'final_answer'));
+  await emit(page, 'stream.delta', delta('f1', '明天晴。'));
+  await emit(page, 'turn.finished', { turnId: 't1' });
+  await emit(page, 'replay.complete', {});
+  const draft = page.locator('.task-report.drafting[data-task-id="live"]');
+  await page.waitForTimeout(300);
+  await expect(draft).toHaveCount(0);
+  await emit(page, 'turn.started', {});
+  await emit(page, 'item/started', started('f2', 'final_answer'));
+  await emit(page, 'stream.delta', delta('f2', '后天有雨。'));
+  await expect(draft).toContainText('后天有雨。');
+  await expect(draft).not.toContainText('明天晴');
 });
