@@ -3,6 +3,7 @@ import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { brotliCompressSync } from "node:zlib";
 import type { AddressInfo } from "node:net";
 import WebSocket, { WebSocketServer } from "ws";
 import { createEdge } from "../../src/ui/edge.mjs";
@@ -21,6 +22,8 @@ beforeAll(async () => {
   fs.mkdirSync(path.join(dist, "assets"));
   fs.writeFileSync(path.join(dist, "index.html"), "<!doctype html><title>一站</title>");
   fs.writeFileSync(path.join(dist, "assets", "app-abc123.js"), "console.log(1)");
+  fs.writeFileSync(path.join(dist, "assets", "app-abc123.js.br"), brotliCompressSync("console.log(1)"));
+  fs.writeFileSync(path.join(dist, "boot.js"), "void 0");
   fs.writeFileSync(path.join(dist, "sw.js"), "self.addEventListener('push',()=>{})");
   fs.writeFileSync(path.join(dist, "aio-ui.json"), JSON.stringify({ component: "ui", version: "0.2.0", api: 1 }));
   control = http.createServer((req, res) => {
@@ -63,6 +66,17 @@ describe("UI edge", () => {
       expect(csp).toContain(`frame-src 'self' https://agent-workspace.example.com ${VIDEO_EMBED_ORIGINS.join(" ")};`);
       expect(csp).toContain("frame-ancestors 'none'");
     }
+    // The start guard and icons may wait at Cloudflare's edge; the page and the service worker never do.
+    expect((await fetch(`${base}/boot.js`)).headers.get("cloudflare-cdn-cache-control")).toContain("stale-while-revalidate");
+    for (const p of ["/", "/sw.js", "/u/owner/boot.js"]) expect((await fetch(base + p)).headers.get("cloudflare-cdn-cache-control")).toBeNull();
+    // A build file goes out as the build packed it where Brotli is understood, else as it is.
+    const packed = await fetch(`${base}/assets/app-abc123.js`, { headers: { "accept-encoding": "gzip, br" } });
+    expect(packed.headers.get("content-encoding")).toBe("br");
+    expect(packed.headers.get("vary")).toBe("accept-encoding");
+    expect(await packed.text()).toBe("console.log(1)");
+    const plain = await fetch(`${base}/assets/app-abc123.js`, { headers: { "accept-encoding": "gzip" } });
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(await plain.text()).toBe("console.log(1)");
     const asset = await fetch(`${base}/assets/app-abc123.js`);
     expect(asset.headers.get("cache-control")).toContain("immutable");
     expect(asset.headers.get("content-type")).toContain("text/javascript");

@@ -5,6 +5,21 @@
  * service worker's saved copies; after that it says what went wrong and offers to try again, so a
  * screenshot shows the cause. main.tsx sets window.__aioStarted as it begins.
  */
+/*
+ * It also asks the app's first questions (api.ts takes the answers): far from the server each round trip
+ * costs most of a second, and the app could otherwise ask only once its script is here, and for the feed
+ * only once it knows who is signed in. The readable CSRF cookie says that somebody probably is.
+ */
+if (window.fetch) {
+  const paths = ["/api/version", "/api/auth/session"];
+  if (/(?:^|;\s*)pa_csrf=/.test(document.cookie)) paths.push("/api/main");
+  window.__aioEarly = {};
+  for (const path of paths) {
+    const asked = fetch(path, { cache: "no-store" });
+    asked.catch(() => undefined);
+    window.__aioEarly[path] = asked;
+  }
+}
 (() => {
   const KEY = "aio-boot-retry";
   const WAIT_MS = 20000;

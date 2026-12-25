@@ -1,4 +1,7 @@
 import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { brotliCompress, constants } from "node:zlib";
 import { defineConfig } from "vite";
 import { API_VERSION } from "./src/common/version";
 
@@ -12,6 +15,14 @@ export default defineConfig({
       name: "aio-ui-build-info",
       generateBundle() {
         this.emitFile({ type: "asset", fileName: "aio-ui.json", source: JSON.stringify({ component: "ui", version, api: API_VERSION }) });
+      },
+      // A Brotli copy at the highest level beside each script and style: edge.mjs serves it.
+      async writeBundle(options, bundle) {
+        await Promise.all(Object.keys(bundle).filter((name) => /^assets\/.*\.(js|css)$/.test(name)).map(async (name) => {
+          const file = path.join(options.dir!, name);
+          const packed = await promisify(brotliCompress)(fs.readFileSync(file), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } });
+          fs.writeFileSync(`${file}.br`, packed);
+        }));
       },
     },
   ],

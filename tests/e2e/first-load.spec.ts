@@ -124,3 +124,34 @@ test("a stylesheet lost on a poor network is asked for again, so the page is not
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bg).not.toBe("rgba(0, 0, 0, 0)");
 });
+
+test("opening the console asks for the session and the feed while the app's script is still on its way, once each", async ({ page, context, baseURL }) => {
+  await mockConsole(page, { conversations: [] });
+  await context.addCookies([{ name: "pa_csrf", value: "x", url: baseURL! }]);
+  const asked: string[] = [];
+  let release!: () => void;
+  const script = new Promise<void>((r) => { release = r; });
+  await page.route("**/assets/index-*.js", async (r) => { await script; await r.continue(); });
+  await page.route((url) => url.pathname === "/api/auth/session", (r) => { asked.push("session"); return r.fulfill({ json: { authenticated: true, username: "owner" } }); });
+  await page.route((url) => url.pathname === "/api/main", (r) => { if (!new URL(r.request().url()).search) asked.push("main"); return r.fulfill({ json: { mode: "tasks", version: "v1", tasks: [task(1)], nextBefore: null } }); });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect.poll(() => [...asked].sort()).toEqual(["main", "session"]);
+  release();
+  await expect(page.locator(".msg.user", { hasText: "第 1 件事" })).toBeAttached();
+  expect(asked.sort()).toEqual(["main", "session"]);
+});
+
+test("a feed asked for before somebody else signs in is never shown to them", async ({ page, context, baseURL }) => {
+  await mockConsole(page, { conversations: [] });
+  await context.addCookies([{ name: "pa_csrf", value: "x", url: baseURL! }]);
+  let who: string | null = null, mains = 0;
+  await page.route((url) => url.pathname === "/api/auth/session", (r) => r.fulfill({ json: { authenticated: !!who, username: who } }));
+  await page.route("**/api/auth/login", (r) => { who = "owner"; return r.fulfill({ json: { ok: true } }); });
+  await page.route("**/api/main*", (r) => { mains += 1; return r.fulfill({ json: { mode: "tasks", version: `v${mains}`, tasks: [task(who ? 2 : 1)], nextBefore: null } }); });
+  await page.goto("/");
+  await page.getByLabel("邮箱", { exact: true }).fill("owner");
+  await page.getByLabel("密码", { exact: true }).fill("a long password");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page.locator(".msg.user", { hasText: "第 2 件事" })).toBeAttached();
+  await expect(page.locator(".msg.user", { hasText: "第 1 件事" })).toHaveCount(0);
+});

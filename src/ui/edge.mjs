@@ -32,6 +32,9 @@ const TYPES = {
   ".txt": "text/plain; charset=utf-8",
 };
 
+/** The start guard and the icons: every opening may ask for them and an old copy does no harm (unlike sw.js or a page). */
+const SWIFT = /^\/(boot\.js|[^/]+\.(svg|png|ico))$/;
+
 /** Hop-by-hop headers never cross a proxy. */
 const HOP = new Set(["connection", "keep-alive", "proxy-connection", "transfer-encoding", "te", "trailer", "upgrade"]);
 
@@ -127,8 +130,12 @@ export function createEdge({ dist, control, workspaceOrigin = "", log = () => un
     req.pipe(out);
   }
 
-  function serveFile(req, res, file, cacheable) {
+  function serveFile(req, res, file, cacheable, swift = false) {
     const type = TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+    // The build's own Brotli copy (vite.config.ts), a fifth smaller than what a proxy makes on the fly.
+    const packed = cacheable && fs.existsSync(`${file}.br`);
+    const br = packed && /\bbr\b/.test(req.headers["accept-encoding"] ?? "");
+    if (br) file += ".br";
     const stat = fs.statSync(file);
     const headers = {
       "content-type": type,
@@ -138,6 +145,10 @@ export function createEdge({ dist, control, workspaceOrigin = "", log = () => un
       "cache-control": cacheable ? "public, max-age=31536000, immutable" : "no-cache",
       "last-modified": stat.mtime.toUTCString(),
     };
+    if (packed) headers.vary = "accept-encoding";
+    if (br) headers["content-encoding"] = "br";
+    // Cloudflare answers these from the edge near the visitor and checks for a newer one behind it; browsers never see this.
+    if (swift) headers["cloudflare-cdn-cache-control"] = "public, max-age=300, stale-while-revalidate=604800";
     if (type.startsWith("text/html")) headers["content-security-policy"] = csp;
     res.writeHead(200, headers);
     if (req.method === "HEAD") res.end();
@@ -169,7 +180,7 @@ export function createEdge({ dist, control, workspaceOrigin = "", log = () => un
       res.writeHead(404).end();
       return;
     }
-    if (fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(req, res, file, url.pathname.startsWith("/assets/"));
+    if (fs.existsSync(file) && fs.statSync(file).isFile()) return serveFile(req, res, file, url.pathname.startsWith("/assets/"), SWIFT.test(url.pathname));
     // A build file that is not here is gone, not a console route: the page in its place would be run
     // as a script (and kept by the service worker) by a console from an older build.
     if (url.pathname.startsWith("/assets/")) {

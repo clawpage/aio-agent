@@ -81,6 +81,28 @@ function cookie(name: string): string {
   return match ? decodeURIComponent(match.slice(name.length + 1)) : "";
 }
 
+/**
+ * The answer to a question public/boot.js asked as the page opened, given out once; null when there is none to use
+ * and the caller asks itself. Never one from before a sign-in or sign-out, nor one that has lain around.
+ */
+async function early(path: string, method: string, signal?: AbortSignal): Promise<Response | null> {
+  const page = globalThis as { __aioEarly?: Record<string, Promise<Response>> };
+  if (method !== "GET") {
+    if (path.startsWith("/api/auth/")) delete page.__aioEarly;
+    return null;
+  }
+  const asked = page.__aioEarly?.[path];
+  if (!asked) return null;
+  delete page.__aioEarly![path];
+  if (performance.now() > 30_000) return null;
+  try {
+    const res = await (signal ? Promise.race([asked, new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }))]) : asked);
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
 async function request<T>(
   path: string,
   init: { method?: string; body?: unknown; signal?: AbortSignal; cache?: RequestCache; keepalive?: boolean } = {},
@@ -92,7 +114,7 @@ async function request<T>(
   headers["x-client-platform"] = clientPlatform();
   // The control plane writes its messages in this console's language.
   headers["x-aio-locale"] = locale;
-  const res = await fetch(apiUrl(path), {
+  const res = (await early(apiUrl(path), init.method ?? "GET", init.signal)) ?? await fetch(apiUrl(path), {
     method: init.method ?? "GET",
     headers,
     credentials: API_CREDENTIALS,
