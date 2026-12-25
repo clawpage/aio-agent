@@ -65,6 +65,12 @@ interface BridgeHello {
   gap: boolean;
 }
 
+/** Whether streamed text is already one whole JSON object: the dispatcher's answer is only that. */
+function isJsonObject(text: string): boolean {
+  if (!text.trimEnd().endsWith("}")) return false;
+  try { return typeof JSON.parse(text) === "object"; } catch { return false; }
+}
+
 /**
  * One long-lived `codex app-server` process inside the sandbox, driven over
  * `docker exec -i` stdio. The sandbox owns execution; the Mac only supplies
@@ -408,14 +414,14 @@ export class SandboxCodexSession {
     let attempts = 1;
     try {
       try {
-        result = await this.#auxiliaryText(prompt, effort, this.planTimeoutMs, developerInstructions, model, onTiming);
+        result = await this.#auxiliaryText(prompt, effort, this.planTimeoutMs, developerInstructions, model, onTiming, undefined, undefined, isJsonObject);
       } catch (err) {
         // Only thread creation is safe to repeat: no turn has been sent. Never
         // replay turn/start or task execution after unknown delivery.
         if (!(err instanceof JsonRpcTimeoutError) || err.method !== "thread/start") throw err;
         this.#log.warn("dispatcher thread creation timed out; retrying once");
         onTiming?.({ attempts: ++attempts });
-        result = await this.#auxiliaryText(prompt, effort, this.planTimeoutMs, developerInstructions, model, onTiming);
+        result = await this.#auxiliaryText(prompt, effort, this.planTimeoutMs, developerInstructions, model, onTiming, undefined, undefined, isJsonObject);
       }
       // A model at capacity refuses the turn outright, and dispatch is read-only,
       // so answer once more: an owner on another model of their own login (Sol and
@@ -425,7 +431,7 @@ export class SandboxCodexSession {
         const ownModel = model ? undefined : this.#cfg.agent.titleModel === HELPER_GPT_MODEL ? "gpt-6-luna" : HELPER_GPT_MODEL;
         this.#log.warn("dispatcher model at capacity; retrying once", { model: model ?? this.#cfg.agent.titleModel, retryModel: ownModel ?? model ?? this.#cfg.agent.titleModel });
         onTiming?.({ attempts: ++attempts, ...(ownModel ? { model: ownModel, effort: "low" } : {}) });
-        result = await this.#auxiliaryText(prompt, ownModel ? "low" : effort, this.planTimeoutMs, developerInstructions, model, onTiming, ownModel);
+        result = await this.#auxiliaryText(prompt, ownModel ? "low" : effort, this.planTimeoutMs, developerInstructions, model, onTiming, ownModel, undefined, isJsonObject);
       }
     } finally {
       onTiming?.({ classifierMs: Date.now() - started });
@@ -460,13 +466,13 @@ export class SandboxCodexSession {
     return this.#auxiliaryText(prompt, "low", opts.timeoutMs, developerInstructions, opts.member ? (this.#cfg.ownModel?.provider === "openai" ? this.#cfg.memberModel : HELPER_GPT_MODEL) : undefined, undefined, opts.member ? undefined : HELPER_GPT_MODEL, opts.servers);
   }
 
-  /** `ownModel` picks another model on the owner's own login; `requestedModel` goes through the gateway; `servers` are the only MCP servers the thread gets. */
-  async #auxiliaryText(prompt: string, effort: string | null, timeoutMs: number, developerInstructions?: string, requestedModel?: string, onTiming?: DispatchTimingSink, ownModel?: string, servers: Record<string, unknown> = {}): Promise<{ text: string | null; error: string | null; service?: boolean; timedOut?: boolean }> {
+  /** `ownModel` picks another model on the owner's own login; `requestedModel` goes through the gateway; `servers` are the only MCP servers the thread gets; text that is `complete` is the answer at once, before the turn reports its end. */
+  async #auxiliaryText(prompt: string, effort: string | null, timeoutMs: number, developerInstructions?: string, requestedModel?: string, onTiming?: DispatchTimingSink, ownModel?: string, servers: Record<string, unknown> = {}, complete?: (text: string) => boolean): Promise<{ text: string | null; error: string | null; service?: boolean; timedOut?: boolean }> {
     this.#auxRunning += 1;
-    try { return await this.#runAuxiliary(prompt, effort, timeoutMs, developerInstructions, requestedModel, onTiming, ownModel, servers); } finally { this.#auxRunning -= 1; }
+    try { return await this.#runAuxiliary(prompt, effort, timeoutMs, developerInstructions, requestedModel, onTiming, ownModel, servers, complete); } finally { this.#auxRunning -= 1; }
   }
 
-  async #runAuxiliary(prompt: string, effort: string | null, timeoutMs: number, developerInstructions?: string, requestedModel?: string, onTiming?: DispatchTimingSink, ownModel?: string, servers: Record<string, unknown> = {}): Promise<{ text: string | null; error: string | null; service?: boolean; timedOut?: boolean }> {
+  async #runAuxiliary(prompt: string, effort: string | null, timeoutMs: number, developerInstructions?: string, requestedModel?: string, onTiming?: DispatchTimingSink, ownModel?: string, servers: Record<string, unknown> = {}, complete?: (text: string) => boolean): Promise<{ text: string | null; error: string | null; service?: boolean; timedOut?: boolean }> {
     const connectionStarted = Date.now();
     await this.start();
     onTiming?.({ connectionMs: Date.now() - connectionStarted });
@@ -515,6 +521,7 @@ export class SandboxCodexSession {
     let startError: unknown = null;
     let turnId: string | null = null;
     let settled = false;
+    let answered = false;
     let resolveDone!: () => void;
     const done = new Promise<void>((resolve) => {
       resolveDone = resolve;
@@ -532,6 +539,11 @@ export class SandboxCodexSession {
           if (turnSubmittedAt !== null) onTiming?.({ firstTextMs: firstTextAt - turnSubmittedAt });
         }
         deltas.push(p.delta);
+        if (!settled && complete?.(deltas.join(""))) {
+          onTiming?.({ finishMs: Date.now() - firstTextAt });
+          answered = true;
+          settle();
+        }
         return;
       }
       if (method === "item/completed") {
@@ -584,6 +596,11 @@ export class SandboxCodexSession {
     } finally {
       clearTimeout(timer);
       this.#threadSubscribers.delete(threadId);
+    }
+    if (answered) {
+      // The run still has its end to report: drop that instead of sending it to the main conversation.
+      if (turnStatus === null) this.#discardThread(threadId);
+      return { text: deltas.join(""), error: null };
     }
     if (turnStatus === null) {
       // No completion notification: the run may still be going on the server, so

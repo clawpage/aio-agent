@@ -101,7 +101,7 @@ it("omits Jev 0%-related task details from Luna", async () => {
     const routeIds = Object.keys(questions.route!.criteria);
     return { answers: Object.fromEntries(Object.keys(questions).map(name => name === "route"
       // Not sure enough to skip the dispatcher (see the Jev-direct tests).
-      ? [name, { choice: "NEW", confidence: 0.9, probabilities: Object.fromEntries(routeIds.map(id => [id, id === "NEW" ? 0.9 : 0.1 / (routeIds.length - 1)])) }]
+      ? [name, { choice: "NEW", confidence: 0.9, probabilities: Object.fromEntries(routeIds.map(id => [id, id === "NEW" ? 0.8 : 0.2 / (routeIds.length - 1)])) }]
       : [name, { choice: name === `relevance:${ids[0]}` ? "unrelated" : "related", confidence: 0.9,
         probabilities: name === `relevance:${ids[0]}` ? { related: 0, unrelated: 1 } : { related: 0.8, unrelated: 0.2 } }])), usage: null, latencyMs: 1 };
   } };

@@ -564,3 +564,24 @@ it("loads the person's own MCP servers again before a follow-up, and keeps them 
   expect(reloads()).toBe(2);
  }finally{session.close();}
 });
+
+it("takes the dispatcher's answer once its JSON is whole, and drops what the turn still sends", async () => {
+  const server = new FakeAppServer();
+  server.handle("thread/start", () => ({ thread: { id: "early" } }));
+  server.handle("turn/start", () => {
+    for (const delta of ['{"title":"查{天气}",', '"decision":{"kind":"new"}', "}"]) server.notify("item/agentMessage/delta", { threadId: "early", delta });
+    return { turn: { id: "early-turn" } };
+  });
+  const session = makeSession(server, 5_000);
+  const forwarded: string[] = [];
+  session.onNotification((method) => { forwarded.push(method); });
+  try {
+    // The turn has not reported its end.
+    expect(JSON.parse((await session.planTask("classify"))!)).toEqual({ title: "查{天气}", decision: { kind: "new" } });
+    server.notify("item/completed", { threadId: "early", item: { type: "agentMessage", text: "{}" } });
+    server.notify("turn/completed", { threadId: "early", turn: { status: "completed" } });
+    server.notify("probe", {});
+    while (!forwarded.includes("probe")) await wait(1);
+    expect(forwarded.filter((m) => m !== "probe")).toEqual([]);
+  } finally { session.close(); }
+});

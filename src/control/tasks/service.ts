@@ -880,7 +880,7 @@ export class TaskService {
                 if (this.taskContext(this.get(row.id)!) !== inputContext) return;
             }
             const previous: PlanningTask[] = [...candidates.values()];
-            // Jev sure of the route (it agrees with the dispatcher ~97% of the time there): take it as the
+            // Jev sure of the route (it agrees with the dispatcher ~96% of the time there): take it as the
             // plan, start the executor now and name the task on the side, without waiting for a dispatcher.
             const direct = relevance?.suggestion && relevance.suggestion.probability > this.cfg.jev.directProbability
                 ? jevPlan(relevance, previous, row.title) : null;

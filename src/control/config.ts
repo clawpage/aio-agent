@@ -697,7 +697,7 @@ export function loadConfig(): {
       secretsFile: envStr("PA_JEV_SECRETS_FILE", path.join(os.homedir(), ".config", "aio-agent", "jev.env")),
       timeoutMs: Math.max(5_000, envInt("PA_JEV_TIMEOUT_SECONDS", 30) * 1000),
       dispatchTimeoutMs: Math.max(2_000, envInt("PA_JEV_DISPATCH_TIMEOUT_SECONDS", 15) * 1000),
-      directProbability: Number(process.env.PA_JEV_DIRECT_PROBABILITY ?? "") || 0.9,
+      directProbability: Number(process.env.PA_JEV_DIRECT_PROBABILITY ?? "") || 0.85,
     },
     kbMcp: {
       upstreamUrl: envStr("PA_KB_MCP_URL", ""),

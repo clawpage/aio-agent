@@ -69,6 +69,8 @@ export class TaskRecall {
    * the index itself; this instance is the only writer of its database's index.
    */
   #indexed: Map<string, number[]> | null = null;
+  /** What each indexed task held when last compared: the same text again needs no hash (nearly all of them, on every message). */
+  readonly #compared = new Map<string, RecallDoc>();
   constructor(db: Db) {
     this.#db = db;
   }
@@ -88,6 +90,7 @@ export class TaskRecall {
       this.#db.exec("RELEASE task_recall");
     } catch (err) {
       this.#indexed = null;
+      this.#compared.clear();
       // A full disk makes SQLite roll the whole transaction back by itself, savepoint included.
       try { this.#db.exec("ROLLBACK TO task_recall; RELEASE task_recall"); } catch { /* already rolled back */ }
       throw err;
@@ -100,10 +103,14 @@ export class TaskRecall {
     const known = new Map((this.#db.prepare("SELECT task_id, hash FROM task_search_state").all() as Array<{ task_id: string; hash: string }>).map((r) => [r.task_id, r.hash]));
     const changed: Array<{ doc: RecallDoc; body: string; hash: string }> = [];
     for (const doc of docs) {
+      const seen = this.#compared.get(doc.id);
+      if (seen && rows.get(doc.id)?.length === 1 && seen.title === doc.title && seen.body === doc.body && seen.result === doc.result
+        && seen.latestMessage === doc.latestMessage && seen.ownerId === doc.ownerId) continue;
       const latest = doc.latestMessage && doc.latestMessage !== doc.result ? doc.latestMessage : "";
       const body = `${doc.body.slice(0, DOC_BODY_CHARS)}\n${(doc.result ?? "").slice(0, DOC_RESULT_CHARS)}\n${latest.slice(0, DOC_RESULT_CHARS)}`;
       const hash = createHash("sha1").update(`${doc.ownerId}\0${doc.title}\0${body}`).digest("hex");
       if (known.get(doc.id) !== hash || rows.get(doc.id)?.length !== 1) changed.push({ doc, body, hash });
+      else this.#compared.set(doc.id, doc);
     }
     if (!changed.length) return;
     const remove = this.#db.prepare("DELETE FROM task_search WHERE rowid=?");
@@ -115,6 +122,7 @@ export class TaskRecall {
         const added = insert.run(doc.id, doc.ownerId, tokenize(doc.title).join(" "), tokenize(body).join(" "));
         mark.run(doc.id, hash);
         rows.set(doc.id, [Number(added.lastInsertRowid)]);
+        this.#compared.set(doc.id, doc);
       }
     });
   }
@@ -130,6 +138,7 @@ export class TaskRecall {
       for (const id of gone) {
         for (const row of rows.get(id)!) remove.run(row);
         unmark.run(id);
+        this.#compared.delete(id);
         rows.delete(id);
       }
     });
