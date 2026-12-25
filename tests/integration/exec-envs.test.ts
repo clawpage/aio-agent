@@ -560,6 +560,18 @@ describe("the brief at the start of a turn", () => {
 });
 
 describe("rollout without breaking anything", () => {
+  // A member once kept the owner's aio_env address, and its agent worked on the owner's phone.
+  it("never hands a member any gateway address of the owner's, whichever servers there are", () => {
+    const addresses = Object.fromEntries(["env", "kb", "ha", "printer", "ops", "macNative", "ios", "schedule", "taskKb", "image", "tts", "decision"].map((name) => [name, { url: `http://gateway/${name}/OWNERS-OWN/mcp` }]));
+    for (const execEnvsOwnerOnly of [true, false]) {
+      const owner = { ...h.ctx.cfg, ...addresses, share: { token: "OWNERS-OWN", endpoint: "http://gateway/share/owner_1" }, execEnvs: true, execEnvsOwnerOnly };
+      const member = memberConfig(owner, "user_m", 18115);
+      expect(JSON.stringify(member)).not.toContain("OWNERS-OWN");
+      expect(envThreadServers(member)).toEqual({});
+      expect(envMcpServers(member)).toEqual({});
+    }
+  });
+
   it("wires aio_env instead of aio_ios and aio_mac_native only when PA_EXEC_ENVS is on", async () => {
     const alice = await signIn("alice");
     await link(alice, "ios", "iPhone");

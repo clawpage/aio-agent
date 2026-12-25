@@ -75,6 +75,11 @@ export function memberConfig(base: Config, userId: string, port: number, model: 
     image:undefined,
     // Nor its text to speech, likewise.
     tts:undefined,
+    // Nor its page sharing and decision addresses: the gateway gives every member its own.
+    share:undefined,decision:undefined,
+    // Nor its devices (aio_env): the gateway gives an account with the execution environments its own. Without
+    // this a member with none of its own kept the owner's address, and its agent worked on the owner's phone.
+    env:undefined,
     // The execution environments are the owner's while they are being tried (PA_EXEC_ENVS=owner); the gateway
     // gives them to an account that linked an Android phone (EnvGateway.decide).
     execEnvs:base.execEnvs===true&&!base.execEnvsOwnerOnly,
