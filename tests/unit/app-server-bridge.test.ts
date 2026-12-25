@@ -198,7 +198,17 @@ it("lets the next control plane's session join the same Codex, and rejoins it wh
   expect(moved.s.stale).toBe(false);
   await new Promise((r) => setTimeout(r, 600));
   expect(moved.s.ready).toBe(true);
-  moved.s.restartIdle();
+  moved.s.close();
+
+  // The addresses arrive only after a boot has joined it, the same as before: nothing to restart.
+  const { env } = cfg;
+  delete cfg.env;
+  const booted = session();
+  await booted.s.start();
+  cfg.env = env!;
+  expect(booted.s.reattached).toBe(true);
+  expect(booted.s.stale).toBe(false);
+  booted.s.restartIdle();
 });
 
 async function waitUntil(check: () => boolean) {

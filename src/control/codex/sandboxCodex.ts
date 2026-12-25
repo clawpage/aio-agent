@@ -114,7 +114,8 @@ export class SandboxCodexSession {
   #auxRunning = 0;
   #onHello: ((hello: BridgeHello) => void) | null = null;
   #reattached = false;
-  #stale = false;
+  /** What the app-server joined under the bridge was started with (#startKey then). */
+  #startedWith: string | null = null;
   /** Whether the last look found servers the person added; true at first, as a Codex joined after a restart may still run removed ones. */
   #hadUserServers = true;
 
@@ -160,7 +161,8 @@ export class SandboxCodexSession {
 
   /** The app-server joined was started with other settings: start a new one once nothing runs on it. */
   get stale(): boolean {
-    return this.#stale;
+    // Compared when asked: the owner's session joins at boot, before its gateway tools have their addresses.
+    return this.#peer !== null && this.#startedWith !== null && this.#startedWith !== this.#startKey();
   }
 
   onNotification(handler: (method: string, params: unknown) => void): void {
@@ -184,8 +186,8 @@ export class SandboxCodexSession {
     return this.#starting;
   }
 
-  async #doStart(): Promise<void> {
-    const extraConfig = [
+  #extraConfig(): string[] {
+    return [
       "-c",
       'approval_policy="never"',
       "-c",
@@ -195,9 +197,20 @@ export class SandboxCodexSession {
       // arguments are absent and the ChatGPT command line is unchanged.
       ...(this.#bridge?.providerConfigArgs() ?? []),
     ];
+  }
+
+  /** Names everything an app-server started now would run with. */
+  #startKey(): string {
+    // The gateway servers count too: a loaded thread keeps the addresses it began with, and a replaced one refuses its calls.
+    const servers = this.#executionConfig({ key: "", title: "" });
+    return createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(this.#extraConfig()), this.#bridge?.providerEnv() ?? {}, CODEX_REQUIREMENTS_TOML, servers])).digest("hex").slice(0, 16);
+  }
+
+  async #doStart(): Promise<void> {
+    const extraConfig = this.#extraConfig();
     const secretEnv = this.#bridge?.providerEnv();
     this.#reattached = false;
-    this.#stale = false;
+    this.#startedWith = null;
     await this.#retiring;
     const peer = this.reattaches ? await this.#attachBridge(extraConfig, secretEnv ?? {}) : this.#wire(new JsonRpcPeer(this.#container.spawnCodexAppServer(extraConfig, secretEnv), "sandbox-codex"));
 
@@ -321,9 +334,7 @@ export class SandboxCodexSession {
    * the hello; a hello with nothing lost from an initialized Codex means its turns carry on.
    */
   async #attachBridge(extraConfig: string[], secretEnv: Record<string, string>): Promise<JsonRpcPeer> {
-    // The gateway servers count too: a loaded thread keeps the addresses it began with, and a replaced one refuses its calls.
-    const servers = this.#executionConfig({ key: "", title: "" });
-    const key = createHash("sha256").update(JSON.stringify([this.#container.codexAppServerArgv(extraConfig), secretEnv, CODEX_REQUIREMENTS_TOML, servers])).digest("hex").slice(0, 16);
+    const key = this.#startKey();
     let started = false;
     for (let attempt = 0; attempt < 40; attempt++) {
       const peer = this.#wire(new JsonRpcPeer(this.#container.attachCodexBridge(), "sandbox-codex"));
@@ -336,8 +347,8 @@ export class SandboxCodexSession {
       this.#onHello = null;
       if (hello) {
         this.#reattached = !hello.fresh && !hello.gap;
-        this.#stale = hello.key !== key;
-        if (!hello.fresh) this.#log.info("joined the running sandbox codex", { lost: hello.gap, stale: this.#stale });
+        this.#startedWith = hello.key;
+        if (!hello.fresh) this.#log.info("joined the running sandbox codex", { lost: hello.gap });
         return peer;
       }
       peer.close();
@@ -893,7 +904,6 @@ export class SandboxCodexSession {
       });
       peer.notify("aio/bridge/retire");
     } else peer.close();
-    this.#stale = false;
     this.#log.info("sandbox codex restarted for a new tool policy");
     return true;
   }
