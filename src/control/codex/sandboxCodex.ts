@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { MEMBER_GPT_MODEL } from "../auth/policy.js";
+import { HELPER_GPT_MODEL, MEMBER_GPT_MODEL } from "../auth/policy.js";
 import { tabThreadConfig, type BrowserTask } from "../browser/tabs.js";
 import { decisionThreadServers } from "../decision.js";
 import { kbThreadServers } from "../kb.js";
@@ -400,9 +400,9 @@ export class SandboxCodexSession {
   async planTask(prompt: string, developerInstructions?: string, model?: string, onTiming?: DispatchTimingSink): Promise<string | null> {
     const started = Date.now();
     // Dispatch is one short JSON answer: low effort on GPT-6.2 Sol (the owner's
-    // default and every GPT member's; the member gateway lets a request ask for
+    // default) and GPT-6.3 Astra (every GPT member's; the member gateway lets a request ask for
     // less than high, never more) and on Luna. Other dispatch models keep high.
-    const effort = (model ?? this.#cfg.agent.titleModel) === MEMBER_GPT_MODEL || (!model && this.#cfg.agent.titleModel === "gpt-6-luna") ? "low" : "high";
+    const effort = [MEMBER_GPT_MODEL, HELPER_GPT_MODEL].includes(model ?? this.#cfg.agent.titleModel) || (!model && this.#cfg.agent.titleModel === "gpt-6-luna") ? "low" : "high";
     onTiming?.({ model: model ?? this.#cfg.agent.titleModel, effort, attempts: 1 });
     let result;
     let attempts = 1;
@@ -422,7 +422,7 @@ export class SandboxCodexSession {
       // Luna stand in for each other), a member on their one assigned model (the
       // gateway serves no other).
       if (result.error && /at capacity/i.test(result.error)) {
-        const ownModel = model ? undefined : this.#cfg.agent.titleModel === MEMBER_GPT_MODEL ? "gpt-6-luna" : MEMBER_GPT_MODEL;
+        const ownModel = model ? undefined : this.#cfg.agent.titleModel === HELPER_GPT_MODEL ? "gpt-6-luna" : HELPER_GPT_MODEL;
         this.#log.warn("dispatcher model at capacity; retrying once", { model: model ?? this.#cfg.agent.titleModel, retryModel: ownModel ?? model ?? this.#cfg.agent.titleModel });
         onTiming?.({ attempts: ++attempts, ...(ownModel ? { model: ownModel, effort: "low" } : {}) });
         result = await this.#auxiliaryText(prompt, ownModel ? "low" : effort, this.planTimeoutMs, developerInstructions, model, onTiming, ownModel);
@@ -457,7 +457,7 @@ export class SandboxCodexSession {
    * read-only tools. It answers with text; only the control plane's kernel writes.
    */
   async maintainKb(prompt: string, developerInstructions: string, opts: { member: boolean; servers: Record<string, unknown>; timeoutMs: number }): Promise<{ text: string | null; error: string | null; timedOut?: boolean }> {
-    return this.#auxiliaryText(prompt, "low", opts.timeoutMs, developerInstructions, opts.member ? (this.#cfg.ownModel?.provider === "openai" ? this.#cfg.memberModel : MEMBER_GPT_MODEL) : undefined, undefined, opts.member ? undefined : MEMBER_GPT_MODEL, opts.servers);
+    return this.#auxiliaryText(prompt, "low", opts.timeoutMs, developerInstructions, opts.member ? (this.#cfg.ownModel?.provider === "openai" ? this.#cfg.memberModel : HELPER_GPT_MODEL) : undefined, undefined, opts.member ? undefined : HELPER_GPT_MODEL, opts.servers);
   }
 
   /** `ownModel` picks another model on the owner's own login; `requestedModel` goes through the gateway; `servers` are the only MCP servers the thread gets. */

@@ -14,7 +14,7 @@ import {SessionStore} from './auth/sessions.js';
 import {isSuspended} from './auth/suspension.js';
 import {SPARE_ACCOUNT_KEY} from './auth/invites.js';
 import {randomId} from './auth/passwords.js';
-import {MEMBER_EFFORTS,MEMBER_GPT_MODEL,MEMBER_MODEL,MEMBER_MODELS,SCHEDULE_MODEL} from './auth/policy.js';
+import {HELPER_GPT_MODEL,MEMBER_EFFORTS,MEMBER_GPT_MODEL,MEMBER_MODEL,MEMBER_MODELS,SCHEDULE_MODEL} from './auth/policy.js';
 import type {SandboxNodes} from './sandbox/nodes.js';
 import type {ContainerState} from './sandbox/container.js';
 import {feedTimeFor} from './tasks/service.js';
@@ -30,9 +30,9 @@ export function applyMemberModel(cfg:Config,assigned:{model:string;effort?:strin
   // Absent is Auto.
   cfg.memberEffort=own?own.effort??undefined:assigned.effort;
   cfg.ownModel=own?{provider:own.provider,keyId:own.keyId}:undefined;
-  // What Codex may run. On the platform's GPT also Terra, for scheduled runs. An account on its own Anthropic
-  // key keeps its assigned GPT here for one use, its knowledge maintainer, which only runs on Codex.
-  cfg.bridge.models=own?.provider==='openai'?[own.model]:assigned.model!==MEMBER_GPT_MODEL?[]:own?[MEMBER_GPT_MODEL]:[MEMBER_GPT_MODEL,SCHEDULE_MODEL];
+  // What Codex may run. On the platform's GPT also Sol, for its knowledge maintainer, and Terra, for scheduled
+  // runs. An account on its own Anthropic key keeps Sol here for the maintainer, which only runs on Codex.
+  cfg.bridge.models=own?.provider==='openai'?[own.model]:assigned.model!==MEMBER_GPT_MODEL?[]:own?[HELPER_GPT_MODEL]:[MEMBER_GPT_MODEL,HELPER_GPT_MODEL,SCHEDULE_MODEL];
 }
 
 /** A stable opaque namespace: no user-controlled paths, names, ports or upstreams. */

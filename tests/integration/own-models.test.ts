@@ -98,14 +98,14 @@ it("refuses what is not a working API key, and keeps nothing of it", async () =>
 });
 
 it("runs on the chosen key at once: its harness, model and effort, and no daily limit", async () => {
-  expect(memberCfg).toMatchObject({ memberModel: "gpt-6.2-sol", assignedModel: "gpt-6.2-sol" });
+  expect(memberCfg).toMatchObject({ memberModel: "gpt-6.3-astra", assignedModel: "gpt-6.3-astra" });
   expect(await call("PUT", "choice", { provider: "anthropic", model: "claude-opus-5-5" })).toMatchObject({ status: 400, body: { error: "no_key" } });
   await call("PUT", "anthropic", { key: ANTHROPIC });
   expect(await call("PUT", "choice", { provider: "anthropic", model: "claude-fable-5-2" })).toMatchObject({ status: 400, body: { error: "bad_model" } });
   expect(await call("PUT", "choice", { provider: "anthropic", model: "claude-opus-5-5", effort: "ultra" })).toMatchObject({ status: 400, body: { error: "bad_effort" } });
   const chosen = await call("PUT", "choice", { provider: "anthropic", model: "claude-opus-5-5", effort: "xhigh" });
   expect(chosen.body.choice).toEqual({ provider: "anthropic", model: "claude-opus-5-5", effort: "xhigh" });
-  expect(memberCfg).toMatchObject({ memberModel: "claude-opus-5-5", memberEffort: "xhigh", assignedModel: "gpt-6.2-sol", ownModel: { provider: "anthropic" }, bridge: { models: ["gpt-6.2-sol"] } });
+  expect(memberCfg).toMatchObject({ memberModel: "claude-opus-5-5", memberEffort: "xhigh", assignedModel: "gpt-6.3-astra", ownModel: { provider: "anthropic" }, bridge: { models: ["gpt-6.2-sol"] } });
   expect(await (await h.request("/api/account/quota", { headers })).json()).toEqual({ limited: false, ownKey: true });
   await call("PUT", "openai", { key: OPENAI });
   await call("PUT", "choice", { provider: "openai", model: "gpt-6.1-terra", effort: null });
@@ -113,7 +113,7 @@ it("runs on the chosen key at once: its harness, model and effort, and no daily 
   expect(memberCfg.memberEffort).toBeUndefined();
   // Removing the key in use returns the account to the platform's assignment.
   expect((await call("DELETE", "openai")).body.choice).toBeNull();
-  expect(memberCfg).toMatchObject({ memberModel: "gpt-6.2-sol", bridge: { models: ["gpt-6.2-sol", "gpt-6.1-terra"] } });
+  expect(memberCfg).toMatchObject({ memberModel: "gpt-6.3-astra", bridge: { models: ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"] } });
   expect(memberCfg.ownModel).toBeUndefined();
 });
 

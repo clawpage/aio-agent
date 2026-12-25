@@ -5,7 +5,7 @@ import type { Logger } from "../common/logger.js";
 import type { HostTokenSource } from "./codex/hostTokens.js";
 import type { ClaudeCodeHarness } from "./claudeCode.js";
 import { getUser } from "./auth/owner.js";
-import { MEMBER_EFFORT, MEMBER_EFFORTS, MEMBER_GPT_MODEL, MEMBER_MODEL, MEMBER_MODELS } from "./auth/policy.js";
+import { HELPER_GPT_MODEL, MEMBER_EFFORT, MEMBER_EFFORTS, MEMBER_GPT_MODEL, MEMBER_MODEL, MEMBER_MODELS } from "./auth/policy.js";
 import { readAgentSettings } from "./settings.js";
 import { UsageLedger } from "./usage.js";
 import { accountTimezone, limitMessage, quotaStatus } from "./quota.js";
@@ -105,7 +105,7 @@ export class ClawpageAi {
    * control plane's login, whatever the account's own model, counted in `userId`'s usage.
    */
   async maintain(userId: string, system: string, prompt: string): Promise<string> {
-    const { text, usage } = await this.#gptAnswer(MEMBER_GPT_MODEL, "low", { system, messages: [{ role: "user", content: prompt }], effort: "low" });
+    const { text, usage } = await this.#gptAnswer(HELPER_GPT_MODEL, "low", { system, messages: [{ role: "user", content: prompt }], effort: "low" });
     try {
       new UsageLedger(await this.#usageDb(userId), userId).once(`kb-shared:${randomUUID()}`, usage, false);
     } catch (err) {

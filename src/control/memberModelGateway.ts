@@ -7,7 +7,7 @@ import type {Config} from './config.js';
 import type {Logger} from '../common/logger.js';
 import {GATEWAY_MARK_HEADER} from '../common/protocol.js';
 import {ClaudeCodeHarness,MEMBER_GATEWAY_TOKEN_KEY} from './claudeCode.js';
-import {MEMBER_CLAUDE_MODEL,MEMBER_EFFORT,MEMBER_EFFORTS,MEMBER_GPT_MODEL,SCHEDULE_MODEL} from './auth/policy.js';
+import {HELPER_GPT_MODEL,MEMBER_CLAUDE_MODEL,MEMBER_EFFORT,MEMBER_EFFORTS,MEMBER_GPT_MODEL,SCHEDULE_MODEL} from './auth/policy.js';
 import type {ShareStore} from './share.js';
 import type {OwnModels} from './ownModels.js';
 import type {DecisionGateway} from './decision.js';
@@ -244,8 +244,8 @@ export class MemberModelGateway {
           const asked=(reasoning as {effort?:unknown}).effort;
           // Anything else (xhigh and up, or none) runs at high.
           const effort=typeof asked==='string'&&MEMBER_EFFORTS.includes(asked)?asked:MEMBER_EFFORT;
-          // Scheduled runs ask for Terra; anything else runs on the assigned model.
-          input.model=input.model===SCHEDULE_MODEL?SCHEDULE_MODEL:MEMBER_GPT_MODEL;input.reasoning={...reasoning,effort};input.store=false;delete input.service_tier;
+          // Scheduled runs ask for Terra, the knowledge maintainer for Sol; anything else runs on the assigned model.
+          if(input.model!==SCHEDULE_MODEL&&input.model!==HELPER_GPT_MODEL)input.model=MEMBER_GPT_MODEL;input.reasoning={...reasoning,effort};input.store=false;delete input.service_tier;
           target=this.cfg.hostCodex.chatgptUrl.replace(/\/$/,'')+'/responses';headers.authorization=`Bearer ${tokens.accessToken}`;headers['chatgpt-account-id']=tokens.chatgptAccountId;
           }
           dropEarlierToolImages(input.input);
