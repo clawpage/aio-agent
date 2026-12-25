@@ -25,6 +25,8 @@ AIO_HOST_CODEX=on
 
 节点名 `local` 沿用数据库中的既有分配，仅其 URL 改为远程地址；不要随意改名或清空分配。
 节点令牌经 SSH 复制到 old-mb 的 `var/remote-node/node-token.env`（0600），模型长效凭据留在控制面。
+更换令牌（上次 2026-12-25）：没有任务在跑时，两边写入同一个新值，`launchctl kickstart -k gui/501/ai.aio.sandboxd`，再 `docker restart aio-control-1`
+（`aio.mjs refresh control` 见配置没变就不会重启，控制面会一直拿旧令牌被 401）。两边都有 `node-token.env.bak-<时间>`，旧值已失效。
 成员在自己的容器中访问 `host.docker.internal:4902`，由节点中继返回当前机网关，再按账号附加凭据。
 用户容器不挂宿主目录或 Docker socket。
 
