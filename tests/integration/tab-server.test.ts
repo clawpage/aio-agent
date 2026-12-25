@@ -80,6 +80,8 @@ beforeAll(async () => {
   process.env.AIO_TABS_HUMAN_WAIT_MS = "3000";
   process.env.AIO_TABS_TOOL_DEADLINE_MS = "4000";
   process.env.AIO_TABS_PROBE_MS = "1500";
+  process.env.AIO_TABS_LOAD_MS = "2000";
+  process.env.AIO_TABS_SLOW_LOAD_MS = "600";
   process.env.AIO_TABS_VAULT_STEP_MS = "1200";
   process.env.AIO_TABS_CONSOLE_HOST = "console.example";
   process.env.AIO_TABS_WORKSPACE_HOST = "workspace.example";
@@ -408,6 +410,72 @@ it.skipIf(!hasChromium)("never lets a browser tool hang a task, and clears a hun
   expect(text(spun)).toContain(`Tab ${tab} stopped responding and was closed`);
   await new Promise((r) => setTimeout(r, 500));
   expect((await records("Q")).map((t) => t.id)).not.toContain(tab);
+}, 30_000);
+
+it.skipIf(!hasChromium)("does not let a site that never answers hold the task up, and reads what a slow page already shows", async () => {
+  const hanging = new Set<import("node:net").Socket>();
+  const site = http.createServer((req, res) => {
+    if (req.url === "/ok") return void res.writeHead(200, { "content-type": "text/html" }).end("<title>Ok</title>answered");
+    // The text is there at once; the document itself never finishes.
+    if (req.url === "/slow") return void res.writeHead(200, { "content-type": "text/html" }).write(`<title>Slow</title><p>opening hours nine to five</p>${" ".repeat(4096)}`);
+  });
+  site.on("connection", (s) => { hanging.add(s); s.on("close", () => hanging.delete(s)); });
+  await new Promise<void>((r) => site.listen(0, "0.0.0.0", r));
+  const { port } = site.address() as net.AddressInfo;
+  try {
+    const first = Date.now();
+    const dead = await call("DEAD", "browser_navigate", { url: `http://127.0.0.1:${port}/dead` });
+    const waited = Date.now() - first;
+    expect(dead.result?.isError).toBe(true);
+    expect(text(dead)).toContain("127.0.0.1 has not responded for 2 seconds");
+    expect(text(dead)).toContain("use another source");
+    // The same site again: the task waits only the short time.
+    const again = Date.now();
+    expect((await call("DEAD", "browser_navigate", { url: `http://127.0.0.1:${port}/dead` })).result?.isError).toBe(true);
+    expect(Date.now() - again).toBeLessThan(waited);
+    // Another task, and another site of this task, still get the full time.
+    expect(text(await call("DEAD", "browser_navigate", { url: `http://localhost:${port}/dead` }))).toContain("localhost has not responded for 2 seconds");
+    expect(text(await call("DEAD2", "browser_navigate", { url: `http://127.0.0.1:${port}/dead` }))).toContain("for 2 seconds");
+    // Once it answers, it is not a slow site any more.
+    expect((await call("DEAD", "browser_navigate", { url: `http://127.0.0.1:${port}/ok` })).result?.isError).not.toBe(true);
+    expect(text(await call("DEAD", "browser_get_text"))).toContain("answered");
+    // A script that sends the tab to a dead site: the next calls end with the reason instead of hanging to the deadline.
+    await call("DEAD", "browser_evaluate", { script: `void(location.href="http://127.0.0.1:${port}/dead")` });
+    const stuck = await call("DEAD", "browser_evaluate", { script: "new Promise(() => {})" });
+    expect(text(stuck)).toContain("127.0.0.1 has not responded");
+    // A page that shows its text but never finishes loading is read, not given up.
+    const slow = await call("SLOW", "browser_navigate", { url: `http://localhost:${port}/slow` });
+    expect(slow.result?.isError).not.toBe(true);
+    expect(text(slow)).toMatch(/Still loading after 2 seconds, but \d+ characters are already shown/);
+    expect(text(await call("SLOW", "browser_get_text"))).toContain("opening hours nine to five");
+  } finally {
+    for (const s of hanging) s.destroy();
+    site.close();
+  }
+}, 60_000);
+
+it.skipIf(!hasChromium)("saves a linked file as it is, with the page's cookies, and refuses a web page in its place", async () => {
+  const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => i % 256));
+  const site = http.createServer((req, res) => {
+    if (req.url === "/") return void res.writeHead(200, { "content-type": "text/html", "set-cookie": "pass=1; Path=/" }).end('<title>Files</title><a id="pdf" href="/plan.pdf"><span>Plan</span></a>');
+    if (req.url === "/plan.pdf" && req.headers.cookie?.includes("pass=1") && req.headers.referer) return void res.writeHead(200, { "content-type": "application/pdf" }).end(bytes);
+    if (req.url === "/gone.pdf") return void res.writeHead(404).end();
+    res.writeHead(200, { "content-type": "text/html" }).end("please sign in");
+  });
+  await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+  const root = process.env.AIO_TABS_WORKSPACE!;
+  try {
+    await call("FILE", "browser_navigate", { url: `http://127.0.0.1:${(site.address() as net.AddressInfo).port}/` });
+    const saved = await call("FILE", "browser_save_file", { path: `${root}/tasks/f/plan.pdf`, selector: "#pdf span" });
+    expect(text(saved)).toContain("application/pdf, 5 KB");
+    expect(fs.readFileSync(`${root}/tasks/f/plan.pdf`).equals(bytes)).toBe(true);
+    expect((await call("FILE", "browser_save_file", { path: `${root}/tasks/f/b.pdf`, url: "/plan.pdf" })).result?.isError).not.toBe(true);
+    expect(text(await call("FILE", "browser_save_file", { path: `${root}/tasks/f/c.pdf`, url: "/login" }))).toContain("returned a web page, not a file");
+    expect(text(await call("FILE", "browser_save_file", { path: `${root}/tasks/f/c.pdf`, url: "/gone.pdf" }))).toContain("HTTP 404");
+    expect(text(await call("FILE", "browser_save_file", { path: `${root}/../c.pdf`, url: "/plan.pdf" }))).toContain("inside");
+    expect(text(await call("FILE", "browser_save_file", { path: `${root}/tasks/f/c.pdf`, url: "https://console.example/x.pdf" }))).toContain("the console you are running in");
+    expect(fs.existsSync(`${root}/tasks/f/c.pdf`)).toBe(false);
+  } finally { site.close(); }
 }, 30_000);
 
 it.skipIf(!hasChromium)("reconnects past a hung page left in the browser, closing it", async () => {

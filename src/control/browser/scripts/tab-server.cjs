@@ -41,6 +41,7 @@ const STATE_FILE = process.env.AIO_TABS_STATE || '/tmp/aio-tabs-state.json';
 /** Where browser_save_image may write (the person's workspace). */
 const WORKSPACE = process.env.AIO_TABS_WORKSPACE || '/home/gem/workspace';
 const MAX_SAVED_IMAGE = 8 * 1024 * 1024;
+const MAX_SAVED_FILE = 30 * 1024 * 1024;
 const MAX_FINISHED_TABS = Number(process.env.AIO_TABS_MAX_FINISHED || 8);
 /** Heavy flight/store pages must not exhaust the agent's shared cgroup. */
 const MAX_TASK_TABS = Math.max(1, Number(process.env.AIO_TABS_MAX_TASK_TABS || 3));
@@ -53,6 +54,12 @@ const HUMAN_WAIT_MS = Number(process.env.AIO_TABS_HUMAN_WAIT_MS || 30 * 60 * 100
 const HUMAN_WAIT_HINT = 'While it waits, stay in this one call: it returns by itself as soon as the user hands back or sends a message, and every check you make meanwhile is a full model call that achieves nothing. If you call it from a code exec cell, call nothing else in that cell and start the cell with `// @exec: {"yield_time_ms": 1800000}`; if the cell yields anyway, call wait with yield_time_ms 1800000 again. Do not poll with short waits, sleep or snapshots meanwhile.';
 /** No browser tool may hang a task: past this it fails with a reason (waiting for a person excepted). */
 const TOOL_DEADLINE_MS = Number(process.env.AIO_TABS_TOOL_DEADLINE_MS || 90 * 1000);
+/** How long a page may take to open before the task goes on without it (a page that already shows something can be read meanwhile). */
+const LOAD_MS = Number(process.env.AIO_TABS_LOAD_MS || 30 * 1000);
+/** The same, for a site that already kept this task waiting that long. */
+const SLOW_LOAD_MS = Number(process.env.AIO_TABS_SLOW_LOAD_MS || 8 * 1000);
+/** A slow site gets its full time again after this. */
+const SLOW_SITE_TTL_MS = 10 * 60 * 1000;
 /** A page that cannot evaluate `1` this fast, twice, is hung (a crashed or starved renderer). */
 const PROBE_MS = Number(process.env.AIO_TABS_PROBE_MS || 5000);
 /** A site's service worker is stopped this long after its last page or frame closed. */
@@ -67,6 +74,8 @@ const INSTRUCTIONS = [
   'Use only the aio_tabs tools for the browser. Each tab records the task that created it: only that task may act on it (open URLs, click, fill, run scripts, close); other tasks may only view it read-only (text, HTML, page structure, screenshots).',
   'To view another task\'s page read-only, first use browser_tab_list to find its tab ID (such as t3), then pass it as the tab parameter to a reading tool.',
   'When checking flights, prices and the like one by one, reuse this task\'s tab: save the results you need, then change the URL; do not keep a page for each date or candidate. This task may keep at most 3 pages open at once. The browser is shared by several tasks: when memory is tight, only the page each task is currently using is guaranteed, and its other idle pages are given up to other tasks (once closed, reopen them at their original URL). When memory is tight, close your own pages that you have finished reading before continuing; do not close pages the user has taken over or pages of other tasks.',
+  'When a site does not respond or keeps loading, do not wait for it, poll it or open it again: the pages of this task open one after another, so a dead site holds up all the others. Get the answer from another source; come back to that site only when nothing else has it.',
+  'To get a file a page links to (PDF, drawing, spreadsheet, archive, picture), use browser_save_file and then work on the saved file; never carry a file out through browser_evaluate.',
   'When a site requires signing in, call browser_login: first use browser_snapshot to see the sign-in form clearly, then write steps (starting from a fresh reload of the current page: open the sign-in entry, fill {{username}} into the account box and {{password}} into the password box, submit). The password manager substitutes the values the user saved and runs the steps; you never see the values. Steps that worked on this site before are reused automatically, so steps may be omitted. Then read the page and use browser_login_report to report whether it succeeded; on failure, rewrite steps based on the failed step it returns and retry, at most 3 times; if it still fails, call browser_request_human. If the user saved Google sign-in for this site, it tells you to click the Google button and which account to choose. Do not use browser_fill or browser_type to enter a password, and do not read the contents of password boxes.',
   'When the user must act in the browser themselves, call browser_request_human with the reason and wait: CAPTCHAs, two-factor verification, QR-code sign-in, payment details, paying, placing an order, sending a message, changing account settings and other irreversible final steps, or a page that needs the user\'s judgment. Do not ask for passwords or verification codes in the conversation.',
   'For human-verification challenges such as "press and hold to confirm you are human" (Press & Hold), sliders or checkboxes, do not keep clicking, dragging or refreshing yourself: once the verification session in a tab has been judged to be a bot, even a person pressing it later cannot pass. First use browser_tab_new to reopen the same URL in a new tab, then use browser_tab_close to close the old tab; the new tab usually passes straight away. Only if the new tab still shows the challenge, call browser_request_human to ask the user to complete it in that new tab.',
@@ -153,6 +162,17 @@ function register(page, key, title, extra = {}) {
   page.on('close', () => forget(tab));
   // A new document carries none of the scripts an agent evaluated in the last one.
   page.on('domcontentloaded', () => { tab.scripted = false; });
+  // The page it is going to, from the request until the new document (or a failure) arrives.
+  const mainNavigation = (request) => { try { return request.isNavigationRequest() && request.frame() === page.mainFrame(); } catch { return false; } };
+  page.on('request', (request) => {
+    if (!mainNavigation(request)) return;
+    const from = tab.loading && request.redirectedFrom() ? tab.loading.since : Date.now();
+    tab.loading = { request, host: hostOf(request.url()), since: from };
+  });
+  const arrived = (request) => { if (tab.loading && tab.loading.request === request) tab.loading = null; };
+  page.on('requestfinished', arrived);
+  page.on('requestfailed', arrived);
+  page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) tab.loading = null; });
   // A crashed renderer never recovers: close its tab so no tool or person waits on it.
   page.on('crash', () => {
     process.stdout.write(`closed crashed page: ${page.url()}\n`);
@@ -1258,6 +1278,65 @@ async function describe(tab) {
   return `Tab ${tab.id}: ${await tab.page.title().catch(() => '')}\n${safeUrl(tab.page)}`;
 }
 
+/** `<task> <host>` -> when that site last kept the task waiting for its whole loading time. */
+const slowSites = new Map();
+const slowKey = (key, host) => `${key} ${host}`;
+const loadLimit = (key, host) => (Date.now() - (slowSites.get(slowKey(key, host)) ?? 0) < SLOW_SITE_TTL_MS ? SLOW_LOAD_MS : LOAD_MS);
+function noteSlow(key, host) {
+  if (!host) return;
+  slowSites.set(slowKey(key, host), Date.now());
+  if (slowSites.size > 500) slowSites.delete(slowSites.keys().next().value);
+}
+const noAnswer = (host, ms) => `${host || 'The page'} has not responded for ${Math.round(ms / 1000)} seconds. Do not wait for it or try it again now: use another source, or answer with what you have and say what could not be checked.`;
+
+/** A file as this page would fetch it: over the browser's session, else from inside the page (some servers refuse the former's TLS). */
+async function download(page, address) {
+  let res;
+  try {
+    res = await page.context().request.get(address, { headers: { referer: page.url() }, timeout: 40000, maxRedirects: 5 });
+  } catch (err) {
+    const got = await page.evaluate(async ([url, max]) => {
+      const r = await fetch(url, { credentials: 'include', signal: AbortSignal.timeout(40000) });
+      if (!r.ok) return { status: r.status };
+      const blob = await r.blob();
+      if (blob.size > max) return { type: blob.type, size: blob.size };
+      const text = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(blob); });
+      return { type: blob.type, base64: String(text).split(',')[1] || '' };
+    }, [address, MAX_SAVED_FILE]).catch(() => null);
+    if (!got) throw new Error(`Download failed: ${String(err && err.message).split('\n')[0]}`);
+    if (got.status) throw new Error(`Download failed: HTTP ${got.status}`);
+    if (got.size) throw new Error('The file is larger than 30 MB');
+    return { type: got.type, data: Buffer.from(got.base64, 'base64') };
+  }
+  try {
+    if (!res.ok()) throw new Error(`Download failed: HTTP ${res.status()}`);
+    if (Number(res.headers()['content-length']) > MAX_SAVED_FILE) throw new Error('The file is larger than 30 MB');
+    return { type: String(res.headers()['content-type'] || ''), data: await res.body() };
+  } finally { await res.dispose().catch(() => undefined); }
+}
+
+/** Open a URL without letting a slow site hold the task up: what the page shows by then can be read while the rest loads. */
+async function openUrl(ctx, tab, url) {
+  const host = hostOf(url);
+  const limit = loadLimit(ctx.key, host);
+  ctx.opening = true;
+  try {
+    await tab.page.goto(url, { waitUntil: 'domcontentloaded', timeout: limit });
+    slowSites.delete(slowKey(ctx.key, host));
+    return textResult(await describe(tab));
+  } catch (err) {
+    if (!err || err.name !== 'TimeoutError') throw err;
+    noteSlow(ctx.key, host);
+    if (tab.loading) throw new Error(noAnswer(host, limit));
+    const shown = await Promise.race([
+      tab.page.evaluate(() => (document.body ? document.body.innerText.trim().length : 0)).catch(() => 0),
+      new Promise((resolve) => setTimeout(() => resolve(0), 2000)),
+    ]);
+    if (!shown) throw new Error(noAnswer(host, limit));
+    return textResult(`${await describe(tab)}\nStill loading after ${Math.round(limit / 1000)} seconds, but ${shown} characters are already shown: read them now. If what you need is not there, use another source rather than waiting.`);
+  } finally { ctx.opening = false; }
+}
+
 const TOOLS = {
   browser_navigate: {
     mode: 'write', description: 'Open a URL in this task\'s own tab (a tab is created automatically if there is none).', input: { url: str, tab: ownTabArg }, required: ['url'],
@@ -1265,8 +1344,7 @@ const TOOLS = {
       refuseConsole(a.url);
       const tab = await resolveTab(ctx, a.tab, 'write', true);
       await makeRoom(ctx.key);
-      await tab.page.goto(a.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
-      return textResult(await describe(tab));
+      return openUrl(ctx, tab, a.url);
     },
   },
   browser_go_back: {
@@ -1358,6 +1436,32 @@ const TOOLS = {
       return textResult(`Saved: ${target} (${Math.max(1, Math.round(data.length / 1024))} KB)`);
     },
   },
+  browser_save_file: {
+    mode: 'read',
+    description: 'Download a file from the web into the workspace: a PDF, drawing, spreadsheet, archive, picture or any other file, at its original quality (at most 30 MB). Give url (may be relative to the page), or selector pointing at the link or image. It is downloaded as this tab (its cookies and Referer). path is where to save: an absolute path inside the workspace, in this task\'s directory, with the right extension. Returns the saved path, type and size; open the file with ordinary commands afterwards.',
+    input: { path: { type: 'string', description: 'Absolute path to save to, for example /home/gem/workspace/tasks/<task directory>/plan.pdf' }, url: { type: 'string', description: 'Address of the file' }, selector: { type: 'string', description: 'Link or image element (Playwright selector)' }, tab: tabArg },
+    required: ['path'],
+    run: async (ctx, a) => {
+      const tab = await resolveTab(ctx, a.tab, 'read');
+      const target = path.posix.normalize(String(a.path || ''));
+      if (!target.startsWith(`${WORKSPACE}/`) || target.endsWith('/')) throw new Error(`path must be an absolute file path inside ${WORKSPACE}`);
+      const address = a.url || (a.selector && await tab.page.locator(String(a.selector)).first().evaluate((el) => {
+        const link = el.closest('a[href]') || el.querySelector('a[href]');
+        const img = el.tagName === 'IMG' ? el : el.querySelector('img');
+        return link ? link.href : img ? img.currentSrc || img.src : null;
+      }, null, { timeout: 15000 }));
+      if (!address) throw new Error('Give url, or a selector pointing at a link or an image');
+      const from = new URL(String(address), tab.page.url());
+      if (!/^https?:$/.test(from.protocol)) throw new Error('Only http(s) addresses can be downloaded');
+      refuseConsole(from.href);
+      const { type, data } = await download(tab.page, from.href);
+      if (/^text\/html/i.test(type) && !/\.html?$/i.test(target)) throw new Error('This address returned a web page, not a file (perhaps a sign-in or error page); open it with browser_navigate to see what it says');
+      if (!data.length || data.length > MAX_SAVED_FILE) throw new Error(data.length ? 'The file is larger than 30 MB' : 'The file obtained is empty');
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, data);
+      return textResult(`Saved: ${target} (${type || 'unknown type'}, ${Math.max(1, Math.round(data.length / 1024))} KB)`);
+    },
+  },
   browser_click: {
     mode: 'write', description: 'Click an element (Playwright selector); only acts on tabs this task created.', input: { selector: str, tab: ownTabArg }, required: ['selector'],
     run: async (ctx, a) => { const tab = await resolveTab(ctx, a.tab, 'write'); await tab.page.locator(a.selector).first().click({ timeout: 15000 }); await tab.page.waitForLoadState('domcontentloaded').catch(() => undefined); return textResult(`Clicked ${a.selector}\n${await describe(tab)}`); },
@@ -1387,7 +1491,7 @@ const TOOLS = {
     run: async (ctx, a) => { const tab = await resolveTab(ctx, a.tab, 'write'); await tab.page.evaluate((dy) => window.scrollBy(0, dy || window.innerHeight), a.dy || 0); return textResult('Scrolled'); },
   },
   browser_evaluate: {
-    mode: 'write', description: 'Run a JavaScript expression in this task\'s tab and return the result (it may change the page, so only on tabs this task created).', input: { script: str, tab: ownTabArg }, required: ['script'],
+    mode: 'write', description: 'Run a JavaScript expression in this task\'s tab and return the result (it may change the page, so only on tabs this task created). Not for getting files or pictures out of a page: use browser_save_file.', input: { script: str, tab: ownTabArg }, required: ['script'],
     run: async (ctx, a) => { const tab = await resolveTab(ctx, a.tab, 'write'); tab.scripted = true; const value = await tab.page.evaluate(a.script, undefined, undefined, false); return textResult(typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? String(value)); },
   },
   browser_wait: {
@@ -1511,7 +1615,7 @@ const TOOLS = {
   },
   browser_tab_new: {
     mode: 'write', description: 'Open a new tab for this task and switch to it, optionally opening a URL.', input: { url: str },
-    run: async (ctx, a) => { if (a.url) refuseConsole(a.url); const tab = await newTab(ctx.key, ctx.title); ctx.tab = tab; if (a.url) await tab.page.goto(a.url, { waitUntil: 'domcontentloaded', timeout: 60000 }); return textResult(await describe(tab)); },
+    run: async (ctx, a) => { if (a.url) refuseConsole(a.url); const tab = await newTab(ctx.key, ctx.title); ctx.tab = tab; return a.url ? openUrl(ctx, tab, a.url) : textResult(await describe(tab)); },
   },
   browser_tab_select: {
     mode: 'write', description: 'Switch to a tab this task created.', input: { tab: ownTabArg }, required: ['tab'],
@@ -1557,7 +1661,14 @@ function serialized(key, fn) {
 
 /** Run a tool within the deadline; past it, say so, and close the tab it used if that page is hung (never one a person holds). */
 function bounded(ctx, run) {
-  let timer;
+  let timer; let watch;
+  // A script or a click can also send the tab to a site that never answers, and every call on it then hangs.
+  const unanswered = new Promise((_, reject) => { watch = setInterval(() => {
+    const going = !ctx.opening && ctx.tab && ctx.tab.holder !== 'human' ? ctx.tab.loading : null;
+    if (!going || Date.now() - going.since < loadLimit(ctx.key, going.host)) return;
+    noteSlow(ctx.key, going.host);
+    reject(new Error(noAnswer(going.host, Date.now() - going.since)));
+  }, 250); });
   const late = new Promise((_, reject) => { timer = setTimeout(async () => {
     let note = 'Try again later, or take a different approach.';
     const tab = ctx.tab && registry.get(ctx.tab.id) === ctx.tab && ctx.tab.holder !== 'human' ? ctx.tab : null;
@@ -1571,7 +1682,7 @@ function bounded(ctx, run) {
     }
     reject(new Error(`The action did not finish within ${Math.round(TOOL_DEADLINE_MS / 1000)} seconds. ${note}`));
   }, TOOL_DEADLINE_MS); });
-  return Promise.race([run, late]).finally(() => clearTimeout(timer));
+  return Promise.race([run, late, unanswered]).finally(() => { clearTimeout(timer); clearInterval(watch); });
 }
 
 async function callTool(ctx, name, args, signal) {
