@@ -13,6 +13,8 @@
     <!-- Granted only by the app itself over its own adb after the person paired it (pm grant), revoked when it is
          unlinked: turns wireless debugging on to start the helper and off on Stop. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- Hands a newer version of this app to Android's installer, which asks the person (AppUpdate.kt). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- apps_list names the apps that have a launcher entry. -->
     <queries>
         <intent>

@@ -252,11 +252,11 @@ in Settings → General → VPN & Device Management.
 
 `AIO_ANDROID_DIST=full` builds the side-loaded app (docs/EXEC-ENVS.md, "The side-loaded Android app"): application
 id `ai.clawpage.agent.full`, so it installs beside the Play app, plus `src/full` (its manifest, `PhoneControl.kt`,
-`ShellHelper.kt`, `HelperClient.kt`, `HiddenScreen.kt`, `PhoneTools.kt`, `PhoneScreen.kt`, `ControlService.kt`, `ControlReceiver.kt`, notification strings
+`ShellHelper.kt`, `HelperClient.kt`, `HiddenScreen.kt`, `PhoneTools.kt`, `PhoneScreen.kt`, `ControlService.kt`, `ControlReceiver.kt`, `AppUpdate.kt`, notification strings
 in five languages, `full-rules.txt` for R8) and the Kadb dependency. Without it Gradle compiles `src/play`'s
 `PhoneControl.kt`, a stand-in that offers nothing, so `DeviceTools.kt` is the same file in both. A release
 build is signed with the same key as the Play build's upload (see "Android release signing") and offered on
-clawpage.ai; the full build shares the Play build's version (0.1.11 / 1011) and its output path, so build one, then the other.
+clawpage.ai; the full build shares the Play build's version (0.1.12 / 1012) and its output path, so build one, then the other.
 
 ```bash
 AIO_ANDROID_DIST=full env -u NODE_ENV npm run -- tauri android build --debug --target aarch64 --apk
@@ -282,6 +282,14 @@ name survived R8 and that none of the debug-only names (`ai.clawpage.agent.DEBUG
   kotlinx-coroutines (Apache-2.0), HiddenApiBypass (Apache-2.0), and `Spake2Context.kt`, ported from BoringSSL's
   `spake25519.cc` (Apache-2.0). Kadb's own SPAKE2 dependency (`com.github.Flyfish233:spake2-java`) is GPL-3.0 and is
   excluded; do not let it back in. The repository keeps no third-party notice file yet; the app shows none.
+
+### Releasing the side-loaded app
+
+1. Raise `version` in `src-tauri/tauri.android.conf.json`, build the signed release APK with `AIO_ANDROID_DIST=full`.
+2. Put it on the download host as `clawpage-agent-<version>.apk` (a name is published once), and check it downloads.
+3. Only then set `ANDROID_VERSION` in `src/ui/src/androidUpdate.ts` to it and deploy the UI: older side-loaded apps
+   offer it once when the console opens, and in Settings → Android phone (`AppUpdate.kt` downloads it from there and opens
+   Android's installer). The package must keep the signing key, or Android refuses it as an update.
 
 ## Android release signing
 

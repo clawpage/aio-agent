@@ -103,6 +103,7 @@ object PhoneControl {
     this.changed = changed
     if (::app.isInitialized) return
     this.app = app
+    AppUpdate.init(app)
     // Kadb keeps this app's adb key here (no backup: a key restored on another phone would be paired with nothing).
     KadbCert.configure(OkioFilePrivateKeyStore(keyFile.toOkioPath()))
     state = if (Store.paired) "stopped" else "off"
@@ -162,6 +163,10 @@ object PhoneControl {
     .put("error", error ?: JSONObject.NULL)
     .put("shellUid", shellUid ?: JSONObject.NULL)
     .put("wirelessDebugging", Settings.Global.getInt(app.contentResolver, "adb_wifi_enabled", 0) == 1)
+
+  /** An update of the app itself (AppUpdate.kt). */
+  fun update(): JSONObject = AppUpdate.status()
+  fun startUpdate(version: String): Boolean = AppUpdate.start(version)
 
   fun fromConsole(body: JSONObject, activity: Activity?, done: () -> Unit): Boolean {
     when (body.optString("action")) {

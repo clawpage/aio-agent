@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import type { DeviceLink } from "../types";
 import { locale, t } from "../i18n";
+import { AndroidUpdateItem } from "./AndroidUpdate";
 import { ANDROID_ABILITIES, askDeviceTools, hasDeviceTools, listenDeviceTools, type Ability, type NativeTools, type PhoneControl, type SharedPhoto } from "../deviceTools";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale);
@@ -153,6 +154,7 @@ export function AndroidSettings() {
           </li>;
         })}
         {native.control && <PhoneControlItem control={native.control} busy={busy} act={(action) => void change(() => askDeviceTools({ type: "control", action }))} />}
+        {native.control && <AndroidUpdateItem native={native} />}
       </ul>}
       {inApp && thisPhone && native && <p className="muted tiny" role="status">{t.app.android.state[native.state]}{native.control?.state === "running" ? "" : ` · ${t.app.android.foreground}`}</p>}
       {error && <p className="banner error" role="alert">{error}</p>}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ANDROID_PACKAGE_URL, ANDROID_VERSION } from "../../src/ui/src/androidUpdate";
 import { mockConsole, openSettingsEntry } from "./mock-api";
 
 type Link = { id: string; name: string; createdAt: number; lastSeenAt: number | null; online: boolean };
@@ -39,10 +40,11 @@ async function openSettings(page: Page, mobile: boolean, entry = true) {
  * its state, repeating the message's `seq`; anything it does not know is refused. Android allows the calendar
  * when asked unless `denyCalendar`; the photo picker returns two photos. `full` is the side-loaded app: it also has the
  * phone's control (PhoneControl.kt), which pairs once the person types the code into its notification (a moment after
- * `pair` here) and is then started and stopped.
+ * `pair` here) and is then started and stopped. It is up to date unless `app` says an older version; `updates` is one
+ * that downloads its own update (AppUpdate.kt), failing the first time with "fails".
  */
-async function appBridge(page: Page, opts: { denyCalendar?: boolean; full?: boolean } = {}) {
-  await page.addInitScript(({ denyCalendar, full }) => {
+async function appBridge(page: Page, opts: { denyCalendar?: boolean; full?: boolean; app?: string; updates?: "works" | "fails" } = {}) {
+  await page.addInitScript(({ denyCalendar, full, app, updates }) => {
     const sent: Array<Record<string, unknown>> = [];
     (window as unknown as { __sent: typeof sent }).__sent = sent;
     const listeners: Array<(event: { data: string }) => void> = [];
@@ -51,6 +53,8 @@ async function appBridge(page: Page, opts: { denyCalendar?: boolean; full?: bool
     const state = {
       linked: false, linkId: null as string | null, state: "off", name: "Pixel 8",
       abilities: { photos: { enabled: false, permission: "authorized", shared: 0 }, calendar: { enabled: false, permission: "notDetermined" } },
+      app,
+      ...(updates ? { update: { state: "idle", version: null as string | null, percent: 0 } } : {}),
       ...(full ? { control: { state: "off", paired: false, error: null as string | null, wirelessDebugging: false } } : {}),
     };
     const publish = () => window.dispatchEvent(new CustomEvent("aio-device-tools", { detail: structuredClone(state) }));
@@ -99,6 +103,20 @@ async function appBridge(page: Page, opts: { denyCalendar?: boolean; full?: bool
             }
             break;
           }
+          case "update": {
+            const update = (state as { update?: { state: string; version: string | null; percent: number } }).update!;
+            const version = (msg as unknown as { version: string }).version;
+            if (update.state === "ready") break;
+            Object.assign(update, { state: "downloading", version, percent: 0 });
+            setTimeout(() => { update.percent = 42; publish(); }, 100);
+            (window as unknown as { __arrive: () => void }).__arrive = () => {
+              Object.assign(update, { state: updates === "fails" ? "failed" : "ready", percent: 0 });
+              updates = "works";
+              publish();
+            };
+            publish();
+            break;
+          }
           case "photosRemove":
             photos = photos.filter((p) => !msg.ids!.includes(p.id));
             state.abilities.photos.shared = photos.length;
@@ -108,7 +126,7 @@ async function appBridge(page: Page, opts: { denyCalendar?: boolean; full?: bool
         answer({ ...structuredClone(state), ...extra, seq: msg.seq });
       },
     };
-  }, { denyCalendar: opts.denyCalendar ?? false, full: opts.full ?? false });
+  }, { denyCalendar: opts.denyCalendar ?? false, full: opts.full ?? false, app: opts.app ?? ANDROID_VERSION, updates: opts.updates });
 }
 
 const sentBy = (page: Page) => () => page.evaluate(() => (window as unknown as { __sent: Array<Record<string, unknown>> }).__sent.map(({ seq: _seq, ...rest }) => rest));
@@ -261,6 +279,77 @@ test("inside the Android app, a calendar Android refuses says so and opens the p
   await expect(card.getByRole("checkbox", { name: "让 AI 使用这台手机的浏览器和 App 的文件夹" })).not.toBeChecked();
   await card.getByRole("button", { name: "去设置开启" }).click();
   await expect.poll(sentBy(page)).toContainEqual({ type: "settings" });
+});
+
+const arrive = (page: Page) => page.evaluate(() => (window as unknown as { __arrive: () => void }).__arrive());
+const older = { full: true, app: "0.1.2" };
+
+test("an older side-loaded app says once that a newer version is out, and downloads and installs it", async ({ page }, info) => {
+  await appBridge(page, { ...older, updates: "fails" });
+  await mockConsole(page, { conversations: [] });
+  await mockLinks(page, []);
+  await page.route("**/api/main*", (r) => r.fulfill({ json: { mode: "tasks", version: "v0", tasks: [], nextBefore: null } }));
+  await page.goto("/");
+  const notice = page.getByRole("dialog", { name: `有新版本 ${ANDROID_VERSION}` });
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "下载并安装" }).click();
+  await expect.poll(sentBy(page)).toContainEqual({ type: "update", version: ANDROID_VERSION });
+  await expect(notice.getByRole("button", { name: "正在下载 42%" })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("android-update.png") });
+  // A download that failed says so and can be tried again; then Android's installer is one tap away.
+  await arrive(page);
+  await expect(notice.getByRole("alert")).toContainText("更新没有成功");
+  await page.screenshot({ path: info.outputPath("android-update-failed.png") });
+  await notice.getByRole("button", { name: "下载并安装" }).click();
+  await expect(notice.getByRole("button", { name: "正在下载 42%" })).toBeVisible();
+  await arrive(page);
+  await expect(notice.getByRole("button", { name: "安装", exact: true })).toBeEnabled();
+  await notice.getByRole("button", { name: "以后再说" }).click();
+  await expect(notice).toHaveCount(0);
+  // Said once: not again for this version, but the configuration page still has it.
+  await openSettings(page, info.project.name.startsWith("mobile"));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const item = page.getByRole("listitem", { name: "App 版本" });
+  await expect(item).toContainText(`当前 0.1.2 · 有新版本 ${ANDROID_VERSION}`);
+  await item.getByRole("button", { name: "下载并安装" }).click();
+  await expect(item.getByRole("button", { name: "正在下载 42%" })).toBeVisible();
+  await item.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("android-update-settings.png") });
+});
+
+test("a side-loaded app from before it could update itself opens the package in the phone's browser", async ({ page }) => {
+  await appBridge(page, older);
+  await page.addInitScript(() => {
+    const opened: string[] = [];
+    Object.assign(window, { __opened: opened, aioDeviceBrowser: { postMessage: (url: string) => { opened.push(url); } } });
+  });
+  await mockConsole(page, { conversations: [] });
+  await mockLinks(page, []);
+  await page.route("**/api/main*", (r) => r.fulfill({ json: { mode: "tasks", version: "v0", tasks: [], nextBefore: null } }));
+  await page.goto("/");
+  await page.getByRole("dialog").getByRole("button", { name: "下载并安装" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __opened: string[] }).__opened)).toContain(ANDROID_PACKAGE_URL);
+  expect((await sentBy(page)()).some((m) => m.type === "update")).toBe(false);
+});
+
+test("the newest side-loaded app and the Play app are offered no update", async ({ page }, info) => {
+  await appBridge(page, { full: true, updates: "works" });
+  await mockConsole(page, { conversations: [] });
+  await mockLinks(page, []);
+  await openSettings(page, info.project.name.startsWith("mobile"));
+  await expect(page.getByRole("listitem", { name: "App 版本" })).toContainText(`当前 ${ANDROID_VERSION} · 已是最新版本`);
+  await expect(page.getByRole("button", { name: "下载并安装" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("an older Play app says nothing of versions: its store updates it", async ({ page }, info) => {
+  await appBridge(page, { app: "0.1.2" });
+  await mockConsole(page, { conversations: [] });
+  await mockLinks(page, []);
+  await openSettings(page, info.project.name.startsWith("mobile"));
+  await expect(page.getByRole("region", { name: "Android 手机" })).toBeVisible();
+  await expect(page.getByRole("listitem", { name: "App 版本" })).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("in a browser the card lists the Android phones the account linked, and removes one", async ({ page }, info) => {

@@ -33,6 +33,12 @@ object PhoneControl {
   /** A `control` message from the console; false: this build has none. */
   fun fromConsole(body: JSONObject, activity: Activity?, done: () -> Unit): Boolean = false
 
+  /** How an update of the app itself stands; null: the store updates this build. */
+  fun update(): JSONObject? = null
+
+  /** The console asks for this version of the app; false: not this build's to get. */
+  fun startUpdate(version: String): Boolean = false
+
   /** The link to the account is gone: nothing of the control may stay. */
   fun forget() {}
 }

@@ -32,6 +32,7 @@ import { ScheduleList } from "./ScheduleList";
 import { VaultList } from "./VaultList";
 import { KnowledgeList } from "./KnowledgeList";
 import { ProfileOnboarding } from "./ProfileOnboarding";
+import { AndroidUpdateNotice } from "./AndroidUpdate";
 import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
@@ -413,6 +414,6 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     <Workspace canConfigure={role === "owner"} open={workspace} status={status} initialPath={workspacePath} browserNonce={browserNonce} onClose={closeWorkspace} onNotify={notify}/>
   </div>
   {/* A new account's first page covers the console, which keeps loading underneath, out of reach until it is done. */}
-  {onboarding && <ProfileOnboarding onDone={p => { setOnboarding(false); greet(p); }}/>}
+  {onboarding ? <ProfileOnboarding onDone={p => { setOnboarding(false); greet(p); }}/> : <AndroidUpdateNotice/>}
   </>;
 }

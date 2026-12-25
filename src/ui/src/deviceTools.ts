@@ -21,7 +21,7 @@ export interface NativeTools {
   state: ToolsState;
   /** This phone's name, offered as the link's name. */
   name: string;
-  /** The app's version (iPhone). From 0.1.5 it has a browser and a folder of its own, which come with its link. */
+  /** The app's version. The iPhone app from 0.1.5 has a browser and a folder of its own, which come with its link. */
   app?: string;
   /** On Android only photos and calendar; `shared` is how many photos the person shared there. */
   abilities: Partial<Record<Ability, { enabled: boolean; permission: Permission; shared?: number }>>;
@@ -29,11 +29,15 @@ export interface NativeTools {
   photos?: SharedPhoto[];
   /** The side-loaded Android app only (PhoneControl.kt): other apps and the screen, over its own wireless debugging. */
   control?: PhoneControl;
+  /** The side-loaded Android app from 0.1.12 (AppUpdate.kt): how its own update stands. */
+  update?: AppUpdate;
 }
 
 export type ControlState = "off" | "pairing" | "connecting" | "running" | "stopped";
 export type ControlError = "code" | "pairing" | "pairing_port" | "not_paired" | "wireless_debugging" | "no_adb" | "not_shell" | "adb" | "helper";
 export interface PhoneControl { state: ControlState; paired: boolean; error: ControlError | null; wirelessDebugging: boolean }
+
+export interface AppUpdate { state: "idle" | "downloading" | "ready" | "failed"; version: string | null; percent: number }
 
 export interface SharedPhoto { id: string; video: boolean; thumb: string | null }
 
@@ -43,7 +47,8 @@ type Message =
   | { type: "account"; account: string | null }
   | { type: "link"; token: string; linkId: string; account: string }
   | { type: "enable" | "disable"; ability: Ability }
-  | { type: "control"; action: "pair" | "start" | "stop" };
+  | { type: "control"; action: "pair" | "start" | "stop" }
+  | { type: "update"; version: string };
 /** Messages are JSON strings. iOS: a reply handler whose promise is the state, as JSON. */
 type WebkitBridge = { postMessage(message: string): Promise<string> };
 /** Android: a web message listener that answers with a message repeating the `seq` it was sent with. */

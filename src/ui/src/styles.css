@@ -4188,6 +4188,9 @@ button.clawpage-version-restore.danger { background:var(--error); border-color:v
 .iphone-abilities .debug-toggle { width: 100%; flex-direction: row-reverse; justify-content: space-between; gap: 16px; font-size: var(--fs-md); font-weight: 500; }
 .iphone-abilities > li > .tiny { line-height: 1.6; }
 .iphone-abilities > li > button { margin-top: 6px; font-size: var(--fs-sm); }
+/* What went wrong takes the line above the buttons. */
+.android-update-actions { flex-wrap: wrap; }
+.android-update-actions .banner { order: -1; flex: 1 0 100%; margin: 0; }
 .iphone-abilities .android-photos { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 260px; overflow-y: auto; }
 .iphone-abilities .android-photos li { flex-direction: column; align-items: center; gap: 2px; }
 .iphone-abilities .android-photos img, .android-photo-blank { width: 72px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--bg-soft); display: block; }

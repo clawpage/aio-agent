@@ -427,12 +427,15 @@ object DeviceTools {
       getJSONObject("photos").put("shared", DevicePhotos.count)
     })
     .put("app", try { app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "" } catch (_: Exception) { "" })
-    .also { state -> PhoneControl.status()?.let { state.put("control", it) } }
+    .also { state ->
+      PhoneControl.status()?.let { state.put("control", it) }
+      PhoneControl.update()?.let { state.put("update", it) }
+    }
 
   private fun onConsole(webView: WebView): Boolean = Uri.parse(webView.url ?: "").let { it.scheme == "https" && it.host == CONSOLE_HOST }
 
   /** The state as it changes, for a settings page that is open. */
-  private fun publish() {
+  fun publish() {
     val webView = console?.get() ?: return
     if (!onConsole(webView)) return
     webView.evaluateJavascript("if(location.origin==='https://$CONSOLE_HOST'){window.dispatchEvent(new CustomEvent('aio-device-tools',{detail:${status()}}));}", null)
@@ -496,6 +499,7 @@ object DeviceTools {
         }
       }
       "control" -> if (!PhoneControl.fromConsole(body, activity?.get(), answer)) refuse("unknown")
+      "update" -> if (PhoneControl.startUpdate(body.optString("version"))) answer() else refuse("unknown")
       "settings" -> {
         app.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", app.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         answer()

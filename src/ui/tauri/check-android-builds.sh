@@ -30,7 +30,7 @@ diff -u play-permissions.txt "$WORK/permissions" || fail "Play build's permissio
 (cd src-tauri/gen/android && env -u AIO_ANDROID_DIST ./gradlew -q :app:dependencies --configuration universalReleaseRuntimeClasspath) >"$WORK/deps"
 grep -q -i -E "kadb|spake2|hiddenapibypass|bouncycastle" "$WORK/deps" && fail "Play build's runtime classpath has the side-loaded build's libraries"
 dex_strings "$APK" >"$WORK/play-strings"
-for marker in com/flyfishxu/kadb com/flyfish233 ShellHelper HelperClient PhoneTools HiddenScreen PhoneScreen ControlService ControlReceiver LinkHost RemoteLine AppService \
+for marker in com/flyfishxu/kadb com/flyfish233 ShellHelper HelperClient PhoneTools HiddenScreen PhoneScreen ControlService ControlReceiver LinkHost RemoteLine AppService AppUpdate \
   _adb-tls-connect _adb-tls-pairing adb_wifi_enabled AIO_HELPER_TOKEN DEBUG_PAIR app_process; do
   grep -q -F "$marker" "$WORK/play-strings" && fail "Play build's dex has \"$marker\""
 done
