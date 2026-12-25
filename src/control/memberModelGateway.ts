@@ -155,18 +155,14 @@ export class MemberModelGateway {
   }
   get port():number {return (this.server?.address() as {port:number}|null)?.port??this.cfg.memberModelPort??4902;}
   /**
-   * `loaded`: settles once the accounts known at startup are provisioned. Requests that come before
-   * wait for it rather than meet a gateway that does not know their account yet (a turn that went on
-   * through a restart of the control plane); the port listens at once, since Docker answers a
-   * published port whose process is not listening by resetting the connection.
+   * Listens once every account known at startup is provisioned, which UserRuntimes does before anything
+   * slow. Nothing waits here for their sandboxes: Codex gives a tool server 30 seconds to start.
    */
-  async start(loaded?:Promise<unknown>):Promise<void>{
+  async start():Promise<void>{
     const claude=new ClaudeCodeHarness(this.cfg,this.log);
-    let loading=loaded?.then(()=>{loading=undefined;},()=>{loading=undefined;});
     this.server=http.createServer(async(req,res)=>{
       // Tells the node's relay this answer is the gateway's own, not a proxy's while the control plane is down.
       res.setHeader(GATEWAY_MARK_HEADER,'1');
-      if(loading)await loading;
       // The same sandbox-to-host channel carries share publishing, under its own per-runtime token.
       if(this.share&&(req.url??'').startsWith('/share/')){await this.share.handleApi(req,res);return;}
       if(this.decision&&(req.url??'').startsWith('/decision/')){await this.decision.handle(req,res);return;}

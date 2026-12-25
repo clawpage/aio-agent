@@ -4,6 +4,7 @@ import {createMember} from '../../src/control/auth/owner.js';
 import {userNamespace,workspacePrefix,workspaceConfig} from '../../src/control/auth/workspaceHost.js';
 import {memberConfig,UserRuntimes} from '../../src/control/tenants.js';
 import type {AppContext} from '../../src/control/context.js';
+import type {MemberModelGateway} from '../../src/control/memberModelGateway.js';
 
 it('binds workspace tickets, HTTP, WebSocket and API collaborators to the authenticated member by path, never owner',async()=>{
  const root=await startHarness(), member=await startHarness();
@@ -184,4 +185,16 @@ it('gives each member its own daily-feed minutes after the owner, kept across re
     expect([seen[a.id],seen[b.id]]).toEqual(['08:04','08:08']);
     expect(h.ctx.cfg.agent.dailyFeedAt).toBeUndefined();
   }finally{await h.shutdown();}
+});
+
+it('gives the gateway an account before anything slow, so a restarted gateway can answer for it at once',async()=>{
+ const h=await startHarness();
+ try{
+  const u=await createMember(h.ctx.db,'known-early','member-secret-123');
+  const known:string[]=[];
+  // The runtime itself never gets ready here.
+  const registry=new UserRuntimes(h.ctx,()=>new Promise(()=>{}),{provision:(cfg:{runtimeUserId?:string})=>{known.push(cfg.runtimeUserId!);}} as unknown as MemberModelGateway);
+  void registry.resolve(u.id);
+  expect(known).toEqual([u.id]);
+ }finally{await h.shutdown();}
 });

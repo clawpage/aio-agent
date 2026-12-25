@@ -673,11 +673,10 @@ async function main(): Promise<void> {
   });
   ctx.log.info("http server listening", { bind: ctx.cfg.bind, port: ctx.cfg.port });
 
-  const members=activeMembers(ctx.db).map(id=>
-    users.resolve(id).catch(()=>ctx.log.error("member runtime unavailable",{userId:id})));
-  // Requests wait until the accounts are loaded (at most 120 s): a turn that went on through a
-  // restart would otherwise meet a gateway that does not know its account yet.
-  void modelGateway.start(Promise.race([Promise.allSettled(members),new Promise(resolve=>setTimeout(resolve,120_000).unref())]))
+  // Each call gives the gateway its account before it first waits, so a turn that went on through
+  // the restart is known there by the time it listens.
+  for(const id of activeMembers(ctx.db))users.resolve(id).catch(()=>ctx.log.error("member runtime unavailable",{userId:id}));
+  void modelGateway.start()
     .catch(err=>ctx.log.error("member gateway failed to start",{error:err instanceof Error?err.message:String(err)}));
   users.prepareSpare();
   const recovery = startRuntimeRecovery(ctx);
