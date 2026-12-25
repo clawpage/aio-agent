@@ -6,7 +6,8 @@ import type { Duplex } from "node:stream";
 import type { Config } from "../config.js";
 import type { SandboxUpstream } from "../sandbox/node.js";
 import type { RequestContext } from "./security.js";
-import { originAllowed, UNSAFE_METHODS } from "./security.js";
+import { UNSAFE_METHODS, workspaceOriginAllowed } from "./security.js";
+import { accountHostNamespace } from "../auth/workspaceHost.js";
 import { COOKIE_NAMES, parseCookies } from "../auth/sessions.js";
 import type { SessionStore } from "../auth/sessions.js";
 import type { Logger } from "../../common/logger.js";
@@ -295,6 +296,17 @@ function upstreamRequestLine(req: http.IncomingMessage, ctx: RequestContext, ups
   return lines;
 }
 
+/**
+ * A read of an account's own host by a page of another origin. Other accounts' hosts are the same site, so the
+ * session cookie comes along; only opening a page (which frame-ancestors keeps out of their frames) may do that.
+ */
+function foreignRead(cfg: Config, ctx: RequestContext, req: http.IncomingMessage): boolean {
+  if (!accountHostNamespace(cfg.workspaceAccountHosts, ctx.hostname)) return false;
+  if (ctx.origin && !workspaceOriginAllowed(cfg, ctx, ctx.origin)) return true;
+  const site = req.headers["sec-fetch-site"];
+  return (site === "same-site" || site === "cross-site") && req.headers["sec-fetch-mode"] !== "navigate";
+}
+
 export function handleProxyHttp(
   deps: ProxyDeps,
   ctx: RequestContext,
@@ -304,12 +316,10 @@ export function handleProxyHttp(
   const { cfg, log } = deps;
   // A logout elsewhere can end this response, so its language is the request's own, not the ambient one.
   const m = t(requestLocale(req.headers));
-  if (UNSAFE_METHODS.has(req.method ?? "GET")) {
-    if (!ctx.origin || !originAllowed(cfg, "workspace", ctx.origin)) {
-      res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ error: "origin_denied", message: m.http.common.originDenied }));
-      return;
-    }
+  if (UNSAFE_METHODS.has(req.method ?? "GET") ? !workspaceOriginAllowed(cfg, ctx, ctx.origin) : foreignRead(cfg, ctx, req)) {
+    res.writeHead(403, { "content-type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "origin_denied", message: m.http.common.originDenied }));
+    return;
   }
 
   // Browser-bound traffic holds the browser awake for the connection's lifetime.
@@ -450,7 +460,7 @@ export function handleProxyUpgrade(
   const releaseBrowser = deps.browser && shouldProtectBrowser(req.url) ? deps.browser.reserveCall() : null;
   const originHeader = req.headers.origin;
   const origin = Array.isArray(originHeader) ? (originHeader[0] ?? null) : (originHeader ?? null);
-  if (!origin || !originAllowed(cfg, "workspace", origin)) {
+  if (!workspaceOriginAllowed(cfg, ctx, origin)) {
     // Release the lease we just reserved: this connection never opened, so
     // holding it would keep the browser awake for a rejected request.
     releaseBrowser?.();

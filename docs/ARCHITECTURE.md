@@ -65,6 +65,11 @@ compose 部署的控制面默认 `PA_HOST_CODEX=off`：不向沙箱下发 ChatGP
 永远不会与用户代码同源执行。本地开发用 `localhost:4891`（界面层）当作主站、`127.0.0.1:4892`（控制层）当作伴随站，
 两者仍然是不同来源，因此跨站规则与线上一致。
 
+设置 `PA_WORKSPACE_ACCOUNT_HOSTS`（现有部署 `aw-*.clawpage.ai`）后，每个账号的工作区再各用一个域名 `aw-<账号散列>.clawpage.ai`：
+一个账号的智能体生成的页面与别的账号不同源，存储、cookie 与会话都不共用。票据与工作区会话只在本账号的域名上有效；各账号域名仍属同一站点
+（SameSite cookie 会随请求带上），所以控制面还拒绝来自其他来源的写、读（`Sec-Fetch-Site` / `Origin`）与 WebSocket，只放行打开页面，
+而 `frame-ancestors` 不允许别的账号嵌入。共用的 `agent-workspace.clawpage.ai` 只剩公开分享页，不再有任何工作区会话，旧的工作区链接跳到本账号的域名。
+
 ## 主会话任务调度
 
 `GET /api/main` 提供主会话任务账本，`POST /api/tasks` 接收消息并持久化后立即返回。
@@ -125,7 +130,7 @@ owner 维护自己的模型与 SOUL，各 member 从默认 SOUL 开始独立保�
 member 不显示配置/模型/提示原文。这里的隐藏指产品配置及结构化元数据，不对正常回答文字做删词处理。
 
 `UserRuntimes` 按服务器查证的账号身份选择完整运行环境，禁止客户端指定容器、端口、目录或上游。
-member 使用独立容器和三个独立卷、独立宿主任务 DB / SOUL / 缓存、独立网络和工作区路径（同一工作区域名下的 `/u/<用户名>/`，owner 同样是 `/u/owner`，兼容旧的 `/u/<账号散列>/`；不带前缀的子资源按工作区会话的账号路由；容器与卷名仍用账号散列）。主控制台同样按 `/u/<用户名>` 区分地址，登录状态仍是整站一个会话。所有沙箱容器（owner 在内）内存上限默认 2 GB（`--memory 2g`，交换区合计 4 GB），节点可用 sandboxd 的 `PA_SANDBOXD_MEMORY`（如 `4g`）改成自己的值；member 另限 2 核 CPU、1024 个进程。改上限只影响新建的容器，已有容器用 `docker update --memory 2g --memory-swap 4g <容器>` 在线生效，无需重建。
+member 使用独立容器和三个独立卷、独立宿主任务 DB / SOUL / 缓存、独立网络和工作区域名（见上；未配置时为同一工作区域名下的 `/u/<用户名>/`，owner 同样是 `/u/owner`，兼容旧的 `/u/<账号散列>/`；不带前缀的子资源按工作区会话的账号路由；容器与卷名仍用账号散列）。主控制台同样按 `/u/<用户名>` 区分地址，登录状态仍是整站一个会话。所有沙箱容器（owner 在内）内存上限默认 2 GB（`--memory 2g`，交换区合计 4 GB），节点可用 sandboxd 的 `PA_SANDBOXD_MEMORY`（如 `4g`）改成自己的值；member 另限 2 核 CPU、1024 个进程。改上限只影响新建的容器，已有容器用 `docker update --memory 2g --memory-swap 4g <容器>` 在线生效，无需重建。
 HTTP、SSE、WebSocket、文件预览、上传、终端与浏览器都走同一账号绑定。工作区票据继承主站登录身份，且只能在该账号对应域名消费。
 成员模型网关只转发账号分配的那一个模型：GPT 成员仅允许 POST responses（发往 ChatGPT，模型固定、强制 high / store=false，拒绝 previous_response_id、conversation 和后台请求），Claude 成员仅允许 Messages；控制面的 ChatGPT 登录与 owner 的 Claude 凭据留在宿主，成员只有独立能力凭据。改用自己 API key 的成员（`ownModels.ts`）由网关附加其本人的 key 发往对应服务商，失败时不回退到平台登录。
 容器不挂载宿主路径或 Docker socket，丢弃 NET_RAW，原本不授予 NET_ADMIN。可信只读网络守卫通过共享目标网络命名空间原子安装 IPv4/IPv6 规则；不在用户可写容器中执行提权代码。仅模型网关是私网出口例外；其他私网/宿主地址被拒绝。

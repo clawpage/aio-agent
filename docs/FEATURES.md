@@ -308,6 +308,8 @@ owner 在配置「用户支持」下的「回复反馈」看最近 200 条（账
 - **账号路径**：主控制台为 `<主域名>/u/<用户名>`，根路径和 `/login` 登录后跳到自己的地址；同一浏览器一次只登录一个账号，
   打开别人的地址只显示「这是 X 的页面」。页面路由（`src/ui/src/route.ts`）：`/tasks`、`/tasks/<任务id>`、`/schedules`、
   `/vault`、`/usage`、`/analytics`、`/gadget` 与 `/settings`（仅 owner）、`/workspace`（叠加在页面上，关闭即后退）。
+- **工作区域名**：设置 `PA_WORKSPACE_ACCOUNT_HOSTS` 后每个账号的工作区有自己的域名（现有部署 `aw-<账号散列>.clawpage.ai`），登录状态、浏览器端存储与页面都不与其他账号共用；
+  旧的工作区链接自动跳到新域名，公开分享页地址不变。未设置时：
 - **工作区路径**：`<工作区域名>/u/<用户名>/...`（owner 为 `/u/owner`，兼容旧的根路径与 `/u/<账号散列>`），无需新增 DNS、TLS 或
   tunnel。前缀与工作区会话账号不一致时 401；不带前缀的子资源（如 `/jupyter/static/...`）按会话账号路由；环境启动失败时拒绝连接，
   绝不退回 owner 沙箱。各账号共用同一工作区来源，因此同一浏览器先后登录不同账号时，工作区页面的浏览器端存储共用，
@@ -610,7 +612,7 @@ owner 容器休眠期间新成员的端口隔离规则先记下，容器下次�
   `publish` 经成员网关 `/share/<账号>/widgets/<名字>`（与 clawpages 同一个分享令牌）发布到宿主 `<PA_DATA_DIR>/widgets/<账号>/<名字>/`（同名整体替换；每个组件 ≤50 个文件、5 MB，每账号 ≤100 个），
   `pull`/`list`/`delete` 同理。组件**只属于本账号**：执行提示词列出本账号的组件（最近改的 20 个，名字、标题、说明），要求先复用或改进已有的，改动保持数据形状向后兼容（旧消息仍用旧数据）。
   消息里写 ```` ```widget {"component": 名字, "title"?: 标题, "data": 数据} ```` 嵌入（名字不合法或 JSON 坏了按代码块显示）。
-  控制台（`src/ui/src/widgetBlocks.ts`、`components/WidgetCard.tsx`）在卡片进入视野附近时申请伴随站票据，把 `https://<工作区域名>/u/<用户名>/widgets/<名字>/` 放进
+  控制台（`src/ui/src/widgetBlocks.ts`、`components/WidgetCard.tsx`）在卡片进入视野附近时申请伴随站票据，把 本账号工作区的 `/widgets/<名字>/` 放进
   `sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms"` 的 iframe：只有该账号的工作区会话能取到（其他账号 401），响应带 `sandbox` CSP（不透明来源，
   拿不到工作区 cookie、不能同源调用）与只允许主站嵌入的 `frame-ancestors`；不读沙箱，显示消息不会唤醒沙箱。服务端在页面 `<head>` 最前注入运行时
   （`src/control/widgetRuntime.ts`，`window.aio`），运行时只与外层控制台用 postMessage 通信（控制台只认来自该 iframe 的消息）：

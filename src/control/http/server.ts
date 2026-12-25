@@ -1,4 +1,4 @@
-import {WORKSPACE_PREFIX,userNamespace,workspaceConfig} from "../auth/workspaceHost.js";
+import {WORKSPACE_PREFIX,accountHost,accountHostNamespace,userNamespace,workspaceConfig} from "../auth/workspaceHost.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { AppContext } from "../context.js";
 import { createApiRouter } from "./api.js";
@@ -39,20 +39,30 @@ function attach(req: Request, ctx: RequestContext | null): void {
  * `/u/...` that names no account (a sandbox app's own path), belong to the
  * account of the workspace session itself, so every request still reaches only
  * that session's own sandbox.
+ *
+ * With PA_WORKSPACE_ACCOUNT_HOSTS the host names the account instead (the prefix still works on it), and the
+ * shared companion host holds no session at all: its workspace links move to the account's host (`movedTo`).
  */
 function resolveAppRequest(ctx:AppContext,req:import("node:http").IncomingMessage):RequestContext|null {
   const rec=resolveRequest({cfg:ctx.cfg,sessions:ctx.sessions,req});
   if(rec?.kind!=='workspace'||!ctx.runtimeForUser)return rec;
+  const pattern=ctx.cfg.workspaceAccountHosts,namespace=accountHostNamespace(pattern,rec.hostname);
   const match=WORKSPACE_PREFIX.exec(req.url??'');
-  const users=match?ctx.db.prepare("SELECT id,username,role FROM owners").all() as {id:string;username:string;role:string}[]:[];
+  const users=match||namespace?ctx.db.prepare("SELECT id,username,role FROM owners").all() as {id:string;username:string;role:string}[]:[];
   const account=match?users.find(u=>u.username===match[1])??users.find(u=>u.role==='member'&&userNamespace(u.id)===match[1]):undefined;
+  const host=namespace?users.find(u=>userNamespace(u.id)===namespace):undefined;
+  if(namespace&&!host)return null;
+  const shared=Boolean(pattern)&&rec.hostname===ctx.cfg.workspaceHost;
+  if(shared||(host&&rec.session?.ownerId!==host.id))rec.session=null;
   if(!match||!account){
+    if(host){rec.workspaceUserId=host.id;return rec;}
     rec.workspaceUserId=rec.session?.ownerId??'owner_1';
     return rec;
   }
   const rest=(req.url??'').slice(match[0].length);
   req.url=rest.startsWith('/')?rest:`/${rest}`;
   rec.workspaceUserId=account.id;
+  if(shared)rec.movedTo=`https://${accountHost(pattern,account.id)}${req.url}`;
   if(rec.session?.ownerId!==account.id)rec.session=null;
   return rec;
 }
@@ -88,8 +98,15 @@ export function createApp(ctx: AppContext): express.Express {
     next();
   });
 
-  // Public share pages: the one unauthenticated path on the workspace origin, served in a CSP sandbox.
-  app.use((req: Request, res: Response, next: NextFunction) => (ctx.share ? ctx.share.serve()(req, res, next) : next()));
+  // Public share pages: the one unauthenticated path on the shared workspace origin, served in a CSP sandbox.
+  app.use((req: Request, res: Response, next: NextFunction) => (ctx.share && !accountHostNamespace(ctx.cfg.workspaceAccountHosts, req.paCtx!.hostname) ? ctx.share.serve()(req, res, next) : next()));
+  // Workspace links from before accounts had their own hosts (a share page's own paths were answered above).
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (!req.paCtx?.movedTo || req.method !== "GET" || !isNavigation(req)) { next(); return; }
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.redirect(302, req.paCtx.movedTo);
+  });
   // The account's own widgets, framed in its main session: a workspace session of that account only.
   app.use((req: Request, res: Response, next: NextFunction) => (ctx.share?.widgets ? ctx.share.widgets.serve()(req, res, next) : next()));
 

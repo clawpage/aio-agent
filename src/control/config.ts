@@ -113,6 +113,8 @@ export function loadConfig(): {
   primaryHost: string;
   legacyPrimaryHost?: string;
   workspaceHost: string;
+  /** `aw-*.example.com`: each account's own workspace host (auth/workspaceHost.ts); "" = all share workspaceHost. */
+  workspaceAccountHosts: string;
   allowedHosts: string[];
   primaryOrigins: string[];
   workspaceOrigins: string[];
@@ -441,6 +443,10 @@ export function loadConfig(): {
   const dataDir = envStr("PA_DATA_DIR", path.join(PROJECT_ROOT, "var"));
   const primaryHost = envStr("PA_PRIMARY_HOST", "agent.clawpage.ai").toLowerCase();
   const workspaceHost = envStr("PA_WORKSPACE_HOST", "agent-workspace.clawpage.ai").toLowerCase();
+  const workspaceAccountHosts = envStr("PA_WORKSPACE_ACCOUNT_HOSTS", "").toLowerCase();
+  if (workspaceAccountHosts && !/^[a-z0-9-]*\*(\.[a-z0-9-]+)+$/.test(workspaceAccountHosts)) {
+    throw new Error("PA_WORKSPACE_ACCOUNT_HOSTS must look like aw-*.example.com");
+  }
   const loopbackHosts = [`localhost:${port}`, `127.0.0.1:${port}`, `[::1]:${port}`, `localhost:${uiPort}`, "localhost", "127.0.0.1"];
   const allowedHosts = [
     ...parseList(envStr("PA_ALLOWED_HOSTS", "")).map((h) => h.toLowerCase()),
@@ -514,6 +520,7 @@ export function loadConfig(): {
     primaryHost,
     legacyPrimaryHost: envStr("PA_LEGACY_PRIMARY_HOST", "").toLowerCase() || undefined,
     workspaceHost,
+    workspaceAccountHosts,
     allowedHosts,
     primaryOrigins,
     workspaceOrigins,

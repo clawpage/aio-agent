@@ -170,7 +170,9 @@ if (mode === "compose") {
     ...baseEnv,
     AIO_UI_PORT: baseEnv.PA_UI_PORT,
     AIO_CONTROL_URL: `http://127.0.0.1:${baseEnv.PA_PORT}`,
-    AIO_WORKSPACE_ORIGIN: `https://${baseEnv.PA_WORKSPACE_HOST ?? "agent-workspace.clawpage.ai"}`,
+    AIO_WORKSPACE_ORIGIN: [`https://${baseEnv.PA_WORKSPACE_HOST ?? "agent-workspace.clawpage.ai"}`,
+      // A CSP wildcard covers a whole label only: aw-*.example.com is named as *.example.com.
+      ...(baseEnv.PA_WORKSPACE_ACCOUNT_HOSTS ? [`https://${baseEnv.PA_WORKSPACE_ACCOUNT_HOSTS.replace(/^[^.]*/, "*")}`] : [])].join(" "),
   }, { required: true });
 }
 

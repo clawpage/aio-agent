@@ -1,5 +1,6 @@
 import type { IncomingMessage } from "node:http";
 import type { Config } from "../config.js";
+import { accountHostNamespace } from "../auth/workspaceHost.js";
 import type { Session, SessionStore } from "../auth/sessions.js";
 import { COOKIE_NAMES, parseCookies } from "../auth/sessions.js";
 import { t } from "../i18n/index.js";
@@ -8,6 +9,8 @@ export type HostKind = "primary" | "workspace";
 
 export interface RequestContext {
   workspaceUserId?: string;
+  /** Where this workspace page lives now that its account has its own host. */
+  movedTo?: string;
   kind: HostKind;
   host: string;
   hostname: string;
@@ -48,6 +51,7 @@ function isLoopback(hostname: string): boolean {
 export function classifyHost(cfg: Config, hostHeader: string | undefined): HostKind | null {
   const host = normalizeHost(hostHeader);
   if (!host) return null;
+  if (accountHostNamespace(cfg.workspaceAccountHosts, host)) return "workspace";
   if (!cfg.allowedHosts.includes(host)) return null;
   const hostname = hostnameOf(host);
   if (hostname === cfg.workspaceHost.toLowerCase()) return "workspace";
@@ -84,6 +88,15 @@ export function originAllowed(cfg: Config, kind: HostKind, origin: string | null
   const list = kind === "primary" ? cfg.primaryOrigins : cfg.workspaceOrigins;
   const normalized = origin.replace(/\/+$/, "").toLowerCase();
   return list.some((o) => o.replace(/\/+$/, "").toLowerCase() === normalized);
+}
+
+/**
+ * Whether `origin` is the workspace origin this request came in on. An account's own host accepts only itself:
+ * the other accounts' hosts are the same site, so SameSite cookies do not keep their pages out.
+ */
+export function workspaceOriginAllowed(cfg: Config, ctx: RequestContext, origin: string | null): boolean {
+  if (accountHostNamespace(cfg.workspaceAccountHosts, ctx.hostname)) return origin === `https://${ctx.hostname}`;
+  return originAllowed(cfg, "workspace", origin);
 }
 
 export interface ResolveOptions {
@@ -168,7 +181,7 @@ export function guardUnsafe(
   if (!ctx.origin) {
     return { ok: false, status: 403, code: "origin_missing", message: t().http.session.originMissing };
   }
-  if (!originAllowed(cfg, ctx.kind, ctx.origin)) {
+  if (!(ctx.kind === "workspace" ? workspaceOriginAllowed(cfg, ctx, ctx.origin) : originAllowed(cfg, "primary", ctx.origin))) {
     return { ok: false, status: 403, code: "origin_denied", message: t().http.common.originDenied };
   }
   if (opts.requireCsrf) {

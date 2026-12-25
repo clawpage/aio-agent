@@ -16,6 +16,7 @@
 | `PA_UI_PORT` | `4891` | 界面层端口（本机开发时允许 `localhost:<端口>` 作为控制台来源） |
 | `AIO_UI_PORT` / `AIO_CONTROL_URL` / `AIO_WORKSPACE_ORIGIN` | `4891` / `http://127.0.0.1:4892` / 空 | 界面层 edge 的监听端口、控制面地址、允许嵌入的工作区来源（CSP） |
 | `PA_PRIMARY_HOST` / `PA_WORKSPACE_HOST` | `agent.clawpage.ai` / `agent-workspace.clawpage.ai` | 控制台与工作区的精确域名。**自行部署必须覆盖**；`.env.example` 使用 `agent.example.com` / `workspace.example.com` 占位 |
+| `PA_WORKSPACE_ACCOUNT_HOSTS` | 空 | 每个账号自己的工作区域名，如 `aw-*.example.com`（`*` 换成账号散列）。需要通配 DNS、证书和反向代理把这些域名原样（保留 Host）转到控制层 4892，并把 `https://*.example.com` 加进 `AIO_WORKSPACE_ORIGIN`（空格分隔）。设置后工作区域名只提供公开分享页。空 = 所有账号共用工作区域名，**有互不信任的账号时应设置** |
 | `PA_LEGACY_PRIMARY_HOST` | 空 | 旧主站域名，设置后只跳转到新主站 |
 | `PA_ALLOWED_HOSTS` / `PA_PRIMARY_ORIGINS` / `PA_WORKSPACE_ORIGINS` | 空 | 在两个精确域名之外额外放行的 Host、控制台来源与工作区来源（逗号分隔） |
 | `PA_TRUST_CF_CONNECTING_IP` | `0` | 仅当请求确实经过会覆盖 `CF-Connecting-IP` 的可信反向代理时设为 `1`，否则限速可被伪造头绕过 |

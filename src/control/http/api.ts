@@ -1,5 +1,5 @@
 import { isOwnProvider, OwnModelError } from "../ownModels.js";
-import {workspacePrefix} from "../auth/workspaceHost.js";
+import {accountHost,workspacePrefix} from "../auth/workspaceHost.js";
 import {usageReport} from '../usage.js';
 import { DailyLimitError } from '../quota.js';
 import { isMember, publicPayload } from "../auth/policy.js";
@@ -36,7 +36,7 @@ import {
 } from "../codex/manager.js";
 import type { AgentEvent } from "../codex/manager.js";
 import type { HostKind, RequestContext } from "./security.js";
-import { UNSAFE_METHODS, guardUnsafe, originAllowed } from "./security.js";
+import { UNSAFE_METHODS, guardUnsafe, originAllowed, workspaceOriginAllowed } from "./security.js";
 import { BOOTSTRAP_USERNAME, authenticateUser, getUser } from "../auth/owner.js";
 import { emailTaken, normalizeEmail, visibleEmail } from "../auth/email.js";
 import { consumeAccountCode, verifyAccountCode } from "../auth/accountCode.js";
@@ -132,6 +132,9 @@ function requireSession(req: Request, res: Response, next: NextFunction): void {
  * CSRF header. */
 
 export function workspaceOrigin(ctx: RequestContext, cfg: AppContext["cfg"]): string {
+  if (cfg.workspaceAccountHosts && ctx.session && ctx.hostname === cfg.primaryHost) {
+    return `https://${accountHost(cfg.workspaceAccountHosts, ctx.session.ownerId)}`;
+  }
   if (ctx.hostname === cfg.workspaceHost.toLowerCase()) {
     return `${ctx.secure ? "https" : "http"}://${cfg.workspaceHost}`;
   }
@@ -619,7 +622,9 @@ export function createApiRouter(context: AppContext): Router {
   // The API version this control plane serves: a UI (web or packaged) built for another one says so.
   router.get("/version", (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json({ component: "control", version: appVersion(), api: API_VERSION, apiMin: API_MIN });
+    // A console page kept from before accounts had their own hosts cannot frame them (its CSP names the shared one).
+    const apiMin = cfg.workspaceAccountHosts ? Math.max(API_MIN, 16) : API_MIN;
+    res.json({ component: "control", version: appVersion(), api: API_VERSION, apiMin });
   });
 
   // ------------------------------------------------------------- status/health
@@ -3292,10 +3297,11 @@ export function createApiRouter(context: AppContext): Router {
     requireSession,
     asyncHandler(async (req, res, ctx) => {
       const issued = tickets.issue(ctx.session!.id);
-      // A member's workspace lives under its own path prefix on the shared companion origin.
-      const prefix = context.runtimeForUser ? workspacePrefix(getUser(db, ctx.session!.ownerId)!.username) : "";
-      const next = prefix + safeRedirectPath(typeof req.body?.next === "string" ? req.body.next : "/");
       const origin = workspaceOrigin(ctx, cfg);
+      // On the shared companion origin a workspace lives under its account's path prefix; its own host needs none.
+      const ownHost = Boolean(cfg.workspaceAccountHosts) && ctx.hostname === cfg.primaryHost;
+      const prefix = context.runtimeForUser && !ownHost ? workspacePrefix(getUser(db, ctx.session!.ownerId)!.username) : "";
+      const next = prefix + safeRedirectPath(typeof req.body?.next === "string" ? req.body.next : "/");
       res.json({
         ticket: issued.ticket,
         expiresAt: issued.expiresAt,
@@ -3326,7 +3332,7 @@ export function createApiRouter(context: AppContext): Router {
     asyncHandler(async (_req, res, ctx) => {
       const fromAllowedOrigin =
         Boolean(ctx.origin) &&
-        (originAllowed(cfg, "workspace", ctx.origin) || originAllowed(cfg, "primary", ctx.origin));
+        (workspaceOriginAllowed(cfg, ctx, ctx.origin) || originAllowed(cfg, "primary", ctx.origin));
       if (!fromAllowedOrigin) {
         res.status(403).json({ error: "origin_denied", message: t().http.common.originDenied });
         return;
