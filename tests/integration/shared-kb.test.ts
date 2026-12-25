@@ -137,7 +137,7 @@ it("reads shared libraries beside the personal one, and sends what fits to the l
         ] }), error: null };
       }) };
       const m = new TaskKbMaintainer({ db: h.ctx.db, cfg: owner, log: h.ctx.log, codex, container, busy: async () => false, idleState: () => "running", shared: () => kbs });
-      m.taskCompleted(task);
+      m.taskEnded(task);
       expect(await m.run()).toBe(1);
       expect(prompt).toContain(`${lib} "张家"`);
       expect(prompt).toContain("收：家里的事和孩子的事");

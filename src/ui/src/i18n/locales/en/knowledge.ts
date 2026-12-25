@@ -55,6 +55,18 @@ export const knowledge: typeof zh = {
     loading: "Loading…",
     notFound: "This entry no longer exists.",
     reads: (n: number) => `Read by tasks ${n} ${n === 1 ? "time" : "times"}`,
+    /** How a kind of task is done, from the times it was done (docs/EXPERIENCE.md). */
+    card: {
+      title: "Experience",
+      state: { trial: "Tried once", reliable: "Reliable", doubtful: "In doubt", stopped: "No longer used" },
+      record: (ok: number, failed: number) => `Worked ${ok} ${ok === 1 ? "time" : "times"}${failed ? `, failed ${failed}` : ""}`,
+      notFor: (text: string) => `(not for: ${text})`,
+      steps: "Steps",
+      pitfalls: "Pitfalls",
+      check: "Done when",
+      fix: (text: string) => `Fix: ${text}`,
+      files: (names: string) => `Files kept with it: ${names}`,
+    },
     claimsTitle: "What it says",
     certainty: {
       user_said: "You said",

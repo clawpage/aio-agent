@@ -236,7 +236,7 @@ async function bootstrapRuntime(opts: BootstrapOptions, cfg: Config, log: Logger
   // The account's knowledge maintainer reads its finished tasks; started with the runtime (startTaskKb).
   ctx.taskKb = new TaskKbMaintainer({ db, cfg, log, codex, container, idleState: () => ctx.idle?.state, shared: () => ctx.sharedKb,
     busy: async () => { const s = await agent.status(); return s.activeTurns.length > 0 || s.queuedTurns > 0 || !!db.prepare(`SELECT 1 FROM tasks WHERE status IN (${ACTIVE_TASKS}) LIMIT 1`).get(); } });
-  tasks.onTaskCompleted((id) => ctx.taskKb?.taskCompleted(id));
+  tasks.onTaskEnded((id) => ctx.taskKb?.taskEnded(id));
 
   if(!opts.deferAgentInit){await agent.init();tasks.init();}
 

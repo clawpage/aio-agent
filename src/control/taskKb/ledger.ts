@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Db } from "../db.js";
-import { KB_SCHEMA } from "../db.js";
+import { addPlaybookColumns, KB_SCHEMA } from "../db.js";
 import { reindexNode } from "./kernel.js";
 
 /**
@@ -70,6 +70,7 @@ export function openLibraryDb(file: string): Db {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(file);
   db.exec(LIBRARY_SCHEMA);
+  addPlaybookColumns(db);
   const open = "(SELECT change_id FROM kb_change_cursor WHERE one=1)";
   for (const [table, pk] of Object.entries(TRACKED)) {
     const cols = columns(db, table);

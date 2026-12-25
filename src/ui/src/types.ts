@@ -493,6 +493,11 @@ export interface KnowledgeNode {
   links: { rel: string; direction: "out" | "in"; node: string; title: string }[];
   pendingCorrections: { packet: string; type: string; text: string; task: string | null; at: string }[];
   wiki: string | null;
+  /** How a kind of task is done (docs/EXPERIENCE.md); only a procedure has one. */
+  card?: {
+    when: string; notWhen: string; env: string; steps: { text: string; task: string }[]; pitfalls: { symptom: string; cause: string; fix: string; task: string }[]; check: string; files: string[];
+    record: { state: "trial" | "reliable" | "doubtful" | "stopped"; successes: number; failures: number };
+  } | null;
   sourceTasks: Record<string, string | null>;
 }
 

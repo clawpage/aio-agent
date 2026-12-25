@@ -2,7 +2,7 @@ import type { Db } from "../db.js";
 import type { SandboxContainer } from "../sandbox/container.js";
 
 /**
- * The knowledge base as plain files in the sandbox (`kb/INDEX.md`, `kb/wiki/<domain>/<id>.md`),
+ * The knowledge base as plain files in the sandbox (`kb/INDEX.md`, `kb/wiki/<domain>/<id>.md`, and the files of experience cards in `kb/playbooks/<id>/`),
  * for whatever reads files rather than calling tools: terminals, notebooks, sub-agents.
  * They are a copy rendered from the database, rewritten after every change; editing
  * them changes nothing.
@@ -38,6 +38,10 @@ export async function renderKbProjection(opts: { db: Db; ownerId: string; worksp
     await container.writeFileInSandbox(`${root}/wiki.next/${p.domain}/${p.id}.md`, `${HEADER}\n\n# ${p.title}\n\n${p.wiki_md}\n\n_Checked ${new Date(p.wiki_at).toISOString().slice(0, 10)} · node \`${p.id}\`_\n`);
   }
   await container.writeFileInSandbox(`${root}/INDEX.md`, renderKbIndex(db, ownerId));
-  const swap = await container.execInSandbox(["bash", "-c", 'rm -rf -- "$1/wiki" && mv -- "$1/wiki.next" "$1/wiki"', "kb-swap", root], { timeoutMs: 30_000 });
+  const files = db.prepare("SELECT f.node_id, f.name, f.content FROM kb_files f JOIN kb_nodes n ON n.id=f.node_id WHERE n.owner_id=? AND n.status='active'").all(ownerId) as Array<{ node_id: string; name: string; content: string }>;
+  const cards = await container.execInSandbox(["bash", "-c", 'rm -rf -- "$1/playbooks.next" && mkdir -p -- "$1/playbooks.next" "${@:2}"', "kb-cards", root, ...new Set(files.map((f) => `${root}/playbooks.next/${f.node_id}`))], { timeoutMs: 30_000 });
+  if (cards.code !== 0) throw new Error(cards.stderr.trim().slice(0, 200) || `exit ${cards.code}`);
+  for (const f of files) await container.writeFileInSandbox(`${root}/playbooks.next/${f.node_id}/${f.name}`, f.content);
+  const swap = await container.execInSandbox(["bash", "-c", 'rm -rf -- "$1/wiki" && mv -- "$1/wiki.next" "$1/wiki" && rm -rf -- "$1/playbooks" && mv -- "$1/playbooks.next" "$1/playbooks"', "kb-swap", root], { timeoutMs: 30_000 });
   if (swap.code !== 0) throw new Error(swap.stderr.trim().slice(0, 200) || `exit ${swap.code}`);
 }

@@ -170,6 +170,20 @@ export function KnowledgeList({ active, onExpired, onOpenTask, onOpenLink }: { a
             </li>)}</ul>
           </div>}
 
+          {node.card && <section className="knowledge-section" aria-label={D.card.title}>
+            <h4>{D.card.title}</h4>
+            <p className="knowledge-tags">
+              <span className={`knowledge-tag${node.card.record.state === "doubtful" || node.card.record.state === "stopped" ? " attention" : ""}`}>{D.card.state[node.card.record.state]}</span>
+              <span className="muted tiny">{D.card.record(node.card.record.successes, node.card.record.failures)}</span>
+            </p>
+            <p className="knowledge-claim-text">{node.card.when}{node.card.notWhen && <span className="muted"> {D.card.notFor(node.card.notWhen)}</span>}</p>
+            {node.card.env && <p className="muted tiny">{node.card.env}</p>}
+            {node.card.steps.length > 0 && <><h5>{D.card.steps}</h5><ol className="knowledge-card-list">{node.card.steps.map((s) => <li key={s.text}>{s.text}</li>)}</ol></>}
+            {node.card.pitfalls.length > 0 && <><h5>{D.card.pitfalls}</h5><ul className="knowledge-card-list">{node.card.pitfalls.map((p) => <li key={p.symptom + p.fix}>{p.symptom}<span className="muted"> · {p.cause}</span><br/>{D.card.fix(p.fix)}</li>)}</ul></>}
+            {node.card.check && <><h5>{D.card.check}</h5><p className="knowledge-claim-text">{node.card.check}</p></>}
+            {node.card.files.length > 0 && <p className="muted tiny">{D.card.files(node.card.files.join(", "))}</p>}
+          </section>}
+
           {node.claims.length > 0 && <section className="knowledge-section" aria-label={D.claimsTitle}>
             <h4>{D.claimsTitle}</h4>
             <ul className="knowledge-claims">{node.claims.map((c) => <li key={c.id} className={c.status === "superseded" ? "superseded" : undefined} data-claim-id={c.id}>

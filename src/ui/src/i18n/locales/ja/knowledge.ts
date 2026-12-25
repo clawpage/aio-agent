@@ -55,6 +55,18 @@ export const knowledge: typeof zh = {
     loading: "読み込み中…",
     notFound: "このナレッジはもうありません。",
     reads: (n: number) => `タスクで ${n} 回参照`,
+    /** How a kind of task is done, from the times it was done (docs/EXPERIENCE.md). */
+    card: {
+      title: "経験",
+      state: { trial: "お試し", reliable: "確実", doubtful: "要確認", stopped: "使用停止" },
+      record: (ok: number, failed: number) => `成功 ${ok} 回${failed ? `、失敗 ${failed} 回` : ""}`,
+      notFor: (text: string) => `（対象外：${text}）`,
+      steps: "手順",
+      pitfalls: "つまずいた点",
+      check: "完了の目安",
+      fix: (text: string) => `対処：${text}`,
+      files: (names: string) => `付属ファイル：${names}`,
+    },
     claimsTitle: "内容",
     certainty: {
       user_said: "あなたの発言",

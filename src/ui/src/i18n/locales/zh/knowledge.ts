@@ -53,6 +53,18 @@ export const knowledge = {
     loading: "正在读取…",
     notFound: "这条知识已不存在。",
     reads: (n: number) => `被任务读过 ${n} 次`,
+    /** How a kind of task is done, from the times it was done (docs/EXPERIENCE.md). */
+    card: {
+      title: "经验",
+      state: { trial: "试用", reliable: "可靠", doubtful: "存疑", stopped: "已停用" },
+      record: (ok: number, failed: number) => `做成 ${ok} 次${failed ? `，没做成 ${failed} 次` : ""}`,
+      notFor: (text: string) => `（不适用：${text}）`,
+      steps: "步骤",
+      pitfalls: "踩过的坑",
+      check: "怎样算做成",
+      fix: (text: string) => `改法：${text}`,
+      files: (names: string) => `附带文件：${names}`,
+    },
     claimsTitle: "内容",
     certainty: {
       user_said: "你说的",

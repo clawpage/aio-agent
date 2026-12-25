@@ -12,6 +12,13 @@ export const PLACEHOLDER_EMAIL_DOMAIN = "clawpage.ai";
 /** A random version-4 UUID, made by SQLite itself (so a trigger can give one to every new row). */
 const UUID_SQL = "lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))";
 
+/** Knowledge bases made before experience cards: an account's, or a shared library's own file. */
+export function addPlaybookColumns(db: Db): void {
+  const columns = db.prepare("PRAGMA table_info(kb_nodes)").all() as Array<{ name: string }>;
+  if (!columns.some((c) => c.name === "playbook_json")) db.exec("ALTER TABLE kb_nodes ADD COLUMN playbook_json TEXT");
+  if (!columns.some((c) => c.name === "playbook_version")) db.exec("ALTER TABLE kb_nodes ADD COLUMN playbook_version INTEGER NOT NULL DEFAULT 0");
+}
+
 /**
  * A knowledge base's tables (docs/TASK-KB.md): in every account's database for its personal
  * library, and the same in each shared library's own file (docs/SHARED-KB.md), where
@@ -43,7 +50,10 @@ CREATE TABLE IF NOT EXISTS kb_nodes (
   reads INTEGER NOT NULL DEFAULT 0,
   last_read_at INTEGER,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  -- A procedure's experience card (docs/EXPERIENCE.md): its steps, pitfalls and check, and which version this is.
+  playbook_json TEXT,
+  playbook_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_kb_nodes_owner ON kb_nodes(owner_id, status, domain);
 CREATE TABLE IF NOT EXISTS kb_claims (
@@ -102,6 +112,29 @@ CREATE TABLE IF NOT EXISTS kb_packets (
 );
 CREATE INDEX IF NOT EXISTS idx_kb_packets_status ON kb_packets(owner_id, status, created_at);
 CREATE INDEX IF NOT EXISTS idx_kb_packets_target ON kb_packets(target) WHERE target IS NOT NULL;
+-- Each time a task was given an experience card, and how following it turned out.
+CREATE TABLE IF NOT EXISTS kb_uses (
+  node_id TEXT NOT NULL REFERENCES kb_nodes(id) ON DELETE CASCADE,
+  task_id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  verdict TEXT CHECK (verdict IN ('confirmed','revised','failed','unused')),
+  note TEXT,
+  tool_calls INTEGER,
+  given_at INTEGER NOT NULL,
+  judged_at INTEGER,
+  PRIMARY KEY (node_id, task_id)
+);
+CREATE INDEX IF NOT EXISTS idx_kb_uses_task ON kb_uses(task_id);
+-- Scripts and references kept with an experience card, copied from the task that made them.
+CREATE TABLE IF NOT EXISTS kb_files (
+  node_id TEXT NOT NULL REFERENCES kb_nodes(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (node_id, name)
+);
 CREATE TABLE IF NOT EXISTS kb_revisions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   owner_id TEXT NOT NULL,
@@ -668,6 +701,7 @@ END;`);
       CREATE INDEX IF NOT EXISTS idx_device_links_owner ON device_links(owner_id);
       COMMIT;`);
   }
+  addPlaybookColumns(db);
   const kbSourceColumns = db.prepare("PRAGMA table_info(kb_sources)").all() as Array<{ name: string }>;
   if (!kbSourceColumns.some(c => c.name === "kind")) db.exec("ALTER TABLE kb_sources ADD COLUMN kind TEXT NOT NULL DEFAULT 'task'");
   if (!kbSourceColumns.some(c => c.name === "contributor")) db.exec("ALTER TABLE kb_sources ADD COLUMN contributor TEXT");

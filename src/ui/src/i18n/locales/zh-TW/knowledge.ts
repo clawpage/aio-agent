@@ -55,6 +55,18 @@ export const knowledge: typeof zh = {
     loading: "正在讀取…",
     notFound: "這條知識已不存在。",
     reads: (n: number) => `被任務讀過 ${n} 次`,
+    /** How a kind of task is done, from the times it was done (docs/EXPERIENCE.md). */
+    card: {
+      title: "經驗",
+      state: { trial: "試用", reliable: "可靠", doubtful: "存疑", stopped: "已停用" },
+      record: (ok: number, failed: number) => `做成 ${ok} 次${failed ? `，沒做成 ${failed} 次` : ""}`,
+      notFor: (text: string) => `（不適用：${text}）`,
+      steps: "步驟",
+      pitfalls: "踩過的坑",
+      check: "怎樣算做成",
+      fix: (text: string) => `改法：${text}`,
+      files: (names: string) => `附帶檔案：${names}`,
+    },
     claimsTitle: "內容",
     certainty: {
       user_said: "你說的",

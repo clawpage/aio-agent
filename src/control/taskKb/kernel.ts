@@ -4,6 +4,7 @@ import type { Db } from "../db.js";
 import { randomId } from "../auth/passwords.js";
 import { tokenize } from "../tasks/recall.js";
 import { beginChange, endChange, type ChangeMeta } from "./ledger.js";
+import { CARD_LIMITS, CARD_VERDICTS, openUses, parsePlaybook, renderPlaybook, type Playbook, type PlaybookPitfall, type PlaybookStep } from "./playbook.js";
 
 /**
  * The write kernel of the account's personal knowledge base (docs/TASK-KB.md).
@@ -74,8 +75,10 @@ export interface KbKernelDeps {
   change?: ChangeMeta;
   /** The shared libraries this account belongs to: `share` ops may name only these. */
   libraries?: Array<{ id: string; name: string }>;
-  /** No wiki pages (a shared library has none). */
+  /** No wiki pages and no experience cards (a shared library has none). */
   noWiki?: boolean;
+  /** The finished tasks this answer read: every card one of them was given needs a verdict. */
+  tasks?: string[];
 }
 
 /** What the personal maintainer passes on to a shared library's mailbox (docs/SHARED-KB.md §3.1). */
@@ -145,6 +148,8 @@ type PreparedOp =
   | { op: "merge"; from: string; into: Ref }
   | { op: "retire"; id: string; reason: string }
   | { op: "wiki"; node: string; markdown: string }
+  | { op: "playbook"; node: Ref; book: Playbook; newSteps: boolean; sources: PreparedSource[]; files: Array<{ name: string; task: string; sha256: string; content: string }> | null }
+  | { op: "card_use"; node: string; task: string; verdict: string; note: string }
   | { op: "share"; share: KbShare };
 
 /** Check one piece of evidence: a task of this account, and words that really are in it (or in a file of its directory). */
@@ -226,6 +231,10 @@ export async function applyKbAnswer(deps: KbKernelDeps, answer: KbAnswer): Promi
 
   const prepared: PreparedOp[] = [];
   const claimed = new Set<string>();
+  const kinds = new Map<string, string>();
+  const carded = new Set<string>();
+  const judged = new Map<string, string>();
+  const succeeded = (task: string) => (db.prepare("SELECT status FROM tasks WHERE id=?").get(task) as { status: string } | undefined)?.status === "completed";
   for (let i = 0; i < ops.length && i < KB_LIMITS.ops; i++) {
     const o = (ops[i] ?? {}) as Record<string, unknown>;
     const where = `ops[${i}]`;
@@ -250,6 +259,7 @@ export async function applyKbAnswer(deps: KbKernelDeps, answer: KbAnswer): Promi
         const summary = text(`${where}.summary`, o.summary, KB_LIMITS.summary, false);
         if (title === null || summary === null) break;
         refs.add(r);
+        kinds.set(r, String(o.kind));
         prepared.push({ op: "node", ref: r, kind: String(o.kind), domain, title, summary });
         break;
       }
@@ -330,11 +340,113 @@ export async function applyKbAnswer(deps: KbKernelDeps, answer: KbAnswer): Promi
         prepared.push({ op: "wiki", node: id, markdown: md });
         break;
       }
+      case "playbook": {
+        if (deps.noWiki) { errors.push(`${where}: this knowledge base has no experience cards`); break; }
+        const node = ref(`${where}.node`, o.node);
+        if (!node) break;
+        const key = node.kind === "new" ? node.ref : node.id;
+        const row = node.kind === "existing" ? db.prepare("SELECT kind, playbook_json FROM kb_nodes WHERE id=?").get(node.id) as { kind: string; playbook_json: string | null } : null;
+        if ((row?.kind ?? kinds.get(key)) !== "procedure") { errors.push(`${where}.node must be a procedure`); break; }
+        if (carded.has(key)) { errors.push(`${where}: one playbook op per node`); break; }
+        const before = parsePlaybook(row?.playbook_json);
+        const count = errors.length;
+        const field = (name: string, required: boolean) => text(`${where}.${name}`, o[name], CARD_LIMITS.chars, required) ?? "";
+        const book: Playbook = { when: field("when", true), notWhen: field("not_when", false), env: field("env", false), check: "", keywords: [], steps: [], pitfalls: [] };
+        const keywords = Array.isArray(o.keywords) ? o.keywords.map(clean).filter(Boolean) : [];
+        if (keywords.length > CARD_LIMITS.keywords || keywords.some((k) => chars(k) < 2 || chars(k) > 30)) errors.push(`${where}.keywords: at most ${CARD_LIMITS.keywords}, 2 to 30 characters each`);
+        book.keywords = keywords;
+        const cited: PreparedSource[] = [];
+        const steps = Array.isArray(o.steps) ? o.steps : [];
+        const pitfalls = Array.isArray(o.pitfalls) ? o.pitfalls : [];
+        if (steps.length > CARD_LIMITS.steps) errors.push(`${where}.steps: at most ${CARD_LIMITS.steps}`);
+        if (pitfalls.length > CARD_LIMITS.pitfalls) errors.push(`${where}.pitfalls: at most ${CARD_LIMITS.pitfalls}`);
+        if (!steps.length && !pitfalls.length) errors.push(`${where} needs steps, pitfalls or both`);
+        // What the card already says keeps its evidence; anything new must quote a task.
+        for (let j = 0; j < Math.min(steps.length, CARD_LIMITS.steps); j++) {
+          const s = (steps[j] ?? {}) as Record<string, unknown>;
+          const t = text(`${where}.steps[${j}].text`, s.text, KB_LIMITS.claim);
+          if (t === null) continue;
+          const kept: PlaybookStep | undefined = before?.steps.find((x) => x.text === t);
+          if (kept) { book.steps.push(kept); continue; }
+          const srcs = await sources(`${where}.steps[${j}].sources`, s.sources, true);
+          if (!srcs.length) continue;
+          const good = srcs.find((x) => succeeded(x.task));
+          if (!good) { errors.push(`${where}.steps[${j}]: task ${srcs[0]!.task} did not succeed; a task that failed or was stopped only teaches pitfalls`); continue; }
+          book.steps.push({ text: t, task: good.task });
+          cited.push(...srcs);
+        }
+        for (let j = 0; j < Math.min(pitfalls.length, CARD_LIMITS.pitfalls); j++) {
+          const s = (pitfalls[j] ?? {}) as Record<string, unknown>;
+          const symptom = text(`${where}.pitfalls[${j}].symptom`, s.symptom, 200);
+          const cause = text(`${where}.pitfalls[${j}].cause`, s.cause, 200);
+          const fix = text(`${where}.pitfalls[${j}].fix`, s.fix, 300);
+          if (symptom === null || cause === null || fix === null) continue;
+          const kept: PlaybookPitfall | undefined = before?.pitfalls.find((x) => x.symptom === symptom && x.cause === cause && x.fix === fix);
+          if (kept) { book.pitfalls.push(kept); continue; }
+          const srcs = await sources(`${where}.pitfalls[${j}].sources`, s.sources, true);
+          if (!srcs.length) continue;
+          book.pitfalls.push({ symptom, cause, fix, task: srcs[0]!.task });
+          cited.push(...srcs);
+        }
+        book.check = field("check", book.steps.length > 0);
+        const size = chars(renderPlaybook(book));
+        if (size > CARD_LIMITS.chars) errors.push(`${where}: the card is ${size} characters, at most ${CARD_LIMITS.chars}; keep the shortest path that works`);
+        // Left out, the files stay as they are; given, the list replaces them (a name alone keeps that file).
+        let files: Array<{ name: string; task: string; sha256: string; content: string }> | null = null;
+        if (o.files !== undefined) {
+          files = [];
+          const list = Array.isArray(o.files) ? o.files : [];
+          if (list.length > CARD_LIMITS.files) errors.push(`${where}.files: at most ${CARD_LIMITS.files}`);
+          for (let j = 0; j < Math.min(list.length, CARD_LIMITS.files); j++) {
+            const f = (list[j] ?? {}) as Record<string, unknown>;
+            const at = `${where}.files[${j}]`;
+            const name = clean(f.name);
+            if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(name) || files.some((x) => x.name === name)) { errors.push(`${at}.name must be a file name of its own (letters, digits, . _ -)`); continue; }
+            if (!f.path) {
+              const old = node.kind === "existing" ? db.prepare("SELECT name, task_id AS task, sha256, content FROM kb_files WHERE node_id=? AND name=?").get(node.id, name) as { name: string; task: string; sha256: string; content: string } | undefined : undefined;
+              if (old) files.push(old); else errors.push(`${at}.path is required (tasks/<task id>/<file>)`);
+              continue;
+            }
+            const wanted = path.posix.normalize(clean(f.path).replace(`${deps.workspaceDir}/`, ""));
+            const task = /^tasks\/([^/]+)\/.+/.exec(wanted)?.[1];
+            if (!task || corpus(task) === null) { errors.push(`${at}.path must be a file in the directory of a task of this account`); continue; }
+            let file;
+            try { file = await deps.readFile(path.posix.join(deps.workspaceDir, wanted)); } catch (err) { errors.push(`${at}: could not read ${wanted} (${err instanceof Error ? err.message : String(err)})`); continue; }
+            if (!file) { errors.push(`${at}: ${wanted} does not exist`); continue; }
+            if (file.text.includes("\0") || file.text.length > CARD_LIMITS.fileChars) { errors.push(`${at}: only text files up to ${CARD_LIMITS.fileChars} characters are kept`); continue; }
+            const sensitive = sensitiveReason(file.text);
+            if (sensitive) { errors.push(`${at} ${sensitive}; it is not kept`); continue; }
+            files.push({ name, task, sha256: file.sha256, content: file.text });
+          }
+        }
+        if (errors.length > count) break;
+        carded.add(key);
+        if (node.kind === "new") claimed.add(node.ref);
+        prepared.push({ op: "playbook", node, book, newSteps: JSON.stringify(book.steps.map((s) => s.text)) !== JSON.stringify(before?.steps.map((s) => s.text) ?? []), sources: cited, files });
+        break;
+      }
+      case "card_use": {
+        const id = clean(o.node);
+        const task = clean(o.task);
+        if (!deps.tasks?.includes(task) || !openUses(db, ownerId, task).some((u) => u.node === id)) { errors.push(`${where}: task ${task || "(empty)"} of this batch was not given card ${id || "(empty)"}`); break; }
+        const verdict = String(o.verdict);
+        if (!CARD_VERDICTS.includes(verdict as never)) { errors.push(`${where}.verdict must be one of ${CARD_VERDICTS.join(", ")}`); break; }
+        if (verdict === "confirmed" && !succeeded(task)) { errors.push(`${where}: task ${task} did not succeed, so it confirms nothing`); break; }
+        const note = text(`${where}.note`, o.note, 300, verdict !== "unused");
+        // Not failing is no proof: the words that show the card's check held, or which step broke.
+        const srcs = verdict === "unused" ? [] : await sources(`${where}.sources`, o.sources, true);
+        if (note === null || (verdict !== "unused" && !srcs.some((s) => s.task === task))) { if (note !== null && srcs.length) errors.push(`${where}.sources must quote task ${task}`); break; }
+        judged.set(`${id} ${task}`, verdict);
+        prepared.push({ op: "card_use", node: id, task, verdict, note });
+        break;
+      }
       default:
-        errors.push(`${where}.op must be one of domain, node, update_node, claim, link, merge, retire, ${deps.noWiki ? "" : "wiki, "}${deps.libraries?.length ? "share" : ""}`.replace(/, $/, ""));
+        errors.push(`${where}.op must be one of domain, node, update_node, claim, link, merge, retire, ${deps.noWiki ? "" : "wiki, playbook, card_use, "}${deps.libraries?.length ? "share" : ""}`.replace(/, $/, ""));
     }
   }
   for (const r of refs) if (!claimed.has(r)) errors.push(`node ${r} has no claim in this answer; every new node needs at least one sourced claim`);
+  for (const task of deps.tasks ?? []) for (const u of openUses(db, ownerId, task)) if (!judged.has(`${u.node} ${task}`)) errors.push(`task ${task} was given card ${u.node}: add a card_use op saying how that went`);
+  for (const [key, verdict] of judged) if (verdict === "revised" && !carded.has(key.split(" ")[0]!)) errors.push(`card ${key.split(" ")[0]} is judged revised but this answer has no playbook op with the change`);
 
   const decided: Array<{ packet: string; status: string; note: string }> = [];
   for (let i = 0; i < decisions.length; i++) {
@@ -420,6 +532,9 @@ export async function applyKbAnswer(deps: KbKernelDeps, answer: KbAnswer): Promi
         db.prepare("UPDATE kb_packets SET target=? WHERE target=? AND status='pending'").run(into, op.from);
         log(op.from, "merge", { into });
         touched.add(op.from); touched.add(into);
+        // The card, its record and its files go along, unless the other node has a card of its own.
+        db.prepare("UPDATE kb_nodes SET playbook_json=f.playbook_json, playbook_version=f.playbook_version FROM (SELECT playbook_json, playbook_version FROM kb_nodes WHERE id=?) f WHERE id=? AND kb_nodes.playbook_json IS NULL AND kb_nodes.kind='procedure' AND f.playbook_json IS NOT NULL").run(op.from, into);
+        if ((db.prepare("SELECT a.playbook_json IS b.playbook_json AS same FROM kb_nodes a, kb_nodes b WHERE a.id=? AND b.id=?").get(op.from, into) as { same: number }).same) for (const table of ["kb_uses", "kb_files"]) db.prepare(`UPDATE OR IGNORE ${table} SET node_id=? WHERE node_id=?`).run(into, op.from);
       } else if (op.op === "retire") {
         const isNode = !!db.prepare("SELECT 1 FROM kb_nodes WHERE id=?").get(op.id);
         if (isNode) db.prepare("UPDATE kb_nodes SET status='retired', wiki_md=NULL, wiki_draft=NULL, wiki_at=NULL, updated_at=? WHERE id=?").run(now, op.id);
@@ -430,6 +545,21 @@ export async function applyKbAnswer(deps: KbKernelDeps, answer: KbAnswer): Promi
       } else if (op.op === "wiki") {
         db.prepare("UPDATE kb_nodes SET wiki_draft=?, updated_at=? WHERE id=?").run(op.markdown, now, op.node);
         log(op.node, "wiki_draft", { chars: chars(op.markdown) });
+      } else if (op.op === "playbook") {
+        const node = idOf(op.node);
+        const before = (db.prepare("SELECT playbook_json FROM kb_nodes WHERE id=?").get(node) as { playbook_json: string | null }).playbook_json;
+        // Only other steps make another version, whose record starts anew; a pitfall added keeps it.
+        db.prepare("UPDATE kb_nodes SET playbook_json=?, playbook_version=playbook_version+?, updated_at=? WHERE id=?").run(JSON.stringify(op.book), op.newSteps || !before ? 1 : 0, now, node);
+        cite(node, op.sources);
+        if (op.files) {
+          db.prepare("DELETE FROM kb_files WHERE node_id=?").run(node);
+          for (const f of op.files) db.prepare("INSERT INTO kb_files (node_id, name, task_id, sha256, content, created_at) VALUES (?,?,?,?,?,?)").run(node, f.name, f.task, f.sha256, f.content, now);
+        }
+        log(node, "playbook", { before: parsePlaybook(before), files: op.files?.map((f) => f.name) });
+        touched.add(node);
+      } else if (op.op === "card_use") {
+        db.prepare("UPDATE kb_uses SET verdict=?, note=?, judged_at=? WHERE node_id=? AND task_id=?").run(op.verdict, op.note || null, now, op.node, op.task);
+        log(op.node, "card_use", { task: op.task, verdict: op.verdict });
       }
     }
     for (const d of decided) {
@@ -467,10 +597,11 @@ export function ensureDomains(db: Db, ownerId: string, now = Date.now()): void {
 /** The search row of one node: its title, and its summary, domain and current claims. */
 export function reindexNode(db: Db, id: string): void {
   db.prepare("DELETE FROM kb_search WHERE node_id=?").run(id);
-  const node = db.prepare("SELECT owner_id, title, summary, domain, status FROM kb_nodes WHERE id=?").get(id) as { owner_id: string; title: string; summary: string; domain: string; status: string } | undefined;
+  const node = db.prepare("SELECT owner_id, title, summary, domain, status, playbook_json FROM kb_nodes WHERE id=?").get(id) as { owner_id: string; title: string; summary: string; domain: string; status: string; playbook_json: string | null } | undefined;
   if (!node || node.status !== "active") return;
   const claims = (db.prepare("SELECT text FROM kb_claims WHERE node_id=? AND status='active'").all(id) as Array<{ text: string }>).map((c) => c.text);
-  db.prepare("INSERT INTO kb_search (node_id, owner_id, title, body) VALUES (?,?,?,?)").run(id, node.owner_id, tokenize(node.title).join(" "), tokenize([node.summary, node.domain, ...claims].join("\n")).join(" "));
+  const book = parsePlaybook(node.playbook_json);
+  db.prepare("INSERT INTO kb_search (node_id, owner_id, title, body) VALUES (?,?,?,?)").run(id, node.owner_id, tokenize(node.title).join(" "), tokenize([node.summary, node.domain, ...claims, ...(book ? [book.keywords.join(" "), renderPlaybook(book)] : [])].join("\n")).join(" "));
 }
 
 /**
@@ -494,6 +625,7 @@ export function deleteKbNode(db: Db, ownerId: string, id: string, by: string, ch
     db.prepare("UPDATE kb_nodes SET superseded_by=NULL WHERE superseded_by=?").run(id);
     db.prepare("DELETE FROM kb_nodes WHERE id=?").run(id);
     db.prepare("UPDATE kb_packets SET target=NULL WHERE target=?").run(id);
+    db.prepare("DELETE FROM kb_revisions WHERE owner_id=? AND object_id=? AND op IN ('playbook','card_use')").run(ownerId, id);
     db.prepare("INSERT INTO kb_revisions (owner_id, packets, object_id, op, detail_json, at) VALUES (?,?,?,?,?,?)").run(ownerId, "", id, "deleted", JSON.stringify({ by }), Date.now());
     if (opened !== null) endChange(db, opened);
     db.exec("COMMIT");

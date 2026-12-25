@@ -184,8 +184,8 @@ it("reads finished tasks in batches when the sandbox is awake and nothing else r
       }),
     };
     const m = new TaskKbMaintainer({ db: h.ctx.db, cfg: owner, log: h.ctx.log, codex, container, busy: async () => busy, idleState: () => state });
-    m.taskCompleted(chat);
-    m.taskCompleted(work);
+    m.taskEnded(chat);
+    m.taskEnded(work);
     const pending = h.ctx.db.prepare("SELECT id, task_id FROM kb_packets WHERE status='pending'").all() as Array<{ id: string; task_id: string }>;
     // A chat that used no tools is not worth reading.
     expect(pending.map((p) => p.task_id)).toEqual([work]);
@@ -244,7 +244,7 @@ it("looks back fourteen days for the owner only, and gives a node a wiki page on
     expect((h.ctx.db.prepare("SELECT task_id FROM kb_packets").all() as Array<{ task_id: string }>).map((p) => p.task_id)).toEqual([b]);
     // A task that finishes now is read before what the look back queued.
     const c = await task("查 UA858 回程", "UA858 每天 13:00 从 PVG 起飞。", { url: "https://united.example/ua858", content: "UA858 departs PVG daily at 13:00." });
-    m.taskCompleted(c);
+    m.taskEnded(c);
     const read = vi.fn(async (_prompt: string) => ({ text: null, error: "stop" }));
     await new TaskKbMaintainer({ db: h.ctx.db, cfg: owner, log: h.ctx.log, codex: { maintainKb: read }, container, busy: async () => false, idleState: () => "dozing" }).run();
     const prompt = read.mock.calls[0]![0];

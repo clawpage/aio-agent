@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Db } from "../db.js";
 import { randomId } from "../auth/passwords.js";
 import { tokenize } from "../tasks/recall.js";
+import { cardRecord, parsePlaybook, type CardRecord, type Playbook } from "./playbook.js";
 import { KB_PROPOSAL_TYPES, normalizeForMatch, sensitiveReason, taskCorpus, verifySource, type KbProposalType, type KbReadFile, type PreparedSource } from "./kernel.js";
 
 /**
@@ -12,7 +13,7 @@ import { KB_PROPOSAL_TYPES, normalizeForMatch, sensitiveReason, taskCorpus, veri
  * and a correction flags its node at once so nobody trusts it blindly meanwhile.
  */
 
-interface NodeRow { id: string; kind: string; domain: string; title: string; summary: string; status: string; superseded_by: string | null; wiki_md: string | null; reads: number; created_at: number; updated_at: number }
+interface NodeRow { id: string; kind: string; domain: string; title: string; summary: string; status: string; superseded_by: string | null; wiki_md: string | null; playbook_json: string | null; reads: number; created_at: number; updated_at: number }
 interface ClaimRow { id: string; node_id: string; text: string; certainty: string; volatility: string; verify_after: number | null; status: string; superseded_by: string | null; updated_at: number }
 interface SourceRow { id: string; task_id: string; path: string | null; url: string | null; sha256: string | null; excerpt: string; captured_at: number; kind: string; contributor: string | null }
 
@@ -66,6 +67,8 @@ export interface KbNodeDetail {
   links: Array<{ rel: string; direction: "out" | "in"; node: string; title: string }>;
   pendingCorrections: KbFlag[];
   wiki: string | null;
+  /** A procedure's experience card, how it has done, and the names of the files kept with it. */
+  card: (Playbook & { record: CardRecord; files: string[] }) | null;
 }
 
 /** One node in full; `read` counts it as used by a task (what decides the wiki). */
@@ -80,6 +83,8 @@ export function getKbNode(db: Db, ownerId: string, id: string, opts: { read?: bo
     ...(db.prepare("SELECT e.rel, e.dst AS node, n.title FROM kb_edges e JOIN kb_nodes n ON n.id=e.dst WHERE e.src=? AND n.status='active'").all(id) as Array<{ rel: string; node: string; title: string }>).map((l) => ({ ...l, direction: "out" as const })),
     ...(db.prepare("SELECT e.rel, e.src AS node, n.title FROM kb_edges e JOIN kb_nodes n ON n.id=e.src WHERE e.dst=? AND n.status='active'").all(id) as Array<{ rel: string; node: string; title: string }>).map((l) => ({ ...l, direction: "in" as const })),
   ];
+  const pending = pendingFlags(db, ownerId, [id]).get(id) ?? [];
+  const book = parsePlaybook(n.playbook_json);
   return {
     id: n.id, kind: n.kind, domain: n.domain, title: n.title, summary: n.summary, status: n.status, supersededBy: n.superseded_by, updated: day(n.updated_at), reads: n.reads + (opts.read ? 1 : 0),
     claims: claims.map((c) => ({
@@ -87,8 +92,9 @@ export function getKbNode(db: Db, ownerId: string, id: string, opts: { read?: bo
       sources: (sources.all(c.id) as unknown as SourceRow[]).map((s) => ({ id: s.id, task: s.task_id, path: s.path, url: s.url, excerpt: s.excerpt, captured: day(s.captured_at), kind: s.kind ?? "task", contributor: s.contributor ?? null })),
     })),
     links,
-    pendingCorrections: pendingFlags(db, ownerId, [id]).get(id) ?? [],
+    pendingCorrections: pending,
     wiki: n.wiki_md,
+    card: book ? { ...book, record: cardRecord(db, id, pending.length > 0), files: (db.prepare("SELECT name FROM kb_files WHERE node_id=? ORDER BY name").all(id) as Array<{ name: string }>).map((f) => f.name) } : null,
   };
 }
 
@@ -151,10 +157,10 @@ export async function kbSourceText(db: Db, ownerId: string, id: string, readFile
 /**
  * The few nodes an execution session starts with: the best matches for the
  * person's message, each with its gist and its neighbours' titles, within a
- * small budget. `version` changes only when the block does.
+ * small budget. `version` changes only when the block does. `except` is a node given in full already.
  */
-export function kbBrief(db: Db, ownerId: string, query: string, budget = 800): { text: string; version: string; nodes: string[] } | null {
-  const hits = query.trim() ? searchKb(db, ownerId, { query, limit: 5 }) : [];
+export function kbBrief(db: Db, ownerId: string, query: string, budget = 800, except?: string): { text: string; version: string; nodes: string[] } | null {
+  const hits = query.trim() ? searchKb(db, ownerId, { query, limit: 5 }).filter((h) => h.id !== except) : [];
   if (!hits.length) return null;
   const best = hits[0]!;
   const lines: string[] = [];

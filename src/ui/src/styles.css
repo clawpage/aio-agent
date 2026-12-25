@@ -5461,6 +5461,9 @@ button.ghost.quiet:hover { background: var(--hover); border-color: transparent; 
 /* Leaving, dissolving, deleting: at the end, under a line. */
 .knowledge-end { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--border); }
 .knowledge-section > h4 { margin: 0 0 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); }
+.knowledge-section > h5 { margin: 14px 0 4px; font-size: var(--fs-sm); font-weight: 600; }
+.knowledge-section > .knowledge-tags { margin: 0 0 8px; align-items: center; }
+.knowledge-card-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.6; overflow-wrap: anywhere; }
 .knowledge-claims { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .knowledge-claims > li { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); min-width: 0; }
 .knowledge-claims > li.superseded { opacity: .55; }

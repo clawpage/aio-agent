@@ -28,6 +28,8 @@ const daycare: KnowledgeNode = {
 const clinic: KnowledgeNode = {
   id: "kn_clinic", kind: "procedure", domain: "health", title: "预约儿科", summary: "在 MyChart 上约 Dr. Lee。", status: "active", updated: "2026-10-22", reads: 0,
   claims: [], links: [], pendingCorrections: [], wiki: null, sourceTasks: {},
+  card: { when: "给 Roy 约儿科门诊", notWhen: "急诊", env: "MyChart 网页，已登录", steps: [{ text: "打开 Visits，选 Schedule an Appointment", task: "task-roy" }, { text: "选 Dr. Lee 和 {日期}，用户确认后提交", task: "task-roy" }],
+    pitfalls: [{ symptom: "看不到可约时间", cause: "默认只显示本周", fix: "点 Next available", task: "task-roy" }], check: "Visits 里出现这次预约", files: ["slots.py"], record: { state: "reliable", successes: 3, failures: 1 } },
 };
 
 const task: Task = { id: "task-roy", revision: 1, title: "记录 Roy 的出生信息", text: "记住 Roy 的生日", conversationId: "child-roy", status: "completed", result: "记好了", error: null, attachments: [], relatedTaskId: null, dependencies: [], approvals: 0, createdAt: 1001, completedAt: 1002 };
@@ -180,4 +182,18 @@ test("an empty knowledge base says it fills itself from finished tasks", async (
   await expect(kb.locator(".empty")).toContainText("还没有内容");
   await expect(kb.locator(".empty")).toContainText("做完任务后会自动整理。");
   await expect(kb).not.toContainText("在整理");
+});
+
+test("a procedure shows its experience card: when, steps, pitfalls and how it has done", async ({ page }, info) => {
+  await setup(page);
+  await page.goto("/knowledge");
+  await page.locator('[data-node-id="kn_clinic"] button').click();
+  const card = page.getByRole("region", { name: "经验", exact: true });
+  await expect(card).toContainText("可靠");
+  await expect(card).toContainText("做成 3 次，没做成 1 次");
+  await expect(card.locator("ol li")).toHaveCount(2);
+  await expect(card).toContainText("改法：点 Next available");
+  await expect(card).toContainText("Visits 里出现这次预约");
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath("experience-card.png") });
 });
