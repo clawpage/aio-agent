@@ -765,7 +765,7 @@ App 打开系统全屏的「存储到文件」选择器，选好位置后提示�
 - **震动**（只在 iOS App，`aioHaptic`，`DeviceBrowser.swift`；`src/ui/src/haptics.ts`）：发送、停止录音轻震一下，打开麦克风稍重一下；控制台在屏幕上时，一条任务刚完成是「成功」、出错或中断是「错误」、转为等你处理或待核对是「提醒」（同一次刷新只震最重的一种，打开时已有的不震）。
 - **开启**：`PA_ASR_URL` 指向语音识别服务（`POST` 16 位单声道 WAV，返回 `{text}`，可选 `model`、`words`），例如 muse-gadget-sdk 的 `tts-server`
   （X-ASR 中英双语模型，常用词表作热词；请求 `/asr?punct=1` 时加标点并去掉口头禅，只有口头禅时返回空，按钮提示「没听清」）。未配置时 `GET /api/asr` 返回 `{enabled:false}`，按钮不显示。
-- **语言**：`GET /api/asr` 同时返回识别服务能听懂的界面语言 `locales`（X-ASR 听普通话和英语，不支持西班牙语和日语，因此是 `zh-CN`、`zh-TW`、`en`；见 `src/control/http/api.ts` 的 `ASR_LOCALES`）。界面语言（配置页选择或跟随系统）不在其中时不显示麦克风；旧控制面不返回该字段时照常显示。
+- **语言**：`GET /api/asr` 同时返回识别服务能听懂的界面语言 `locales`（X-ASR 听普通话和英语，不支持西班牙语和日语，因此是 `zh-CN`、`zh-TW`、`en`；见 `src/control/http/routes/voice.ts` 的 `ASR_LOCALES`）。界面语言（配置页选择或跟随系统）不在其中时不显示麦克风；旧控制面不返回该字段时照常显示。
   现有部署复用语音配件的识别服务：`PA_ASR_URL=http://100.80.219.88:4910/asr?punct=1`（old-mb 的 tailnet 地址；局域网地址是 DHCP 分的，2026-11 从 .118 变成 .116 时语音输入和朗读都断过）。
 - **麦克风**：手机和平板（iOS/Android，含网页与 App）上始终用机身麦克风，连着蓝牙、有线或 USB 耳机也不用它们的麦克风：网页只能看到设备名，
   Android（Chrome/WebView）取「Speakerphone」，没有再取「Headset earpiece」，iOS 取名字含 iPhone/iPad 的那个；第一次录音先按默认打开（授权后才看得到名字），
@@ -1340,7 +1340,7 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
   默认前复权，可 `--csv` 存文件）、`info`（公司概况与估值指标）、`news`（个股新闻）。输出 JSON，带数据来源与时间。
 - **数据源**：搜索与 A 股实时行情走新浪（只用标准库，随时可用）；A 股个股与 ETF 的历史 K 线、公司卡片、新闻走东方财富（akshare），
   A 股指数日线走新浪；港股、美股及其他市场走 Yahoo（yfinance，行情可能延迟 15 分钟）。
-- **安装**：akshare 与 yfinance 固定版本（`src/control/sandbox/seed.ts` 的 `MARKET_CLI_PY`），装在持久卷里的私有 venv。固定镜像不改；
+- **安装**：akshare 与 yfinance 固定版本（`src/control/sandbox/seed/market.ts` 的 `MARKET_CLI_PY`），装在持久卷里的私有 venv。固定镜像不改；
   和文档工具一样，每次沙箱启动后控制面在后台跑一次 `aio-market.py setup`：新账号或重建的容器约一分钟装好，已装好的只读一次标记文件，
   启动本身不等 pip、安装失败只记日志。装好前就来的查询会排队等同一次安装；Python 版本或固定版本变化时自动重装。
 - 只提供数据，不下单；最终回复注明来源与时间，取数失败如实说明，不凭记忆补数字。
@@ -1349,7 +1349,7 @@ App 端在 `src/ui/tauri/src-tauri/gen/android/app/src/main/java/ai/clawpage/age
 
 每个账号的沙箱内置 `himalaya-email` skill，命令为 `himalaya`：
 
-- **工具**：`himalaya` 与取 OAuth 令牌的 `ortie`，固定版本并按架构核对 sha256（`src/control/sandbox/seed.ts` 的 `MAIL_BINARIES`）。
+- **工具**：`himalaya` 与取 OAuth 令牌的 `ortie`，固定版本并按架构核对 sha256（`src/control/sandbox/seed/mail.ts` 的 `MAIL_BINARIES`）。
   沙箱启动时缺失或版本不符才下载，装入持久卷并链接到 `/usr/local/bin`；下载失败只记日志。
 - **默认只读，发送前确认**：查看命令走只读包装 `mail-ro`（不标已读）；发信、回复、转发、删除、移动、改标记必须先给出预览并得到用户本次明确确认。
   授权是完整邮箱权限，这些约束依靠 skill 与包装脚本。

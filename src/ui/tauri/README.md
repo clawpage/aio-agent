@@ -70,7 +70,7 @@ requests, and the wait was the check with the sandbox, which any cache has to ma
 
 - iOS: the web view covers the whole screen (`contentInsetAdjustmentBehavior = never`,
   `src-tauri/src/lib.rs`); the console reads all four `env(safe-area-inset-*)`
-  into `--safe-top/right/bottom/left` in `src/ui/src/styles.css`.
+  into `--safe-top/right/bottom/left` in `src/ui/src/styles/base.css`.
   The app grid owns the page insets; nested page headers/composers must not add
   them again. Fixed surfaces (drawers, workspace, previews, task console, image
   viewer, map sheet) own their own insets because they bypass the grid. Dialog

@@ -50,6 +50,13 @@
 compose 部署的控制面默认 `PA_HOST_CODEX=off`：不向沙箱下发 ChatGPT token，owner 只能使用 Claude Code。执行
 `deploy/aio.mjs codex-login` 并设 `AIO_HOST_CODEX=on` 后，控制面使用数据卷内自己的 Codex 登录（见 [部署](../deploy/README.md)）。
 
+### 控制层与界面里的大块代码
+
+- **接口**：`src/control/http/api.ts` 只放所有请求都要过的检查（跨源、CSRF、账号归属），再依次挂上 `src/control/http/routes/` 里的路由，每个文件一个区域（`account`、`tasks`、`files`……）；公用的守卫与参数读取在 `routes/route.ts`。新接口写进所属区域的文件，不写回 `api.ts`。
+- **放进沙箱的内容**：`src/control/sandbox/seed/`，每个 skill 一个文件（CLI、SKILL.md 与参考文件），由 `seed.ts` 统一导出。
+- **样式**：`src/ui/src/styles/`，每个区域一个文件；`styles.css` 只按顺序引入，后面的覆盖前面的，不要调换顺序。
+- **事件**：对话回放会把整段事件发给浏览器，所以没有代码读取的 Codex 通知不入库（`UNREAD_METHODS`），工具服务状态只在变化时记一条（`src/control/codex/manager.ts`）。
+
 ## 同源策略：两个站点
 
 控制面按 `Host` 头把请求分成两类（主站请求经界面层转来，Host 不变），**cookie 与来源互相独立**：
