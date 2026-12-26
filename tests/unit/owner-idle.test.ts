@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { initOwnerRuntime } from "../../src/control/index.js";
 import { SandboxContainer } from "../../src/control/sandbox/container.js";
 import type { SandboxNode } from "../../src/control/sandbox/node.js";
@@ -79,5 +79,33 @@ describe("owner sandbox idle stopping", () => {
     expect(applied).toEqual([[18081, 18082, 18083], [18081, 18082, 18083]]);
     await container.protectMemberPorts([18084]);
     expect(applied.at(-1)).toEqual([18081, 18082, 18083, 18084]);
+  });
+
+  it("writes the port rules once for all the accounts that ask while a pass runs", async () => {
+    const applied: number[][] = [];
+    let release = () => {};
+    const node = {
+      inspect: async () => ({ exists: true, running: true }),
+      peerPorts: async (_name: string, ports: number[]) => {
+        applied.push([...ports]);
+        if (applied.length === 1) await new Promise<void>((r) => { release = r; });
+        if (applied.length === 3) throw new Error("no rules");
+      },
+    } as unknown as SandboxNode;
+    const container = new SandboxContainer(config(), new Logger("error", undefined, false), node);
+    const first = container.protectMemberPorts([18081]);
+    await vi.waitFor(() => expect(applied).toHaveLength(1));
+    let covered = false;
+    const rest = Promise.all([18082, 18083, 18084].map((port) => container.protectMemberPorts([port]))).then(() => { covered = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    // Nobody is told its port is covered before the pass that covers it.
+    expect(covered).toBe(false);
+    release();
+    await Promise.all([first, rest]);
+    expect(applied).toEqual([[18081], [18081, 18082, 18083, 18084]]);
+    // A pass that fails says so to everyone waiting on it, and the next one still runs.
+    await expect(container.protectMemberPorts([18085])).rejects.toThrow("no rules");
+    await container.protectMemberPorts([18086]);
+    expect(applied.at(-1)).toEqual([18081, 18082, 18083, 18084, 18085, 18086]);
   });
 });

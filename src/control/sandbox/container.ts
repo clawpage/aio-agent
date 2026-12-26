@@ -89,6 +89,9 @@ export class SandboxContainer {
   #cfg: Config;
   #log: Logger;
   #node: SandboxNode;
+  /** The pass writing the member port rules now, and the one waiting for it. */
+  #portPass: Promise<void> = Promise.resolve();
+  #nextPortPass: Promise<void> | null = null;
 
   constructor(cfg: Config, log: Logger, node: SandboxNode) {
     this.#cfg = cfg;
@@ -149,8 +152,13 @@ export class SandboxContainer {
   protectMemberPorts(ports:number[]):Promise<void>{
     if(ports.some(p=>!Number.isInteger(p)||p<1||p>65535))return Promise.reject(new Error("Invalid peer port"));
     this.#cfg.protectedMemberPorts=[...new Set([...(this.#cfg.protectedMemberPorts??[]),...ports])];
-    // A stopped (idle) container gets the rules when it next starts (ensureRunning).
-    return this.inspect().then(state=>state.running?this.#node.peerPorts(this.name,this.#cfg.protectedMemberPorts!):undefined);
+    // Each pass writes the whole list (about a second), so accounts asking while one runs share the next, which
+    // covers them all: a service start asks once per account.
+    return this.#nextPortPass??=this.#portPass.catch(()=>undefined).then(()=>{
+      this.#nextPortPass=null;
+      // A stopped (idle) container gets the rules when it next starts (ensureRunning).
+      return this.#portPass=this.inspect().then(state=>state.running?this.#node.peerPorts(this.name,this.#cfg.protectedMemberPorts!):undefined);
+    });
   }
 
   /** Reachability of the sandbox's own web surfaces, probed through the node. */
