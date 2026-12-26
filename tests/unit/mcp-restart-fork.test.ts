@@ -93,3 +93,23 @@ it("continues a thread that began before the execution environments on a fork, w
   expect(codex.forkedThreads).toHaveLength(1);
   expect(codex.startedTurns[3]!.threadId).toBe(forked);
 });
+
+it("records a tool server's status when it changes, not each time Codex repeats it, and nothing for notifications nobody reads", async () => {
+  const codex = new FakeCodex();
+  const db = openDb(":memory:");
+  const agent = new AgentManager({ cfg: testConfig("/tmp/pa-mcp-status", 1), db, log: new Logger("error", undefined, false), codex });
+  cleanups.push(() => { agent.shutdown(); db.close(); });
+  await agent.init();
+  const conv = agent.createConversation({ title: "status" });
+  agent.submitTurn({ conversationId: conv.id, text: "one", clientMessageId: "m1" });
+  await tick();
+  const { threadId, turnId } = codex.startedTurns[0]!;
+  const say = (name: string, status: string) => codex.emitNotification("mcpServer/startupStatus/updated", { threadId, name, status, error: null });
+  for (const status of ["starting", "ready", "ready", "ready", "failed", "failed", "ready"]) say("aio_kb", status);
+  say("aio_env", "ready");
+  for (const method of ["account/rateLimits/updated", "turn/moderationMetadata", "turn/diff/updated", "thread/settings/updated"]) codex.emitNotification(method, { threadId, turnId });
+  const recorded = (db.prepare("SELECT type, payload FROM events WHERE conversation_id = ? AND type LIKE '%/%' ORDER BY id").all(conv.id) as Array<{ type: string; payload: string }>)
+    .map((e) => { const p = JSON.parse(e.payload) as { name?: string; status?: string }; return p.name ? `${p.name} ${p.status}` : e.type; });
+  expect(recorded.filter((r) => r.startsWith("aio_"))).toEqual(["aio_kb starting", "aio_kb ready", "aio_kb failed", "aio_kb ready", "aio_env ready"]);
+  expect(recorded.filter((r) => /rateLimits|moderation|diff|settings/.test(r))).toEqual([]);
+});

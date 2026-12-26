@@ -167,6 +167,9 @@ export interface PendingRequestRow {
  */
 const ITEM_LIFECYCLE_METHODS = new Set(["item/started", "item/completed"]);
 
+/** Notifications nothing reads: kept out of the events, which every opening of a conversation replays. */
+const UNREAD_METHODS = new Set(["account/rateLimits/updated", "turn/moderationMetadata", "turn/diff/updated", "thread/settings/updated"]);
+
 /** Budget for the earlier conversation carried into a turn that switches harness. */
 const PRIOR_CONTEXT_MAX_CHARS = 24_000;
 /** Per exchange, so one long answer cannot use up the whole budget. */
@@ -356,6 +359,8 @@ export class AgentManager {
   #approvalTimers = new Map<string, NodeJS.Timeout>();
   /** Conversation -> share of the model's context window its last turn left in use. */
   #contextUse = new Map<string, number>();
+  /** The last status recorded for each tool server of a conversation's thread: Codex repeats them on every step. */
+  #serverStatus = new Map<string, string>();
   #compactTimers = new Map<string, NodeJS.Timeout>();
   /** Conversations whose thread is being compacted; their queued turns wait. */
   #compacting = new Set<string>();
@@ -1915,8 +1920,14 @@ export class AgentManager {
       return;
     }
 
+    if (UNREAD_METHODS.has(method)) return;
     const route = this.#routeContext(p);
     if (!route) return;
+    if (method === "mcpServer/startupStatus/updated") {
+      const server = JSON.stringify([route.conversationId, p.threadId, p.name]), status = JSON.stringify(params);
+      if (this.#serverStatus.get(server) === status) return;
+      this.#serverStatus.set(server, status);
+    }
     if (method === "thread/tokenUsage/updated") {
       const usage = p.tokenUsage as { last?: { totalTokens?: unknown }; modelContextWindow?: unknown } | undefined;
       const used = usage?.last?.totalTokens, window = usage?.modelContextWindow;
