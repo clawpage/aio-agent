@@ -1,0 +1,163 @@
+/* ------------------------------------------------------------ profile (settings page) */
+.profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; margin: 0 0 18px; }
+.profile-fields .profile-wide { grid-column: 1 / -1; }
+.profile-fields input, .profile-fields textarea { width: 100%; min-width: 0; }
+.profile-fields textarea { min-height: 72px; resize: vertical; }
+.profile-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.profile-fields small { line-height: 1.4; }
+@media (max-width: 560px) {
+  .profile-fields { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+/* A new account's first page (ProfileOnboarding.tsx): the sign-in page's look, covering the console
+   that loads underneath (above its loading cover too). */
+.onboarding { position: fixed; inset: 0; bottom: auto; z-index: 1120; }
+.onboarding-card { width: min(480px, 100%); }
+.onboarding-step { display: inline-block; margin-bottom: 12px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; }
+.onboarding-card textarea { min-height: 96px; border-radius: 12px; padding: 12px 14px; font-size: 15px; line-height: 1.6; background: var(--bg-raised); resize: vertical; scroll-margin-block: 56px 72px; }
+.onboarding-card textarea::placeholder { color: var(--text-dim); font-size: var(--fs-sm); }
+.onboarding-hint { font-size: var(--fs-xs); line-height: 1.6; color: var(--text-dim); }
+.onboarding-card button.onboarding-skip { margin-left: auto; min-height: 36px; padding: 0 4px; font-size: var(--fs-md); font-weight: 500; letter-spacing: normal; color: var(--text-dim); }
+.onboarding-card button.onboarding-skip:hover:not(:disabled) { color: var(--text); }
+@media (hover: none) and (pointer: coarse) {
+  .onboarding-card textarea { font-size: 16px; }
+}
+@media (max-width: 600px) {
+  .onboarding { padding-top: calc(24px + var(--safe-top)); }
+  .onboarding-card textarea { background: var(--bg); }
+}
+
+/* ------------------------------------------------------------ personal knowledge base (KnowledgeList) */
+/* One quiet line above the entries: the switch, what is still being sorted, and where it all comes from. */
+.knowledge-status { max-width: var(--page-max); margin: 0 auto 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; min-height: 32px; }
+.knowledge-status > .schedule-hint { margin: 0 0 0 auto; max-width: 100%; }
+.knowledge-status > .schedule-hint[open] { flex-basis: 100%; }
+.knowledge-toggle { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-md); font-weight: 500; cursor: pointer; }
+.knowledge-off { flex-basis: 100%; margin: 0; }
+.knowledge-domain-actions { max-width: var(--page-max); margin: 0 auto 10px; }
+.knowledge-page .task-list-meta { flex-wrap: wrap; }
+/* Small labels: plain by default, amber where it is the person's turn (a pending correction, a claim to recheck). */
+.knowledge-tag { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 8px; font-size: var(--fs-xs); line-height: 1.6; white-space: nowrap; background: var(--bg-raised); color: var(--text-dim); }
+.knowledge-tag.attention { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.knowledge-detail { max-width: var(--page-max); margin: 0 auto; min-width: 0; }
+.knowledge-back { margin: 0 0 14px -10px; min-height: var(--control-h); padding: 0 10px; font-size: var(--fs-sm); }
+.knowledge-detail button.knowledge-back.ghost { background: transparent; border-color: transparent; color: var(--accent); }
+.knowledge-node { min-width: 0; }
+.knowledge-node-title { margin: 0 0 6px; font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.knowledge-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 12px; }
+.knowledge-summary { margin: 0 0 16px; line-height: 1.65; color: var(--text); overflow-wrap: anywhere; }
+.knowledge-pending { margin: 0 0 18px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--warn) 8%, var(--bg-soft)); }
+.knowledge-pending > strong { color: var(--warn); font-size: var(--fs-sm); }
+.knowledge-pending > p { margin: 4px 0 8px; color: var(--text-dim); }
+.knowledge-pending ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.knowledge-pending .knowledge-tag { margin-right: 6px; }
+.knowledge-section { margin: 0 0 26px; min-width: 0; }
+/* Leaving, dissolving, deleting: at the end, under a line. */
+.knowledge-end { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--border); }
+.knowledge-section > h4 { margin: 0 0 8px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); }
+.knowledge-section > h5 { margin: 14px 0 4px; font-size: var(--fs-sm); font-weight: 600; }
+.knowledge-section > .knowledge-tags { margin: 0 0 8px; align-items: center; }
+.knowledge-card-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; line-height: 1.6; overflow-wrap: anywhere; }
+.knowledge-claims { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.knowledge-claims > li { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); min-width: 0; }
+.knowledge-claims > li.superseded { opacity: .55; }
+.knowledge-claims > li.superseded .knowledge-claim-text { text-decoration: line-through; }
+.knowledge-claim-text { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.knowledge-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.knowledge-sources { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--border); display: grid; gap: 10px; }
+.knowledge-sources > li { min-width: 0; }
+.knowledge-source-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.knowledge-sources button.link { padding: 0; text-align: left; overflow-wrap: anywhere; }
+.knowledge-source-ref { display: block; margin-top: 2px; max-width: 100%; color: var(--text-dim); overflow-wrap: anywhere; word-break: break-all; }
+.knowledge-excerpt { margin: 6px 0 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--border-strong); color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.knowledge-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.knowledge-links > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.knowledge-links button.link { padding: 0; text-align: left; overflow-wrap: anywhere; }
+.knowledge-wiki { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); overflow-x: auto; }
+/* shared knowledge bases (SharedLibrary) */
+.knowledge-libraries { max-width: var(--page-max); margin: 0 auto 14px; }
+.knowledge-join { max-width: var(--page-max); margin: 0 auto 18px; padding: 18px 20px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); border-radius: var(--radius-card); background: color-mix(in srgb, var(--accent) 8%, var(--bg-soft)); }
+.knowledge-join > p { margin: 0 0 6px; line-height: 1.6; overflow-wrap: anywhere; }
+.knowledge-join > p:first-child { font-size: 15px; font-weight: 600; }
+.knowledge-shared-head { max-width: var(--page-max); margin: 0 auto 16px; }
+.knowledge-shared-head > .knowledge-status { margin-bottom: 6px; }
+.knowledge-shared-head .knowledge-status > p { margin: 0; }
+@media (max-width: 900px) { .knowledge-shared-head .knowledge-status { gap: 0 16px; } .knowledge-shared-head .schedule-hint { margin: 0; } }
+.knowledge-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; border-bottom: 1px solid var(--border); }
+.knowledge-tabs .clawpage-tab { font-size: var(--fs-md); }
+button.knowledge-add { height: var(--control-h); padding: 0 14px; font-size: var(--fs-sm); white-space: nowrap; }
+.knowledge-inline-actions { margin-top: 8px; flex-wrap: wrap; }
+.knowledge-node > .knowledge-inline-actions { margin: 0 0 22px; }
+.knowledge-form { display: grid; gap: 14px; max-width: var(--page-max); margin: 0 auto 16px; min-width: 0; }
+.knowledge-form > h3 { margin: 0; font-size: 17px; font-weight: 600; }
+.knowledge-form label { display: grid; gap: 4px; font-size: var(--fs-sm); color: var(--text-dim); min-width: 0; }
+.knowledge-form input, .knowledge-form select, .knowledge-form textarea, .knowledge-claims textarea { width: 100%; box-sizing: border-box; color: var(--text); }
+.knowledge-form textarea, .knowledge-claims textarea { resize: vertical; line-height: 1.6; font: inherit; }
+.knowledge-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+/* People, links and changes as one card of rows. */
+.knowledge-changes { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); }
+.knowledge-changes:empty { display: none; }
+.knowledge-changes > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; min-height: 48px; padding: 6px 14px; overflow-wrap: anywhere; }
+.knowledge-changes > li + li { border-top: 1px solid var(--border); }
+.knowledge-changes > li > button { min-height: var(--control-h-sm); }
+.knowledge-changes > li > button:first-of-type { margin-left: auto; }
+@media (pointer: coarse) { .knowledge-changes > li > button, .knowledge-invite-link > button, button.knowledge-add, .knowledge-back, .knowledge-toggle, .knowledge-links button.link { min-height: 40px; } }
+.knowledge-rules-text { white-space: pre-wrap; }
+.knowledge-invite-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; margin: 10px 0; }
+.knowledge-invite-link > p { grid-column: 1 / -1; margin: 0; }
+.knowledge-invite-link input { width: 100%; min-width: 0; box-sizing: border-box; }
+
+/* A member's share of today's tokens on the settings page (LanguageSettings.tsx). */
+.quota-meter { display: flex; align-items: center; gap: 12px; }
+.quota-meter progress { flex: 1; height: 8px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--border); }
+.quota-meter progress::-webkit-progress-bar { background: var(--border); }
+.quota-meter progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
+.quota-meter progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+.quota-meter strong { font-variant-numeric: tabular-nums; min-width: 3.5em; text-align: right; }
+
+/* Pages and sheets scroll up and down only. Left as `auto` sideways (which `overflow-y: auto` alone implies),
+   an iPhone lets them be dragged sideways and bounce even when nothing in them is wider. */
+:is(.task-list-scroll, .settings, .usage-body, .gadget-log, .phone-link-panel, .chat-scroll, .conv-list, .file-list, .caps, .login, .modal,
+  .support-dialog, .map-sheet, .browser-tabs, .clawpage-sheet-body, .full-message-body, .main-inbox-app .sidebar) {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+.quota-notice { display: flex; align-items: center; gap: 10px; }
+.quota-notice > span { flex: 1; min-width: 0; }
+.quota-notice button { margin-left: 0; }
+
+/* The configuration page is entries and switches; an entry opens its own page (SettingsLayout.tsx). */
+.settings-nav { display: grid; gap: 20px; }
+.settings-group { display: grid; gap: 10px; }
+.settings-group > h3 { margin: 0 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-dim); }
+.settings-entries { gap: 0; padding: 0; overflow: hidden; }
+.settings-entry { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 18px; border: 0; border-radius: 0; background: transparent; color: var(--text); font-size: var(--fs-md); text-align: left; }
+.settings-entry + .settings-entry { border-top: 1px solid var(--border); }
+.settings-entry-icon { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--text-dim); }
+.settings-entry-text { flex: 1; display: grid; gap: 1px; font-weight: 500; }
+.settings-entry-about { font-size: var(--fs-xs); font-weight: 400; color: var(--text-dim); overflow-wrap: anywhere; }
+.settings-entry:focus-visible { outline-offset: -2px; }
+.settings-entry:hover, .settings-entry:focus-visible { background: var(--bg-raised); }
+.settings-entry-chevron { color: var(--text-dim); font-size: 20px; line-height: 1; }
+/* A setting of this device: what it is on the left, its switch or list on the right. */
+.settings-row { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 14px 18px; }
+.settings-row + .settings-row { border-top: 1px solid var(--border); }
+.settings-row-text { flex: 1; display: grid; justify-items: start; gap: 2px; }
+.settings-row :is(h3, .settings-row-title) { margin: 0; font-size: var(--fs-md); font-weight: 500; }
+.settings-row :is(p, .settings-row-about) { margin: 0; font-size: var(--fs-xs); line-height: 1.6; color: var(--text-dim); overflow-wrap: anywhere; }
+.settings-row p.settings-row-note { color: var(--text); }
+.settings-row button.ghost { margin-top: 6px; font-size: var(--fs-sm); }
+.settings-row select { flex: none; width: auto; min-width: 120px; min-height: 36px; }
+label.settings-row { cursor: pointer; }
+a.settings-entry { text-decoration: none; }
+.settings-entry .danger-text { color: var(--error); }
+.account-signed-in, .account-limitations { margin: 0 4px; line-height: 1.7; overflow-wrap: anywhere; }
+.settings-logout { justify-content: center; min-height: 48px; color: var(--error); }
+.settings-version { margin: 0; text-align: center; }
+/* Behind an entry the page header carries the title. */
+.settings-subpage .settings-section-head:not(.own-title) h3 { display: none; }
+.settings-subpage .settings-section-head:not(.own-title) p { margin-top: 0; }
+.settings-subpage[data-swiping] { box-shadow: var(--shadow-dialog); background: var(--bg); }
+.dash-restore-detail { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-dim); overflow-wrap: anywhere; }
+/* A page beyond the main session whose code is still on its way (LazyPages.tsx). */
+.page-waiting { display: grid; place-items: center; flex: 1; min-height: 40vh; }

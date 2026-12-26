@@ -1,0 +1,477 @@
+/* ---------------------------------------------------------------- layout */
+
+.app {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  /* --keyboard-viewport: the area left above an iPhone keyboard (MainApp sets it while one is up). */
+  height: var(--viewport-height);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  width: 100%;
+  overflow: hidden;
+  /* Not a scroll container: WebKit scrolled a hidden one to reveal a focused box (see .main). */
+  overflow: clip;
+}
+
+.app:has(> .workspace:not(.fullscreen)) {
+  grid-template-columns: 240px minmax(340px, 1fr) minmax(420px, 1.2fr);
+}
+
+.boot {
+  display: grid;
+  place-items: center;
+  height: var(--viewport-height);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  color: var(--text-dim);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 12px;
+  background: var(--bg-soft);
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+
+.brand strong {
+  display: block;
+  font-size: 15px;
+}
+.brand .tiny {
+  display: block;
+}
+
+.conv-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+
+.conv {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 4px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  transition: background var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.conv-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+/* Archived rows render the title as a plain label: there is no chat pane to open. */
+.conv-main.static {
+  cursor: default;
+}
+
+.conv:hover {
+  background: var(--bg-raised);
+}
+
+.conv.active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.conv-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+ * The only per-row control is the lightweight `⋯` button. It stays quiet while
+ * the row is at rest (revealed on hover, keyboard focus, an open menu or the
+ * active row) so titles stay readable, and is always visible on touch devices
+ * where there is no hover to discover it.
+ */
+.conv-menu-button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 17px;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease, background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.conv:hover .conv-menu-button,
+.conv:focus-within .conv-menu-button,
+.conv.active .conv-menu-button,
+.conv.menu-open .conv-menu-button {
+  opacity: 1;
+}
+
+.conv-menu-button:hover,
+.conv-menu-button:focus-visible {
+  background: var(--bg-raised);
+  border-color: var(--border);
+  color: var(--text);
+  outline: none;
+}
+
+@media (hover: none) {
+  .conv-menu-button {
+    opacity: 1;
+  }
+}
+
+/*
+ * The menu is portal-rendered to `document.body` with fixed coordinates, so it
+ * is never clipped by the scrollable sidebar or its transformed mobile drawer.
+ */
+.conv-menu {
+  position: fixed;
+  z-index: 120;
+  min-width: 148px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: menu-in var(--dur-fast) var(--ease);
+}
+
+.conv-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.conv-menu-item:hover,
+.conv-menu-item:focus-visible {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  height: var(--viewport-height);
+  bottom: auto;
+  z-index: 100;
+  background: var(--scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(20px + var(--safe-top)) calc(20px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(20px + var(--safe-left));
+  animation: fade-in var(--dur-fast) ease;
+}
+
+.modal {
+  max-height: calc(var(--safe-height) - 40px);
+  overflow-y: auto;
+  width: min(440px, 100%);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--shadow);
+  animation: modal-in var(--dur) var(--ease);
+}
+
+.rename-field input {
+  font-size: 15px;
+}
+
+.modal h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.modal p {
+  margin: 0;
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+/* The places below come in groups; the first, where the work is, needs no name. */
+.sidebar-group { margin: 14px 13px 4px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); }
+.sidebar-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.sidebar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 6px;
+}
+
+.status-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex: none;
+}
+.dot.ok {
+  background: var(--ok);
+}
+.dot.warn {
+  background: var(--warn);
+}
+.dot.error {
+  background: var(--error);
+}
+.dot.idle {
+  background: transparent;
+  border: 1px solid var(--border);
+}
+
+.main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* What a hidden overflow gave it for free: the grid row, not its content, sets its height. */
+  min-height: 0;
+  overflow: hidden;
+  /* Clipped, never scrolled: focusing the composer while it moved below the column (the keyboard's motion)
+     made WebKit scroll a hidden column to reveal it, and it stayed scrolled, leaving the page blank. */
+  overflow: clip;
+}
+
+/*
+ * Both the chat pane and the config page live in the main column. The chat slot
+ * stays mounted (hidden, not unmounted) while config is open so a draft,
+ * attachments, scroll position and the live SSE stream all survive the trip.
+ */
+.view-slot {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.view-slot[hidden] {
+  display: none;
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--head-h);
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* The way back to the entries comes first, where a page's way back is looked for. */
+.settings-head > button.settings-back { flex: none; margin-left: -8px; padding: 0 10px 0 6px; gap: 2px; border-color: transparent; background: transparent; color: var(--text-dim); }
+.settings-head > button.settings-back:hover { background: var(--hover); color: var(--text); }
+.settings-back + h2 { padding-left: 12px; border-left: 1px solid var(--border); }
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px var(--page-pad) 40px;
+  max-width: calc(var(--page-max) + 2 * var(--page-pad));
+  width: 100%;
+  margin: 0 auto;
+}
+
+.settings-intro {
+  margin: 0;
+}
+
+/*
+ * Every page reads the same way: a short dim intro, then cards, all in one
+ * centred column (--page-max) with the same gutter. Cards share one surface.
+ */
+.page-intro, .settings-intro, .schedule-hint, .fold-hint {
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--bg-soft);
+  box-shadow: var(--shadow-card);
+}
+
+.settings-card .field select { min-height: 40px; width: 100%; }
+.settings-section-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.settings-section-head p { margin: 8px 0 0; font-size: 13px; line-height: 1.65; color: var(--text-dim); }
+/* A field's name reads as a label, its hint stays quiet under it. */
+.settings-card .field > :is(span, label):first-child, .model-key > label { font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
+.settings-card > p, .settings-fields > p { margin: 0; line-height: 1.6; }
+.settings-card .field > .tiny { line-height: 1.6; }
+/* The ranges as one control: the one in use stands out. */
+.recall-range { display: inline-flex; align-self: flex-start; max-width: 100%; padding: 3px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.recall-range button.ghost { min-height: var(--control-h-sm); padding: 0 14px; border-color: transparent; border-radius: var(--radius-sm); background: none; color: var(--text-dim); font-size: var(--fs-sm); }
+.recall-range button.ghost[aria-pressed="true"] { background: var(--bg-soft); color: var(--text); font-weight: 600; box-shadow: var(--shadow-card); }
+.recall-stats { display: grid; margin: 0; }
+.recall-stats div { display: grid; grid-template-columns: minmax(0, 12em) minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); font-size: var(--fs-md); line-height: 1.6; }
+.recall-stats dt { color: var(--text-dim); }
+.recall-stats dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .recall-stats div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.invite-new { display: flex; gap: 8px; }
+.invite-new input { flex: 1; min-width: 0; }
+.invite-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.invite-list li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.invite-list code { white-space: nowrap; }
+@media (max-width: 400px) { .invite-list li { flex-wrap: wrap; } .invite-list li > :first-child { flex-basis: 100%; } }
+/* A code that is spent stays readable; it only steps back. */
+.invite-list li:is(.used, .revoked) { background: var(--bg-raised); }
+.invite-list li:is(.used, .revoked) code { color: var(--text-dim); }
+.invite-list li.revoked code { text-decoration: line-through; }
+/* A small dot before a state: green once it is there (online, used, saved). */
+.state-dot::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--border-strong); vertical-align: 1px; }
+.state-dot.on::before { background: var(--done); }
+.invite-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.invite-main code { font-size: 15px; letter-spacing: 0.06em; }
+.invite-main span { overflow-wrap: anywhere; }
+.invite-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+@media (max-width: 480px) { .invite-new { flex-direction: column; } }
+/* Its boxes are short: they keep a width that reads as a form, not the whole card's. */
+.security-form { display: grid; gap: 16px; max-width: 520px; }
+.security-form > p.tiny { margin: -8px 0 0; line-height: 1.6; }
+.security-code-row { display: flex; gap: 8px; }
+.security-code-row > input { flex: 1; min-width: 0; }
+.security-send-code { flex: none; min-width: 104px; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.security-send-code:disabled { color: var(--text-dim); }
+input.security-code-input { font-family: var(--mono); letter-spacing: 0.3em; }
+input.security-code-input::placeholder { font-family: var(--font); letter-spacing: normal; }
+.settings-file-label { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+.settings-card > .list-skeleton { width: 100%; margin: 0; }
+.settings-card > .list-skeleton > span { height: 60px; border-radius: var(--radius); }
+.settings-fields { display: grid; gap: 18px; }
+.model-key { display: grid; gap: 6px; }
+.model-key-row { display: flex; gap: 8px; }
+.model-key-row input { flex: 1; min-width: 0; }
+.model-key-row button { flex: none; min-width: 104px; }
+.model-key-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.settings-card .banner { margin: 0; }
+.settings-card .settings-actions { border-top: 1px solid var(--border); padding-top: 16px; }
+.settings-actions button { min-height: var(--control-h); font-size: var(--fs-md); }
+@media (max-width: 900px) {
+  .settings-head { flex: none; padding-block: 8px; }
+  .settings-head > button.settings-back { width: 40px; margin-right: -8px; padding: 0; justify-content: center; color: var(--text); }
+  .settings-back span { display: none; }
+  .settings-back + h2 { padding-left: 0; border: 0; }
+  .settings-body { padding: 16px 12px 24px; gap: 16px; }
+  .settings-card { padding: 16px; gap: 16px; }
+  .settings-card :is(.field, .settings-row) select { font-size: 16px; }
+  .soul-actions { display: grid !important; grid-template-columns: 1fr 1fr; }
+  .soul-actions .spacer { display: none; }
+  .soul-actions .primary { grid-column: 1 / -1; }
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media (pointer: coarse) {
+  .settings-head > button.ghost, .settings-actions button, .recall-range button.ghost, .invite-new button, .invite-actions button, .security-send-code, .model-key button,
+  .settings-row button, .iphone-abilities button, .support-request button, .support-actions button { min-height: 40px; }
+  .settings-card .banner button { min-height: 40px; margin-block: -6px; padding-inline: 8px; }
+  .settings-row input[type="checkbox"]::after { content: ""; position: absolute; inset: -9px; }
+  .settings-card :is(input:not([type="checkbox"]), select) { min-height: 44px; }
+}
+
+.banner.ok {
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}

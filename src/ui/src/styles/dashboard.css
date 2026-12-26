@@ -1,0 +1,388 @@
+/* A dashboard reads across: it may use more of a wide screen than a page of text. */
+.usage-body.dash-body > * { max-width: 1240px; }
+.usage-body > .banner { margin-block: 0; }
+.dash-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.dash-tabs { display: flex; gap: 22px; overflow-x: auto; scrollbar-width: none; }
+.dash-tabs .clawpage-tab { font-size: var(--fs-md); margin-bottom: 0; }
+.dash-range { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-soft); }
+.dash-range button { height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: none; color: var(--text-dim); font: inherit; font-size: var(--fs-sm); cursor: pointer; white-space: nowrap; }
+.dash-range button:hover { color: var(--text); background: var(--hover); }
+.dash-range button.on { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+@media (pointer: coarse) { .dash-range button { height: 40px; } .dash-table-tools input { height: 40px; } }
+.dash-range button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dash-content { display: flex; flex-direction: column; gap: 16px; transition: opacity .2s; min-width: 0; }
+.dash-content.is-refreshing { opacity: .55; }
+
+.dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dash-kpi, .dash-card { border: 1px solid var(--border); background: var(--bg-soft); border-radius: var(--radius-card); box-shadow: var(--shadow-card); min-width: 0; }
+.dash-kpi { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 16px 18px; }
+/* The figure and its change read as one line. */
+.dash-kpi-figure { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.dash-kpi-button { height: auto; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.dash-kpi-button:hover { border-color: var(--border-strong); }
+.dash-kpi-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dash-kpi-label { font-size: var(--fs-sm); color: var(--text-dim); }
+.dash-kpi-value { font-size: clamp(22px, 2.2vw, 28px); font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dash-kpi-sub { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+.dash-kpi-more { font-size: 12px; color: var(--accent); }
+.dash-kpi-more::after { content: " ›"; }
+.dash-delta { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-delta.good { color: var(--done); }
+.dash-delta.bad { color: var(--error); }
+.dash-delta.flat { color: var(--text-dim); font-weight: 500; }
+
+.dash-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.dash-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dash-card h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.dash-card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-dim); }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.dash-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-column > :last-child { flex: 1; }
+
+.dash-chart { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.dash-chart figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: var(--fs-sm); color: var(--text-dim); }
+.dash-chart figcaption strong { color: var(--text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-canvas-wrap { position: relative; }
+/* The plot and its axis labels share this height, so the card never scrolls inside. */
+.dash-canvas { width: 100%; height: 190px; }
+.dash-canvas-status { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.dash-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.dash-legend span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
+.dash-legend i { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+.dash-legend i.line { height: 2px; width: 14px; border-radius: 1px; }
+
+.dash-funnel, .dash-bars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.dash-bars-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 32px; }
+.dash-funnel li, .dash-bars li { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.dash-row-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; }
+.dash-row-head > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.dash-row-head > span:not(:first-child) { margin-left: auto; text-align: right; }
+.dash-row-head strong { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-bar { display: block; height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; }
+.dash-bar i { display: block; height: 100%; border-radius: 4px; background: var(--dash-series); }
+.dash-note { margin: 0; line-height: 1.7; }
+.dash-unused { margin: 0; line-height: 1.7; }
+.dash-sub { border-top: 1px solid var(--border); padding-top: 12px; }
+.dash-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.dash-chips li { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+
+/* Part-to-whole: one row, a 2px surface gap between segments. */
+.dash-stack { display: flex; gap: 2px; height: 14px; border-radius: 4px; overflow: hidden; background: var(--hover); }
+.dash-stack i { display: block; min-width: 3px; }
+.dash-stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* What people did about a task: quieter than the rates above, one line each. */
+.dash-signals { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 32px; }
+.dash-signals div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; font-size: 13px; }
+.dash-signals dt { color: var(--text-dim); min-width: 0; overflow-wrap: anywhere; }
+.dash-signals dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dash-restore-detail { margin: 0; line-height: 1.7; }
+.dash-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dash-stats dt { font-size: 12px; color: var(--text-dim); }
+.dash-stats dd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.dash-table-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.dash-table-tools input { width: min(280px, 100%); height: var(--control-h); padding: 0 12px; background: var(--bg); color: var(--text); }
+.dash-table-scroll { overflow-x: auto; min-width: 0; }
+.dash-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dash-table th, .dash-table td { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.dash-table thead th { font-size: 12px; font-weight: 500; color: var(--text-dim); }
+.dash-table th:first-child { text-align: left; }
+.dash-table tbody th { font-weight: 500; }
+/* A long account name wraps rather than pushing the figures out of sight. */
+.dash-accounts tbody th { min-width: 7em; max-width: 15em; white-space: normal; overflow-wrap: anywhere; }
+.dash-table tr:last-child > * { border-bottom: 0; }
+.dash-table tbody tr:hover > * { background: var(--hover); }
+.dash-table small { display: block; color: var(--text-dim); font-weight: normal; font-size: 12px; margin-top: 2px; }
+.dash-table .dash-text { text-align: left; white-space: normal; min-width: 8em; color: var(--text-dim); }
+.dash-sort { all: unset; cursor: pointer; white-space: nowrap; }
+.dash-sort:hover { color: var(--text); }
+.dash-sort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.dash-table thead th:first-child .dash-sort { text-align: left; }
+.dash-heat { min-width: 5em; }
+.dash-heat strong { font-weight: 600; }
+.dash-heat small { display: inline; margin: 0 0 0 6px; }
+.dash-show-all, .dash-columns { font-size: var(--fs-sm); }
+.dash-show-all { align-self: flex-start; }
+.dash-columns { margin-left: auto; }
+/* The fine print of a tab: quiet disclosures under its cards. */
+.dash-more { padding: 0 4px; }
+.dash-details { padding: 14px 0; }
+.dash-details + .dash-details { border-top: 1px solid var(--border); }
+.dash-details summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--text-dim); }
+.dash-details summary:hover, .dash-details[open] summary { color: var(--text); }
+.dash-details[open] summary { margin-bottom: 12px; }
+.dash-details .dash-note + .dash-note { margin-top: 6px; }
+
+.dash-active ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dash-active li { padding: 10px 0; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+.dash-active li:last-child { border-bottom: 0; }
+.dash-active li > div { display: flex; align-items: baseline; gap: 8px; }
+.dash-active li strong { min-width: 0; overflow-wrap: anywhere; }
+.dash-active li small { flex: none; font-size: 12px; color: var(--text-dim); }
+.dash-active li time { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usage-coverage { margin: 0; padding-left: 18px; line-height: 1.8; }
+@media (max-width: 1100px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-bars-2 { grid-template-columns: minmax(0, 1fr); }
+  .dash-signals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .usage-body { padding: 14px 14px 24px; gap: 14px; }
+  .dash-content { gap: 14px; }
+  .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dash-kpi { padding: 14px; }
+  .dash-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .dash-card { padding: 14px; }
+  .dash-signals { grid-template-columns: minmax(0, 1fr); }
+  .dash-canvas { height: 170px; }
+  .dash-range { width: 100%; }
+  .dash-range button { flex: 1; min-width: 0; padding: 0 6px; line-height: 1.2; white-space: normal; }
+  .dash-wide { display: none; }
+  .dash-table th, .dash-table td { padding-inline: 5px; }
+  .dash-table tr > :first-child { padding-left: 0; }
+  .dash-table tr > :last-child { padding-right: 0; }
+  .dash-accounts tbody th { min-width: 5em; }
+  .dash-accounts tbody th small { white-space: nowrap; }
+  .dash-tabs { gap: 14px; }
+}
+
+
+/* All popup surfaces share entry and exit; PopupPresence owns their lifetime.
+ * Animate panels separately so fixed descendants keep viewport positioning. */
+[data-popup-motion="enter"] { animation: popup-fade-in 280ms ease-out; }
+[data-popup-motion="exit"] { animation: popup-fade-out calc(var(--popup-exit-ms) * 1ms) ease-in forwards; pointer-events: none; }
+[data-popup-motion] > :is(.modal, .file-preview, .task-console, .opening-card, .map-sheet, .full-message) {
+  animation: popup-up 280ms cubic-bezier(.16, 1, .3, 1);
+}
+[data-popup-motion="exit"] > :is(.modal, .file-preview, .task-console, .opening-card, .map-sheet, .full-message) {
+  animation: popup-down calc(var(--popup-exit-ms) * 1ms) ease-in forwards;
+}
+:is(.image-viewer, .conv-menu, .toast, .workspace)[data-popup-motion="enter"] {
+  animation: popup-up 280ms cubic-bezier(.16, 1, .3, 1);
+}
+:is(.image-viewer, .conv-menu, .toast, .workspace)[data-popup-motion="exit"] {
+  animation: popup-down calc(var(--popup-exit-ms) * 1ms) ease-in forwards;
+}
+.sidebar[data-popup-motion="enter"] { animation: drawer-in 280ms cubic-bezier(.16, 1, .3, 1); }
+.sidebar[data-popup-motion="exit"] { animation: drawer-out calc(var(--popup-exit-ms) * 1ms) ease-in forwards; }
+:is(.modal-backdrop, .file-preview-overlay, .task-console-overlay, .map-sheet-backdrop, .full-message-backdrop)[data-popup-motion] { overflow: clip; }
+@keyframes popup-up { from { translate: 0 var(--viewport-height); } to { translate: 0 0; } }
+@keyframes popup-down { from { translate: 0 0; } to { translate: 0 var(--viewport-height); } }
+@keyframes drawer-in { from { translate: -102% 0; } to { translate: 0 0; } }
+@keyframes drawer-out { from { translate: 0 0; } to { translate: -102% 0; } }
+@keyframes popup-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popup-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-popup-motion], [data-popup-motion] > :is(.modal, .file-preview, .task-console, .opening-card, .map-sheet, .full-message) { animation: none !important; }
+}
+
+
+.composer-icon { display: block; flex: none; }
+.composer-row > button, .composer-row > .file-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+@media (min-width: 901px) {
+  /* The conversation reads in the same centred column as the input card below it. */
+  .task-feed, .task-detail .chat-scroll { padding-inline: max(24px, calc((100% - 860px) / 2)); }
+  .needs-you { left: max(20px, calc((100% - 860px) / 2 - 4px)); }
+  /* A floating input card on wide screens: lifted off the page, centred, its controls inside. */
+  .composer {
+    position: relative; width: min(860px, calc(100% - 48px)); margin: 4px auto 20px; padding: 8px 10px; gap: 6px;
+    border: 1px solid var(--border); border-radius: 20px;
+    background: var(--bg-raised); box-shadow: var(--shadow-composer);
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .composer:has(textarea:focus) { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); box-shadow: var(--shadow-composer-lift), 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
+  .composer textarea { min-height: 52px; padding: 6px 8px; border: 0; border-radius: 0; background: transparent; outline: none; box-shadow: none; }
+  .composer-row { align-items: center; }
+  .composer-row > .file-button { border-color: transparent; background: transparent; color: var(--text-dim); }
+  .composer-row > .file-button:hover { color: var(--text); }
+  .composer-row > button { border-radius: 12px; }
+  .chat.running .composer { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .chat.running .composer::before { inset: -1px; height: auto; border-radius: inherit; z-index: -1; }
+}
+@media (max-width: 900px) {
+  /* A floating input card: idle is one line; focus or a draft exposes the tray. */
+  .composer, .main-inbox-app .composer {
+    position: relative; margin: 8px 12px 12px; padding: 6px; gap: 0;
+    border: 1px solid var(--border); border-radius: 28px;
+    background: var(--bg-raised); box-shadow: var(--shadow-pop);
+    transition: border-radius 180ms ease, box-shadow 180ms ease;
+  }
+  .composer textarea, .task-chat .composer textarea {
+    width: 100%; height: 44px; min-height: 44px;
+    /* --screen-height: the iOS app's whole screen, so the keyboard does not resize the composer as it moves (useKeyboardViewport). */
+    max-height: max(64px, calc(var(--screen-height, var(--safe-height)) * .25));
+    padding: 11px 48px; border: 0; border-radius: 0;
+    background: transparent; outline: none; box-shadow: none;
+    font-size: 16px; line-height: 22px;
+  }
+  .composer textarea::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+  .composer-row { position: relative; height: 0; gap: 0; }
+  .composer-row > .file-button, .composer-row > button {
+    position: absolute; bottom: 0; width: 44px; height: 44px;
+    min-height: 44px; min-width: 44px; padding: 0; border-radius: 50%;
+  }
+  .composer-row > .file-button { left: 0; border-color: transparent; background: transparent; }
+  .composer-row > button { right: 0; }
+  .composer-row > .spacer, .composer-button-label { display: none; }
+  .composer:has(textarea:focus), .composer.has-content { border-radius: 22px; }
+  .composer:has(textarea:focus) { border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+  /* hold-collapsed / hold-expanded: the iOS app measuring the composer as it was, to glide it (useKeyboardViewport). */
+  .composer:has(textarea:focus):not(.hold-collapsed) textarea, .composer.has-content textarea, .composer.hold-expanded textarea {
+    min-height: clamp(64px, calc(var(--screen-height, var(--safe-height)) * .12), 100px); padding: 8px 10px;
+  }
+  .composer:has(textarea:focus):not(.hold-collapsed) .composer-row, .composer.has-content .composer-row, .composer.hold-expanded .composer-row { height: 48px; }
+  .composer .chips, .composer .task-reference { margin: 4px 6px 6px; }
+  .composer .chip button, .composer .task-reference button { display: inline-flex; align-items: center; justify-content: center; }
+  .composer .chip .composer-icon, .composer .task-reference .composer-icon { width: 16px; height: 16px; }
+  .composer .queue-hint { margin: 4px 6px; }
+  .chat.running .composer::before { inset: -1px; height: auto; border-radius: inherit; z-index: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .composer { transition: none; } }
+/* Voice input: amber while it listens (your turn to talk), in the attachment button's quiet style otherwise.
+   Its ring swells with the voice (--voice-level, 0 to 1, set each frame by VoiceButton) and breathes softly in silence. */
+.composer-row > .voice-button.recording {
+  color: var(--you); background: var(--you-soft); border-color: color-mix(in srgb, var(--you) 45%, transparent);
+  box-shadow: 0 0 0 calc(var(--voice-breath, 1px) + var(--voice-level, 0) * var(--voice-reach, 6px)) color-mix(in srgb, var(--you) 20%, transparent);
+  animation: voice-listening 2.4s ease-in-out infinite;
+}
+.composer-row > .voice-button.recording .composer-icon { transform: scale(calc(1 - var(--voice-level, 0) * .15)); }
+.voice-button .composer-button-label { font-variant-numeric: tabular-nums; }
+/* Opening the microphone dims it; while the words come back an indigo arc (the AI at work) circles it. */
+.voice-glyph { position: relative; display: inline-flex; }
+.voice-button.starting .voice-glyph { opacity: .45; }
+.voice-button.transcribing .voice-glyph::after {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--ai) 18%, transparent); border-top-color: var(--ai);
+  animation: voice-spin .8s linear infinite;
+}
+@keyframes voice-spin { to { transform: rotate(1turn); } }
+@property --voice-breath { syntax: "<length>"; inherits: false; initial-value: 1px; }
+@keyframes voice-listening { 0%, 100% { --voice-breath: 1px; } 50% { --voice-breath: 3px; } }
+@media (min-width: 901px) {
+  .composer-row > .voice-button:not(.recording) { border-color: transparent; background: transparent; color: var(--text-dim); }
+  .composer-row > .voice-button:not(.recording):hover { color: var(--text); }
+  .composer-row > .voice-button.transcribing { gap: 10px; }   /* the arc clears the label */
+}
+@media (max-width: 900px) {
+  /* Beside the send button; the idle one-line field leaves room for both. */
+  .composer-row > .voice-button { right: 48px; }
+  .composer-row > .voice-button:not(.recording) { border-color: transparent; background: transparent; }
+  .composer:has(.voice-button) textarea { padding-right: 96px; }
+  /* Listening, it widens into a pill with the time, and the voice swells inside it: a ring outside would run into send. */
+  .composer-row > .voice-button.recording {
+    width: auto; padding: 0 14px 0 12px; border-radius: 22px; gap: 6px;
+    box-shadow: inset 0 0 0 calc(var(--voice-breath, 1px) + var(--voice-level, 0) * 4px) color-mix(in srgb, var(--you) 28%, transparent);
+  }
+  .composer-row > .voice-button.recording .composer-button-label { display: inline; font-size: 15px; font-weight: 600; }
+  .composer:has(.voice-button.recording) textarea { padding-right: 160px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-row > .voice-button.recording { animation: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--you) 20%, transparent); }
+  .voice-button.transcribing .voice-glyph::after { animation-duration: 2.4s; }
+  .composer-row > .voice-button.recording .composer-icon { transform: none; }
+}
+
+/* The account's phone, live (PhoneScreen): the screen fills the window height, keys and text below. */
+.phone { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 8px; box-sizing: border-box; }
+.phone-bar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-dim); }
+.phone-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); flex: none; }
+.phone-dot.live { background: var(--done); }
+.phone-bar > button { flex: none; margin-left: auto; }
+.phone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.phone-canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; border-radius: var(--radius-card); background: var(--tile-dark); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.phone-keys { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.phone-keys button { min-width: 44px; min-height: 36px; }
+/* The phone's own buttons say what they are. */
+.phone-hard-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 72px)); gap: 6px; }
+.phone-hard-keys button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 48px; padding: 4px 0; font-size: 12px; white-space: nowrap; }
+/* No picture yet, or none any more: a dark screen in the picture's place, wide enough to read. */
+.phone-wait { position: absolute; inset: 0; margin: auto; height: 100%; max-height: 800px; aspect-ratio: 9 / 20; min-width: min(260px, 100%); border-radius: var(--radius-card); background: var(--tile-dark); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; color: var(--media-text); }
+.phone-wait p { max-width: 260px; margin: 0; overflow-wrap: anywhere; }
+.phone-wait .inline-loading { color: inherit; }
+.phone-text { gap: 6px; }
+.phone-text input { flex: 1; min-width: 0; }
+/* The workspace's Mac browser (MacBrowser): an address bar, the pages of the AI's Chrome as tabs, the chosen one live. */
+.mac-browser { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 8px; box-sizing: border-box; }
+.mac-browser-bar { flex: none; gap: 6px; }
+.mac-browser-bar input { flex: 1; min-width: 0; }
+.mac-browser-tabs { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.mac-browser-tabs::-webkit-scrollbar { display: none; }
+.mac-browser-tab { flex: none; display: flex; align-items: center; max-width: 260px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
+.mac-browser-tab.active { border-color: var(--ai); background: var(--ai-soft); }
+.mac-browser-tab > button[role="tab"] { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 4px 6px 8px; border: 0; background: none; color: var(--text); font-size: 13px; }
+.mac-browser-tab:not(:has(.mac-browser-close)) > button[role="tab"] { padding-right: 10px; }
+.mac-browser-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mac-browser-tag { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 6px; font-size: 12px; background: var(--done-soft); color: var(--done); }
+.mac-browser-tag.ai { background: var(--ai-soft); color: var(--ai); }
+.mac-browser-close { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: var(--text-dim); }
+.mac-browser-close .nav-icon { width: 14px; height: 14px; }
+.mac-browser-task { flex: none; flex-wrap: nowrap; justify-content: space-between; gap: 8px; line-height: 1.5; }
+.mac-browser-task button { flex: none; }
+.mac-browser-screen { flex: 1; min-height: 0; }
+.mac-browser-screen .user-browser-screen { padding: 0; }
+/* The workspace's Mac Terminal (MacTerminal): the state of the terminal on the account's Mac, and its switch inside the Mac app. */
+.mac-terminal { flex: 1; overflow: auto; display: flex; justify-content: center; padding: 24px 16px; }
+.mac-terminal-card { display: grid; align-content: start; gap: 12px; width: 100%; max-width: 560px; line-height: 1.6; }
+.mac-terminal-card p { margin: 0; }
+.mac-terminal-state { font-weight: 600; }
+.mac-terminal-state.on { color: var(--done); }
+.mac-terminal-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-raised); cursor: pointer; }
+.mac-terminal summary, .phone-link-more summary { cursor: pointer; font-size: 13px; color: var(--text-dim); }
+.mac-terminal details p, .phone-link-more p { margin: 8px 0 0; line-height: 1.6; }
+.mac-browser-note { flex: none; margin: 0; text-align: center; }
+.phone-app { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+/* The workspace's Phone app without a phone, or managing: the Macs alone (MacPhoneLinks). */
+.phone-link-panel { height: 100%; overflow-y: auto; box-sizing: border-box; padding: 20px 16px; display: flex; flex-direction: column; gap: 12px; }
+.phone-link-panel > * { width: 100%; max-width: 640px; margin: 0 auto; box-sizing: border-box; }
+.phone-links { display: grid; gap: 12px; }
+.phone-links > .banner { margin: 0; }
+.phone-links strong { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+
+
+/* A task's phone in its card (TaskPhone): a portrait picture, and the live phone in the task console. */
+.task-phone-shot { width: auto; max-width: 100%; }
+.task-phone-shot img { width: auto; max-width: 100%; max-height: 320px; object-fit: contain; }
+.task-phone-console { width: min(520px, 100%); }
+/* The AI's Chrome on the account's Mac (TaskUserBrowser): a wide page, pictures from the Mac. */
+.task-user-browser-console { width: min(1100px, 100%); }
+.user-browser-screen { position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 8px; box-sizing: border-box; }
+.user-browser-stage { border-radius: var(--radius-sm); background: var(--media-bg); }
+.user-browser-picture { display: block; background: var(--tile-dark); }
+.user-browser-stage.acting .remote-touch { cursor: default; }
+/* A keyboard types into the page through this box (IME included); 16px so iOS does not zoom to it. */
+.user-browser-keys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; pointer-events: none; }
+
+/* Centred in what a phone keyboard leaves (--viewport-height): the iOS app's page keeps its size under the keyboard, which hid the dialog's buttons. */
+.support-dialog { border:1px solid var(--border); border-radius:20px; background:var(--bg-raised); color:var(--text); padding:24px; width:min(520px, calc(100vw - 32px)); inset-block:0 calc(100dvh - var(--viewport-height)); max-height:calc(var(--viewport-height) - var(--safe-top) - 24px); overflow:auto; box-shadow:var(--shadow-dialog); }
+.support-dialog::backdrop { background:color-mix(in srgb, var(--shadow-ink) 40%, transparent); backdrop-filter:blur(5px); }
+.support-dialog h2 { margin:0 0 16px; font-size:20px; }
+.support-dialog p { margin:0 0 14px; line-height:1.65; overflow-wrap:anywhere; }
+.support-dialog code { display:block; margin-top:12px; font-size:12px; }
+.support-actions { display:flex; flex-wrap:wrap-reverse; justify-content:flex-end; gap:12px; margin-top:20px; }
+.support-dialog textarea { min-height:100px; }
+.support-dialog .banner { margin:14px 0 0; }
+.support-dialog .support-links { display:flex; flex-wrap:wrap; gap:4px 16px; margin:12px 0 0; font-size:var(--fs-sm); }
+.support-links a { color:var(--accent); }
+.support-settings { display:grid; gap:24px; }
+.support-settings p { margin:0; }
+.support-request { display:grid; gap:8px; padding-top:18px; border-top:1px solid var(--border); font-size:var(--fs-md); }
+.support-request-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.support-request-head .pill { flex:none; }
+.support-request form { display:grid; gap:10px; justify-items:start; margin-top:4px; }
+.support-request form .field { width:100%; }
+.support-request summary { color:var(--text-dim); font-size:var(--fs-sm); cursor:pointer; overflow-wrap:anywhere; }
+.support-request .support-decision { padding-left:12px; border-left:2px solid var(--done); }
+.support-request pre { max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; }
+.support-note { white-space:pre-wrap; overflow-wrap:anywhere; }
+/* 👍 / 👎 on a reply: quiet at the end of the row; a vote given stays only a little stronger. */
+.task-actions .message-feedback { display: inline-flex; gap: 2px; }
+.task-actions .feedback-button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text-dim); opacity: .6; }
+.task-actions .feedback-button:hover, .task-actions .feedback-button:focus-visible { opacity: 1; }
+.task-actions .feedback-button[aria-pressed="true"] { opacity: .9; color: var(--text); }
+.task-actions .feedback-button[aria-pressed="true"] svg { fill: color-mix(in srgb, currentColor 18%, transparent); }
+.support-dialog .check-row { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; font-size: 14px; line-height: 1.5; }
+.support-dialog .check-row input { flex: none; width: auto; margin-top: 3px; }
+.login-policy { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; margin: 0; color: var(--text-dim); }
+.login-policy a { padding: 8px 2px; color: inherit; text-decoration: none; }
+.login-policy a:hover { color: var(--text); text-decoration: underline; }

@@ -1,0 +1,232 @@
+/* ------------------------------------------------------------ mobile nav */
+
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .app,
+  .app:has(> .workspace:not(.fullscreen)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 22% 0 0;
+    padding: calc(16px + var(--safe-top)) 14px calc(16px + var(--safe-bottom)) calc(14px + var(--safe-left));
+    z-index: 70;
+    transform: translateX(-102%);
+    transition: transform 0.2s ease;
+    box-shadow: none;
+  }
+  .sidebar.show-mobile {
+    transform: translateX(0);
+    box-shadow: var(--shadow-drawer);
+  }
+
+  .chat {
+    border-right: none;
+  }
+
+  .workspace:not(.fullscreen) {
+    padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
+    position: fixed;
+    inset: 0 0 calc(52px + var(--safe-bottom));
+    z-index: 65;
+    border-left: none;
+  }
+  .ws-head.menubar {
+    height: auto;
+    padding-top: 0;
+  }
+  .menubar-app { overflow: hidden; text-overflow: ellipsis; }
+  /* The phone shows its own clock right above. */
+  .menubar-clock, .menubar-text { display: none; }
+  .menubar-item { min-width: 40px; min-height: 40px; justify-content: center; }
+  .menubar-item .nav-icon { width: 18px; height: 18px; }
+  .desktop-area { padding: 6px 6px 0; }
+  .dock { margin-top: 6px; }
+  .desktop-icons { grid-template-columns: repeat(auto-fill, 76px); }
+
+  .main {
+    min-height: 0;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    grid-column: 1;
+    grid-row: 2;
+    position: relative;
+    z-index: 80;
+    background: var(--bg-soft);
+    border-top: 1px solid var(--border);
+    padding-bottom: 0;
+  }
+  .bottom-nav button {
+    border: none;
+    background: none;
+    min-height: 52px;
+    padding: 10px 4px;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .bottom-nav button.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .chat-head {
+    flex-shrink: 0;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+  .chat-head > button {
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .chat-title {
+    flex-wrap: wrap;
+    column-gap: 6px;
+    row-gap: 0;
+  }
+  .chat-title h2 {
+    max-width: 100%;
+  }
+  .composer {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .composer textarea {
+    min-height: 56px;
+    max-height: 24dvh;
+    font-size: 16px;
+    border-radius: var(--radius-card);
+    padding: 10px 12px;
+  }
+  .composer-row {
+    gap: 6px;
+    align-items: center;
+  }
+  /* Keep the spacer (the global `.spacer { flex: 1 }`): with the model control
+     gone, the free space belongs between the attachment and the send/stop
+     button, so the button stays pinned right instead of hugging the attachment. */
+  .composer-row > .spacer {
+    flex: 1;
+  }
+  .composer-row > .file-button,
+  .composer-row > button {
+    min-height: 44px;
+    flex-shrink: 0;
+    padding: 8px 10px;
+  }
+  .composer .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .composer .chip {
+    flex: 0 0 auto;
+  }
+  .composer .chip button {
+    min-width: 32px;
+    min-height: 32px;
+  }
+  .msg .bubble {
+    max-width: 92%;
+  }
+}
+
+/* approval forms */
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+.question-list fieldset {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  margin: 0;
+  background: var(--bg);
+}
+.question-list legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.option input[type="checkbox"] {
+  width: auto;
+  flex: none;
+}
+.paths {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.paths code {
+  font-size: 12px;
+}
+
+/* --------------------------------------------------------------- motion */
+
+/*
+ * Respect the OS "reduce motion" preference: the interface stays functional and
+ * legible, but decorative transitions and looping activity animations are off.
+ * The text caret keeps its blink because it is a functional editing indicator.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .msg,
+  .conv-menu,
+  .modal,
+  .modal-backdrop,
+  .file-preview,
+  .file-preview-overlay,
+  .chat.running .chat-title .dot,
+  .chat.running .composer::before,
+  .working.active .working-label,
+  .working-sweep {
+    animation: none !important;
+  }
+
+  .working.active .working-label {
+    background: none;
+    -webkit-background-clip: border-box;
+    background-clip: border-box;
+    color: var(--text);
+  }
+
+  .working-sweep {
+    display: none;
+  }
+
+  .conv,
+  .conv-menu-button,
+  .conv-menu-item,
+  input,
+  select,
+  textarea,
+  button.primary,
+  button.ghost,
+  button.danger,
+  .file-button,
+  .dock-item,
+  .window,
+  .sidebar {
+    transition: none !important;
+  }
+  .window { animation: none; }
+  .dock-item:hover { transform: none; }
+
+  .chat.running .composer::before {
+    opacity: 0.4;
+    background: var(--accent);
+  }
+}

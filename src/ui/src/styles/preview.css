@@ -1,0 +1,250 @@
+/* ------------------------------------------------ workspace file preview */
+
+/* A workspace file link in an agent reply: opens a preview or starts a
+   download, never a web navigation. */
+.markdown a[data-sandbox-file] {
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+}
+
+.file-preview-overlay {
+  --overlay-gap: 16px;
+  --overlay-height: calc(var(--safe-height) - 2 * var(--overlay-gap));
+  position: fixed;
+  inset: 0;
+  height: var(--viewport-height);
+  bottom: auto;
+  z-index: 110;
+  background: var(--scrim-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--overlay-gap) + var(--safe-top)) calc(var(--overlay-gap) + var(--safe-right)) calc(var(--overlay-gap) + var(--safe-bottom)) calc(var(--overlay-gap) + var(--safe-left));
+  animation: fade-in var(--dur-fast) ease;
+}
+
+.file-preview {
+  width: min(920px, 100%);
+  max-height: var(--overlay-height);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  animation: modal-in var(--dur) var(--ease);
+}
+
+.file-preview-head > .muted { flex: none; }
+
+.file-preview-head {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+
+.file-preview-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.file-preview-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: var(--bg);
+}
+/* Little to say (a file that can't be shown, an error) still opens at a dialog's size. */
+.file-preview-body:has(> :is(.banner, .file-preview-note, p)) { min-height: 220px; }
+
+.file-preview-body img {
+  max-width: 100%;
+  max-height: 100%;
+  /* Auto margins centre it, and unlike align-items never push an oversized
+     picture's top out of reach. */
+  margin: auto;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+/* Zooming a picture (ZoomableImage): its own gestures, never the page's; zoomed, it is clipped to the preview. */
+.zoomable-image {
+  touch-action: none;
+  transform-origin: 0 0;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.zoomable-image.zoomed { cursor: grab; border-radius: 0; }
+.file-preview-body:has(> .zoomable-image.zoomed) { overflow: hidden; }
+
+/* A picture fits whole: the dialog takes the screen's height, so the picture's
+   max-height has a height to resolve against (a max-height alone gives none,
+   and a portrait overflowed with its top cut off). */
+.file-preview:has(.file-preview-body > img) {
+  height: var(--overlay-height);
+}
+
+.file-preview-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.file-preview-foot a.primary {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  padding: 7px 14px;
+  text-decoration: none;
+}
+
+.file-preview-foot a.primary:hover {
+  filter: brightness(1.07);
+}
+
+@media (max-width: 480px) {
+  .file-preview-overlay {
+    --overlay-gap: 8px;
+  }
+
+  .file-preview-body {
+    padding: 8px;
+  }
+}
+
+/* The close control reads "Close" on a wide screen and is a back arrow on a phone. */
+.file-preview-close { display: inline-flex; align-items: center; gap: 4px; }
+.file-preview-close > .nav-icon { display: none; flex: none; }
+
+/* Phones: the preview is a page of its own, edge to edge, that slides up over the
+   one it came from (no card, no dimmed backdrop); it owns the safe-area insets. */
+@media (max-width: 900px) {
+  .file-preview-page { padding: 0; background: none; align-items: stretch; }
+  .file-preview-page[data-popup-motion] { animation: none; }
+  .file-preview-page > div.file-preview {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+  }
+  .file-preview-page .file-preview-head { min-height: calc(var(--head-h) + var(--safe-top)); padding: var(--safe-top) 12px 0 4px; gap: 6px; }
+  .file-preview-page .file-preview-close { order: -1; min-width: 44px; min-height: 44px; justify-content: center; padding: 0 6px; border: 0; }
+  .file-preview-page .file-preview-close > .nav-icon { display: block; width: 24px; height: 24px; }
+  .file-preview-page .file-preview-close > span { display: none; }
+  .file-preview-page .file-preview-body:has(> .zoomable-image) { padding: 0; }
+  .file-preview-page .file-preview-body > .zoomable-image { border-radius: 0; }
+}
+
+/* A photo fills the screen on black and the bars sit quietly over it (a tap
+   hides them). Pulled down, the black thins with the distance (--pull, 0–1) so
+   the page it came from shows through; it opens and closes with a fade, and a
+   pull closes it from where the finger let go. */
+.file-preview-overlay.file-preview-photo-overlay {
+  padding: 0;
+  align-items: stretch;
+  background: color-mix(in srgb, var(--media-bg) calc((1 - var(--pull, 0)) * 100%), transparent);
+}
+.file-preview-photo-overlay > .file-preview.file-preview-photo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--media-text);
+}
+.file-preview-photo .file-preview-body { position: absolute; inset: 0; padding: 0; background: none; overflow: hidden; }
+.file-preview-photo .file-preview-body > .zoomable-image { border-radius: 0; }
+.file-preview-photo:focus { outline: none; }
+.file-preview-photo .zoomable-image:is(.pulled, .settling) { transform-origin: 50% 50%; }
+.file-preview-photo .zoomable-image.settling { transition: transform var(--dur-fast) var(--ease); }
+.file-preview-photo :is(.file-preview-head, .file-preview-foot) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  border: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+.file-preview-photo .file-preview-head {
+  top: 0;
+  min-height: 0;
+  padding: calc(var(--safe-top) + 4px) calc(var(--safe-right) + 12px) 28px calc(var(--safe-left) + 4px);
+  background: linear-gradient(var(--media-chip), transparent);
+}
+.file-preview-photo .file-preview-foot {
+  bottom: 0;
+  padding: 28px calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 12px);
+  background: linear-gradient(transparent, var(--media-chip));
+}
+.file-preview-photo .file-preview-name { flex: 1; font-size: 14px; font-weight: 500; color: var(--media-text-dim); text-align: center; }
+.file-preview-photo .file-preview-head > :is(.muted, .spacer) { display: none; }
+.file-preview-photo .file-preview-head button.ghost { color: var(--on-media); background: none; border-color: transparent; }
+.file-preview-photo .file-preview-foot :is(a.primary, button.ghost) {
+  color: var(--on-media);
+  background: var(--media-control);
+  border-color: var(--media-control-border);
+  font-weight: 500;
+}
+.file-preview-photo[data-bars="hidden"] :is(.file-preview-head, .file-preview-foot) { opacity: 0; pointer-events: none; }
+/* One picture among several: a count beside the name, and for a mouse a button at each side (a finger swipes instead). */
+.file-preview-photo .file-preview-count { flex: none; font-size: 13px; color: var(--media-text-dim); font-variant-numeric: tabular-nums; }
+.file-preview-step { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .file-preview-photo .file-preview-step {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+    padding: 0 0 3px;
+    border-radius: 50%;
+    font-size: 26px;
+    line-height: 1;
+    color: var(--on-media);
+    background: var(--media-control);
+    border: 1px solid var(--media-control-border);
+    transition: opacity var(--dur-fast) ease;
+  }
+  .file-preview-photo .file-preview-step.prev { left: 16px; }
+  .file-preview-photo .file-preview-step.next { right: 16px; }
+  .file-preview-photo[data-bars="hidden"] .file-preview-step { opacity: 0; pointer-events: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .file-preview-photo .zoomable-image[data-enter="next"] { animation: photo-enter-next var(--dur-fast) var(--ease); }
+  .file-preview-photo .zoomable-image[data-enter="prev"] { animation: photo-enter-prev var(--dur-fast) var(--ease); }
+}
+@keyframes photo-enter-next { from { transform: translateX(40%); opacity: 0; } }
+@keyframes photo-enter-prev { from { transform: translateX(-40%); opacity: 0; } }
+.file-preview-overlay.file-preview-photo-overlay[data-popup-motion] > .file-preview { animation: none; }
+.file-preview-overlay.file-preview-photo-overlay[data-popup-motion="enter"] { animation: popup-fade-in var(--dur-fast) ease-out; }
+.file-preview-overlay.file-preview-photo-overlay[data-popup-motion="exit"] { animation: popup-fade-out calc(var(--popup-exit-ms) * 1ms) ease-in forwards; }

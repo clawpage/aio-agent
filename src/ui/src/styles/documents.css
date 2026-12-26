@@ -1,0 +1,121 @@
+/* -------------------------------------------------- merged files + docs tools ---- */
+
+/* Secondary, collapsed readiness detail inside the 文件 tab. */
+.docs-processing {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  background: var(--bg-raised);
+  margin-top: 4px;
+}
+
+.docs-processing > summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.docs-processing > summary > span:first-child { font-size: 13px; }
+.docs-processing > p { margin: 8px 0 0; line-height: 1.6; }
+.docs-processing > .row { margin-top: 10px; }
+
+/* Compact conversion panel: only shown for the row the user picked. */
+.docs-convert {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  background: var(--bg-raised);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.docs-convert .row { align-items: flex-end; }
+.docs-convert .field { flex: 1 1 160px; }
+.docs-convert p { margin: 0; }
+.docs-convert .banner { flex-wrap: wrap; }
+.docs-convert .banner code { min-width: 0; overflow-wrap: anywhere; }
+
+.docs-convert .docs-convert-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.docs-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.docs-checks li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.docs-checks code { font-size: 12px; color: var(--text-dim); }
+.docs-check { flex: none; min-width: 3em; font-size: 12px; color: var(--text-dim); }
+.docs-check.ok { color: var(--done); }
+
+/* A missing converter blocks nothing else, so it says so quietly. */
+.docs-badge { font-size: 12px; color: var(--text-dim); }
+.docs-badge.ok { color: var(--done); }
+
+/* ----------------------------------------------------------- preview additions */
+
+.file-preview-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.file-preview-pages img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.file-preview-text {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  text-align: left;
+}
+
+.file-preview-text pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  padding: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.file-preview-note {
+  text-align: center;
+  max-width: 32rem;
+}
+.file-preview-note > .empty { padding: 12px; }
+
+.file-preview-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+
+.file-preview-body .banner.error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Phones: the file name keeps the row, the actions wrap under it. */
+@media (max-width: 480px) {
+  .file-card-name {
+    max-width: 150px;
+  }
+
+  .file-preview-pager {
+    gap: 6px;
+  }
+}

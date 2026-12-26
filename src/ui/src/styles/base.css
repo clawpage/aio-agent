@@ -1,0 +1,91 @@
+:root {
+  /* Each viewport surface owns these insets once; nested headers do not. */
+  --popup-exit-ms: 220;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --viewport-height: var(--keyboard-viewport, 100dvh);
+  --safe-height: calc(var(--viewport-height) - var(--safe-top) - var(--safe-bottom));
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-card: 14px;
+  /*
+   * One rhythm for every page: the same header height, one content column, one
+   * control height and a short type scale. New screens use these, not literals.
+   */
+  --head-h: 56px;
+  --page-max: 920px;
+  --page-pad: 28px;
+  --control-h: 34px;
+  --control-h-sm: 30px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-title: 16px;
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  /* Motion: short, consistent and cheap (opacity/transform only). */
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --dur-fast: 0.14s;
+  --dur: 0.22s;
+}
+
+:root.keyboard-open { --safe-bottom: 0px; }
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html {
+  /* iOS enlarges text in blocks it thinks are too wide to read; the console sets its own sizes. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+code,
+pre {
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.muted {
+  color: var(--text-dim);
+}
+.tiny {
+  font-size: 12px;
+}
+.spacer {
+  flex: 1;
+}

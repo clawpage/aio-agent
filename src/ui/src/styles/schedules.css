@@ -1,0 +1,164 @@
+/* ------------------------------------------------------------ schedules */
+/* The page reads as a dense list: the how-to is one line that opens to examples, and each
+   card shows its rule, a two-line request and its actions, with the rest one tap away. */
+.schedule-hint { max-width: var(--page-max); margin: 0 auto 12px; }
+.schedule-hint summary, .schedule-feed-more summary, .schedule-condition summary, .fold-hint summary { display: flex; flex-wrap: wrap; align-items: center; row-gap: 4px; width: fit-content; max-width: 100%; cursor: pointer; list-style: none; }
+.schedule-hint summary::-webkit-details-marker, .schedule-feed-more summary::-webkit-details-marker, .schedule-condition summary::-webkit-details-marker, .fold-hint summary::-webkit-details-marker { display: none; }
+/* The mark that a line opens to more: a small chevron after its words, turned down while open. */
+.schedule-hint summary::after, .schedule-feed-more summary::before, .schedule-condition summary::before, .fold-hint summary::after { content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px 0 8px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--dur-fast) ease; }
+.schedule-feed-more summary::before, .schedule-condition summary::before { margin: 0 8px 0 2px; }
+.schedule-hint[open] > summary::after, .schedule-feed-more[open] > summary::before, .schedule-condition [open] > summary::before, .fold-hint[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
+.schedule-hint summary, .fold-hint summary { flex-wrap: nowrap; }
+.schedule-hint > p, .fold-hint > p { margin: 6px 0 0; }
+.schedule-page .task-list { gap: 10px; }
+.schedule-item { cursor: default; padding: 14px 16px; }
+.task-list-item.schedule-item:hover { border-color: var(--border); }
+.schedule-rule { margin: 4px 0 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+.schedule-rule .muted { font-weight: 400; }
+.schedule-item .task-list-summary { margin: 6px 0 0; line-height: 1.5; }
+.schedule-page .task-list-meta { font-size: var(--fs-xs); }
+/* The schedule's own mark: runs that keep ending unfinished, and the pause that follows (the person's turn). */
+.schedule-failing { margin: 6px 0 0; line-height: 1.5; color: var(--error); }
+.schedule-failing.paused, .schedule-paused-note { color: var(--you); }
+.schedule-paused-note { margin: 8px 0 0; font-size: 13px; line-height: 1.5; }
+/* The daily feed's explanation and what it remembers: folded to a line of counts. */
+.schedule-feed-more { margin: 6px 0 0; }
+.schedule-feed-more summary { font-size: var(--fs-xs); color: var(--text-dim); }
+.schedule-feed-more summary > span:first-child { margin-right: 8px; }
+.schedule-feed-more > p { margin: 6px 0 0; }
+.schedule-feed-more summary .schedule-feed-label[data-kind="avoid"] { color: var(--text-dim); background: var(--bg-raised); }
+/* Opening the feed's details shows its whole request too. */
+.schedule-item:has(.schedule-feed-more[open]) .task-list-summary { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* Run count and last run on the left, actions on the right; on a narrow screen the actions come first. */
+.schedule-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.schedule-foot .schedule-actions { margin: 0 0 0 auto; }
+@media (max-width: 900px) {
+  .schedule-item { padding: 12px 14px; }
+  .schedule-foot { gap: 8px; }
+  .schedule-foot .task-list-meta { order: 1; flex-basis: 100%; }
+  .schedule-foot .schedule-actions { margin-left: 0; }
+}
+/* Touch: every control here is at least 44px tall to the finger, with no extra height on screen. */
+@media (hover: none) and (pointer: coarse) {
+  .schedule-hint summary, .fold-hint summary { min-height: 44px; }
+  .schedule-condition summary { min-height: 40px; }
+  .schedule-feed-more summary { position: relative; }
+  .schedule-feed-more summary { padding: 3px 0; }
+  .schedule-feed-more summary::after { content: ""; position: absolute; inset: -14px -8px -6px; }
+  .schedule-foot .schedule-actions { row-gap: 8px; }
+  .schedule-foot .schedule-actions button::after { content: ""; position: absolute; inset: -2px 0; }
+  .schedule-foot .task-list-meta button.link { position: relative; }
+  .schedule-foot .task-list-meta button.link::after { content: ""; position: absolute; inset: -4px -6px -18px; }
+}
+.schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+/* Card actions: one compact height on every page. */
+.schedule-actions button.ghost, .schedule-actions button.primary, .schedule-actions button.danger { display: inline-flex; align-items: center; justify-content: center; height: var(--control-h-sm); padding: 0 12px; border-radius: var(--radius-sm); font-size: var(--fs-xs); }
+.schedule-actions button.ghost { background: transparent; }
+@media (pointer: coarse) { .schedule-actions button:is(.ghost, .primary, .danger) { position: relative; height: 40px; } }
+/* What is done less often is plain text beside the bordered one or two; deleting is red, and last. */
+button.ghost.quiet { padding: 0 8px; border-color: transparent; background: transparent; color: var(--text-dim); }
+button.ghost.danger-text { color: var(--error); }
+button.ghost.quiet:hover { background: var(--hover); border-color: transparent; }
+/* Asked before something goes for good: what will happen, then the two answers. */
+.schedule-actions[role="alert"] { flex-basis: 100%; padding: 8px 8px 8px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--error) 8%, transparent); }
+.schedule-actions[role="alert"] > span { flex: 1 1 220px; font-size: var(--fs-sm); line-height: 1.5; }
+@media (max-width: 900px) { .schedule-actions[role="alert"] { justify-content: flex-end; } .schedule-actions[role="alert"] > span { flex-basis: 100%; } }
+/* The form belongs to its card: a line between them, not a card in a card. */
+.schedule-item .schedule-edit.vault-edit { margin: 14px 0 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.schedule-edit .schedule-edit-wide { grid-column: 1 / -1; }
+.schedule-edit textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; }
+.schedule-weekdays.field { grid-column: 1 / -1; display: flex; flex-flow: row wrap; align-items: center; gap: 6px; margin: 0; padding: 0; border: 0; }
+.schedule-weekdays legend { width: 100%; padding: 0; margin-bottom: 4px; font-size: var(--fs-xs); color: var(--text-dim); }
+.schedule-weekdays label { position: relative; display: inline-grid; place-items: center; min-width: 38px; height: 38px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-sm); color: var(--text-dim); cursor: pointer; }
+.schedule-weekdays label:has(:checked) { color: var(--accent); background: var(--accent-soft); border-color: transparent; font-weight: 600; }
+.schedule-weekdays label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.schedule-weekdays input { position: absolute; inset: 0; width: auto; height: auto; margin: 0; opacity: 0; cursor: pointer; }
+/* Password vault: the sign-in prompt on a task card, and the vault page. */
+.vault-saved { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.vault-saved button.primary { padding: 6px 12px; background: var(--you); border-color: var(--you); }
+.vault-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+.vault-form .field { min-width: 0; }
+.vault-form input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+.vault-form .vault-save, .vault-form .task-actions, .vault-form .schedule-actions { grid-column: 1 / -1; margin-top: 0; }
+.vault-save { display: flex; align-items: center; gap: 6px; color: var(--text-dim); }
+.vault-save input[type="checkbox"] { flex: none; width: auto; min-width: 0; margin: 0; padding: 0; }
+.vault-edit { max-width: var(--page-max); margin: 0 auto 14px; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--bg-soft); }
+.vault-edit .schedule-actions button { min-height: var(--control-h); padding: 0 16px; font-size: var(--fs-sm); }
+/* Editing an account: the form takes the account's place in the list. */
+.task-list .vault-edit { margin: 0; }
+/* One line an account: who signs in, then the password under its dots until asked for. */
+.vault-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 24px; margin: 4px 0 0; min-width: 0; }
+.vault-secret { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; color: var(--text-dim); }
+.vault-form select { width: 100%; min-width: 0; }
+.vault-value.vault-google { font-family: inherit; }
+.vault-script { flex: 1 1 240px; min-width: 0; margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.vault-page .schedule-foot { margin-top: 6px; }
+.vault-page .task-list-top { flex-wrap: wrap; row-gap: 0; }
+.vault-page .schedule-foot .schedule-actions { margin-left: auto; }
+.vault-script .link { margin-left: 6px; }
+.vault-page .chat-head-actions > .primary { height: var(--control-h); padding: 0 14px; font-size: var(--fs-sm); }
+.vault-value { min-width: 0; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 14px; }
+.schedule-badge {
+  font-size: var(--fs-xs);
+  padding: 2px 8px;
+  border-radius: 20px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  white-space: nowrap;
+  /* A long rule (many dates) is cut short instead of running past the screen's edge. */
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A run a schedule started, or a support card: nobody typed it, so it is not shown as your message. */
+.schedule-run-note {
+  align-self: center;
+  margin: 6px auto;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  color: var(--text-dim);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+/* ---------------------------------------------------- phone notifications */
+/* After the first message: one line, its bell, and the two answers. */
+.push-nudge { display: flex; align-items: center; gap: 10px; }
+.push-nudge > span { flex: 1; min-width: 0; }
+.push-nudge > .nav-icon { flex: none; color: var(--ai); }
+.push-nudge button { margin-left: 0; }
+.schedule-builtin { margin-left: 8px; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-dim); background: var(--bg-raised); border: 1px solid var(--border); vertical-align: middle; }
+.schedule-feed-label { margin-right: 6px; padding: 0 5px; border-radius: 5px; font-size: var(--fs-xs); color: var(--ai); background: var(--ai-soft); }
+.schedule-feed-memory { margin: 6px 0 2px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text); }
+.schedule-feed-memory li[data-kind="avoid"] .schedule-feed-label { color: var(--text-dim); background: var(--bg-raised); }
+/* A conditional schedule: the last check's outcome (error in the error color) and the script itself. */
+.schedule-condition { margin: 4px 0 2px; min-width: 0; }
+.schedule-condition > p { margin: 0; }
+.schedule-check { color: var(--text-dim); }
+.schedule-condition[data-check="fired"] .schedule-check { color: var(--done); }
+.schedule-condition[data-check="error"] .schedule-check { color: var(--error); }
+.schedule-condition summary { margin-top: 2px; padding: 2px 0; color: var(--accent); }
+.schedule-condition-code { margin: 6px 0 0; padding: 8px 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-raised); font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; line-height: 1.5; color: var(--text); }
+.schedule-condition-code.muted { color: var(--text-dim); }
+
+/* Owner's read-only view of the voice gadget account's conversation. */
+.gadget-history { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gadget-history > .banner { margin: 12px var(--page-pad) 0; }
+.gadget-log { flex: 1; min-height: 0; overflow-y: auto; padding: 20px max(var(--page-pad), calc((100% - var(--page-max)) / 2)) 40px; display: flex; flex-direction: column; gap: 12px; }
+.gadget-exchange { display: flex; flex-direction: column; gap: 8px; }
+.gadget-log > .list-skeleton { width: 100%; }
+.gadget-older { align-self: center; }
+.gadget-failed { color: var(--error); }
+@media (max-width: 720px) {
+  .gadget-history > .banner { margin: 12px 14px 0; }
+  .gadget-log { padding: 12px 14px 24px; }
+}
+
+/* Owner dashboard (AnalyticsDashboard.tsx): one range above everything, KPI tiles, cards of charts and tables.
+ * Marks use the --dash-* tokens; text always wears the text tokens. */
+.usage-dashboard { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.usage-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px var(--page-pad) 40px; display: flex; flex-direction: column; gap: 16px; }
+.usage-body > * { width: 100%; max-width: var(--page-max); margin-inline: auto; }

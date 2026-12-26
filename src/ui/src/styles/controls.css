@@ -1,0 +1,205 @@
+/* ---------------------------------------------------------------- buttons */
+
+button.primary,
+button.ghost,
+button.danger,
+button.link {
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-raised);
+  padding: 7px 12px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.primary:hover {
+  filter: brightness(1.07);
+}
+
+button.ghost:hover {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+button:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+button.danger {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--on-error);
+  font-weight: 600;
+}
+
+button.link {
+  border: none;
+  background: none;
+  color: var(--accent);
+  padding: 2px 4px;
+}
+
+button.danger-text {
+  color: var(--error);
+}
+
+button.block {
+  width: 100%;
+  display: block;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+input,
+select,
+textarea {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+  width: 100%;
+  transition: border-color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+}
+
+textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+/* iPhone Safari zooms the whole page into a focused field whose text is under
+   16px, and the page stays zoomed: on a touch screen fields get 16px text. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  .rename-field input {
+    font-size: 16px;
+  }
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 110px;
+}
+
+.field > span {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.pill.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  margin: 8px 12px;
+}
+
+.banner.error {
+  border-color: color-mix(in srgb, var(--error) 50%, var(--border));
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+.banner.warn {
+  border-color: color-mix(in srgb, var(--warn) 50%, var(--border));
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+/* The UI and the control plane no longer fit together: above everything, opaque. */
+.banner.version-banner {
+  position: fixed;
+  top: var(--safe-top);
+  left: var(--safe-left);
+  right: var(--safe-right);
+  z-index: 1000;
+  background: color-mix(in srgb, var(--error) 18%, var(--bg-raised));
+  box-shadow: var(--shadow);
+}
+/* MainApp's notices on a view without a composer: at its foot, where the chat shows them above its composer. */
+.app-notices {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--safe-bottom);
+  z-index: 20;
+}
+.app-notices .banner { background: var(--bg-raised); box-shadow: var(--shadow); }
+.banner button {
+  flex: none;
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24px + var(--safe-bottom));
+  transform: translateX(-50%);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  z-index: 90;
+  max-width: 90vw;
+}
+.toast.error {
+  border-color: var(--error);
+}
+/* Saving from a home-screen app: above an open preview and clear of its footer, its button beside the words. */
+.toast.save-notice {
+  z-index: 1050;
+  bottom: calc(88px + var(--safe-bottom));
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.save-notice button { flex: none; white-space: nowrap; }
