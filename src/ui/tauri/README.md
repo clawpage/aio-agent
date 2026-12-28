@@ -130,6 +130,12 @@ requests, and the wait was the check with the sandbox, which any cache has to ma
   build (Apple silicon and Intel, macOS 13.5 or later because of the phone runtime's Node.js). The certificate can
   only be made by the Apple account's holder; its key is in `var/user-secrets/developer-id/`. The hardened runtime
   needs `src-tauri/Entitlements.macos.plist` for the microphone. The Mac version is `version` in `tauri.macos.conf.json`.
+  Release (0.1.8, 2026-12-28): build with `--target universal-apple-darwin --bundles app`; sign the app with
+  `codesign --options runtime --timestamp --entitlements`, using the identity in
+  `var/user-secrets/developer-id/signing.keychain-db` (password in `keychain.pass` beside it; codesign finds it only while
+  that keychain is in `security list-keychains`, so add it and put the list back after); make the dmg with `hdiutil` and sign it; `xcrun notarytool submit`
+  with the App Store Connect key, `xcrun stapler staple`, then the workspace's `tools/linode-local/upload-download.mjs`.
+  The certificate ends 2028-01-27. The first notarization took 24 minutes.
   The Mac app is named Clawpage in English, Spanish and Japanese and 一站 in Simplified and Traditional Chinese (`productName` in
   `tauri.macos.conf.json`, `src-tauri/macos/*.lproj/InfoPlist.strings`); the window title is
   read from the same localized name at start. Since 0.1.1 (versionCode 1001) Android shows Clawpage
