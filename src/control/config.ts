@@ -407,6 +407,13 @@ export function loadConfig(): {
    * `POST /v1/tts` endpoint. Without a URL the feature is absent.
    */
   speech: { url: string };
+  /**
+   * The voice studio (voiceStudio.ts): the host's voice model behind deploy/voice-studio/server.py.
+   * Only the listed accounts get it; without a URL there is none.
+   */
+  voiceStudioHost: { url: string; secretsFile: string; accounts: string[] };
+  /** This runtime's voice studio URL on the member gateway, when granted (VoiceStudioGateway). */
+  voiceStudio?: { url: string };
   /** This runtime's text-to-speech URL on the member gateway (TtsGateway). */
   tts?: { url: string };
   /** This runtime's URL for its account's Mac (phone, AI's Chrome, terminal) on the member gateway, when it linked a Mac (MacNativeGateway). */
@@ -739,6 +746,11 @@ export function loadConfig(): {
       accounts: parseList(envStr("PA_PRINTER_ACCOUNTS", "")),
     },
     speech: { url: envStr("PA_TTS_URL", "") },
+    voiceStudioHost: {
+      url: envStr("PA_VOICE_STUDIO_URL", "").replace(/\/+$/, ""),
+      secretsFile: envStr("PA_VOICE_STUDIO_SECRETS_FILE", path.join(os.homedir(), ".config", "aio-agent", "voice-studio.env")),
+      accounts: parseList(envStr("PA_VOICE_STUDIO_ACCOUNTS", "")),
+    },
     keyboardBridge: {
       url: envStr("PA_KEYBOARD_BRIDGE_URL", "").replace(/\/+$/, ""),
       secretsFile: envStr("PA_KEYBOARD_BRIDGE_SECRETS_FILE", path.join(os.homedir(), ".config", "aio-agent", "keyboard-bridge.env")),

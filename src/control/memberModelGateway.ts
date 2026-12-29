@@ -23,6 +23,7 @@ import type {HostTokenSource} from './codex/hostTokens.js';
 import type {ImageGateway} from './imageTool.js';
 import type {PrinterGateway} from './printer/gateway.js';
 import type {TtsGateway} from './ttsTool.js';
+import type {VoiceStudioGateway} from './voiceStudio.js';
 import type {OpsGateway} from './opsTool.js';
 import type {QuotaStatus} from '../common/usage.js';
 
@@ -112,7 +113,7 @@ export class MemberModelGateway {
   quota?:(userId:string)=>Promise<QuotaStatus|null>;
   /** Members' own API keys; without it only the platform's assignments are served. */
   own?:OwnModels;
-  constructor(private cfg:Config,private log:Logger,private share?:ShareStore,private decision?:DecisionGateway,private kb?:KbGateway,private schedule?:ScheduleGateway,private hostTokens?:Pick<HostTokenSource,'getTokens'|'invalidate'>,private image?:ImageGateway,private browser?:BrowserGateway,private ha?:HaGateway,private printer?:PrinterGateway,private macNative?:MacNativeGateway,private tts?:TtsGateway,private taskKb?:TaskKbGateway,private ios?:IosDeviceGateway,private envs?:EnvGateway,private ops?:OpsGateway){}
+  constructor(private cfg:Config,private log:Logger,private share?:ShareStore,private decision?:DecisionGateway,private kb?:KbGateway,private schedule?:ScheduleGateway,private hostTokens?:Pick<HostTokenSource,'getTokens'|'invalidate'>,private image?:ImageGateway,private browser?:BrowserGateway,private ha?:HaGateway,private printer?:PrinterGateway,private macNative?:MacNativeGateway,private tts?:TtsGateway,private taskKb?:TaskKbGateway,private ios?:IosDeviceGateway,private envs?:EnvGateway,private ops?:OpsGateway,private voice?:VoiceStudioGateway){}
   provision(cfg:Config):void {
     fs.mkdirSync(cfg.dataDir,{recursive:true,mode:0o700});
     const file=path.join(cfg.dataDir,'model-token');
@@ -132,6 +133,7 @@ export class MemberModelGateway {
     this.taskKb?.provision(cfg);
     this.image?.provision(cfg);
     this.tts?.provision(cfg);
+    this.voice?.provision(cfg);
     this.browser?.provision(cfg);
     this.envs?.decide(cfg);
     if(cfg.execEnvs){
@@ -177,6 +179,7 @@ export class MemberModelGateway {
       if(this.taskKb&&(req.url??'').startsWith('/task-kb/')){await this.taskKb.handle(req,res);return;}
       if(this.image&&(req.url??'').startsWith('/image/')){await this.image.handle(req,res);return;}
       if(this.tts&&(req.url??'').startsWith('/tts/')){await this.tts.handle(req,res);return;}
+      if(this.voice&&(req.url??'').startsWith('/voice/')){await this.voice.handle(req,res);return;}
       // The owner's alone: no member runtime is ever given a token for it.
       if(this.ops&&(req.url??'').startsWith('/ops/')){await this.ops.handle(req,res);return;}
       if(this.browser&&(req.url??'').startsWith('/browser/')){await this.browser.handle(req,res);return;}

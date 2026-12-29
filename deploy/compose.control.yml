@@ -28,6 +28,7 @@ services:
       PA_KB_MCP_SECRETS_FILE: /run/secrets/kb-mcp
       PA_HA_MCP_SECRETS_FILE: /run/secrets/ha-mcp
       PA_KEYBOARD_BRIDGE_SECRETS_FILE: /run/secrets/keyboard-bridge
+      PA_VOICE_STUDIO_SECRETS_FILE: /run/secrets/voice-studio
       PA_GOOGLE_SECRETS_FILE: /run/secrets/google-oauth
       PA_GOOGLE_MAPS_SECRETS_FILE: /run/secrets/google-maps
       PA_OPENAI_SECRETS_FILE: /run/secrets/openai
@@ -42,7 +43,7 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     # Nodes can be remote; the control layer checks their protocol and readiness itself.
-    secrets: [sandbox-node, claude-code, jev, kb-mcp, ha-mcp, keyboard-bridge, google-oauth, google-maps, openai, resend, files]
+    secrets: [sandbox-node, claude-code, jev, kb-mcp, ha-mcp, keyboard-bridge, voice-studio, google-oauth, google-maps, openai, resend, files]
     networks: [aio]
 networks:
   aio:
@@ -64,6 +65,8 @@ secrets:
     file: ${AIO_SECRET_HA_MCP:-/dev/null}
   keyboard-bridge:
     file: ${AIO_SECRET_KEYBOARD_BRIDGE:-/dev/null}
+  voice-studio:
+    file: ${AIO_SECRET_VOICE_STUDIO:-/dev/null}
   google-oauth:
     file: ${AIO_SECRET_GOOGLE_OAUTH:-/dev/null}
   google-maps:

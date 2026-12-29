@@ -75,6 +75,8 @@ export function memberConfig(base: Config, userId: string, port: number, model: 
     image:undefined,
     // Nor its text to speech, likewise.
     tts:undefined,
+    // Nor its voice studio: the gateway grants a listed account its own.
+    voiceStudio:undefined,
     // Nor its page sharing and decision addresses: the gateway gives every member its own.
     share:undefined,decision:undefined,
     // Nor its devices (aio_env): the gateway gives an account with the execution environments its own. Without

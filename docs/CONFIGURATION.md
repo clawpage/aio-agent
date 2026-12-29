@@ -118,6 +118,10 @@
 | `PA_APNS_TOPIC` | `ai.clawpage.agent` | iOS App 的 bundle id |
 | `PA_ASR_URL` | 空 | 语音输入的识别服务；为空则不显示麦克风按钮 |
 | `PA_TTS_URL` | 空 | 朗读工具 `aio_tts` 的语音服务（`POST` JSON `{text, speaker, language}`、回 WAV 的地址，如 Qwen3-TTS 引擎的 `/v1/tts`）；为空则不提供 |
+| `PA_VOICE_STUDIO_URL` | 空 | 配音工作室 `aio_voice` 的模型服务（`deploy/voice-studio/server.py`）地址，compose 用 `http://host.docker.internal:4905`；为空则不提供 |
+| `PA_VOICE_STUDIO_ACCOUNTS` | 空 | 获准使用配音工作室的用户名（owner 也需列出） |
+| `PA_VOICE_STUDIO_SECRETS_FILE` | `~/.config/aio-agent/voice-studio.env` | `VOICE_STUDIO_TOKEN`；控制面与模型服务共用（compose：`AIO_SECRET_VOICE_STUDIO`） |
+| `PA_VOICE_STUDIO` | 空 | `var/runtime.env` 中设为 `1` 时 `bin/serve` 同时运行模型服务（宿主进程，端口 `PA_VOICE_STUDIO_PORT`，默认 4905） |
 | `PA_GOOGLE_MAPS_SECRETS_FILE` | 空 | `PA_GOOGLE_MAPS_API_KEY`（环境变量优先；Google Maps Platform key，只需开通 Maps Static API 与 Geocoding API，建议限制为这两项）；缺失则地图卡片用 OpenStreetMap |
 | `PA_OPENAI_SECRETS_FILE` | 空 | `PA_OPENAI_API_KEY`（环境变量优先；OpenAI API key，只用于出 GIF 动图：ChatGPT 登录的出图接口不开放 GIF，动图改走公开 Images API `gpt-image-2.6-sunburst`，按次计费）；缺失则要 GIF 时如实说不可用 |
 | `PA_JEV_SECRETS_FILE` | `~/.config/aio-agent/jev.env` | `TYPESAFE_API_KEY`（环境变量优先）；缺失则不提供 Jev |

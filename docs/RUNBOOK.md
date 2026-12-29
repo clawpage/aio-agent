@@ -222,6 +222,17 @@ curl -s -H "authorization: Bearer $T" http://127.0.0.1:4904/status    # {"truste
 - 实测（2026-10-21，经局域网）：4 秒音频 6.6 秒、27 秒音频 39 秒，RTF 约 1.45；用 X-ASR 回听，中英混读、小数、百分号都读对。
 - 服务监听所有网卡、没有鉴权（同 `:4910`），只在家庭网络与 tailnet 内可达；沙箱不直接调用它。
 
+### 配音工作室（aio_voice）
+
+只给名单内账号的高质量语音（`docs/FEATURES.md`「配音工作室」）：Qwen3-TTS 1.7B（VoiceDesign 与 Base，8 位量化），跑在这台 Mac 的 GPU 上，由 `bin/serve` 看护 `deploy/voice-studio/server.py`（127.0.0.1:4905）。
+
+- 安装：`deploy/voice-studio/setup.sh`（装进 `var/voice-studio`，约 6.5 GB：两个模型 6.2 GB 加 Python 包；生成 `~/.config/aio-agent/voice-studio.env`）。
+- 启用：`var/runtime.env` 加 `PA_VOICE_STUDIO=1` 并重启 `bin/serve`；`var/deploy/aio.env` 加 `AIO_SECRET_VOICE_STUDIO=<上面的 env 文件>`；
+  `var/deploy/control.env` 加 `PA_VOICE_STUDIO_URL=http://host.docker.internal:4905` 与 `PA_VOICE_STUDIO_ACCOUNTS=owner,cr`，刷新控制面。
+- 看状态：`var/logs/personal-agent-voice.log`（`model loaded`、`speech made`、`model unloaded`，不含文本）；控制面 `docker logs aio-control-1 2>&1 | grep voice-studio`。
+- 占用：说话时约 4 至 7 GB 内存（同时只载入一个模型），闲置 5 分钟释放；空转只有一个小的 Python 进程。
+- 停用（回退）：删去 `PA_VOICE_STUDIO_URL` 并刷新控制面，两个账号即回到 `aio_tts`；存过的音色留在账号数据目录里。
+
 ## 4. 账号与凭据
 
 创建受信任普通成员（构建后，使用同一生产环境配置）：

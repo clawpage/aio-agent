@@ -33,6 +33,7 @@ import {SharedKbMaintainer} from "./taskKb/sharedMaintainer.js";
 import { ImageGateway, sandboxImageFiles } from "./imageTool.js";
 import { PrinterGateway, sandboxPrintFiles } from "./printer/gateway.js";
 import { TtsGateway, sandboxSpeechFiles } from "./ttsTool.js";
+import { VoiceStudioGateway, sandboxVoiceFiles } from "./voiceStudio.js";
 import { OpsGateway } from "./opsTool.js";
 import {UserRuntimes} from "./tenants.js";
 import { loadConfig, ensureDataDirs, type Config } from "./config.js";
@@ -648,6 +649,11 @@ async function main(): Promise<void> {
     workspace:ctx.cfg.sandbox.containerWorkspaceDir,
     filesFor:async id=>sandboxSpeechFiles(id===ctx.cfg.runtimeUserId?ctx:await ctx.runtimeForUser!(id))}):undefined;
   tts?.provision(ctx.cfg);
+  // The voice studio, for the accounts the owner lists.
+  const voice=new VoiceStudioGateway({port:ctx.cfg.memberModelPort??4902,log:ctx.log,studioUrl:ctx.cfg.voiceStudioHost.url,secretsFile:ctx.cfg.voiceStudioHost.secretsFile,asrUrl:ctx.cfg.asrUrl,
+    accounts:ctx.cfg.voiceStudioHost.accounts,workspace:ctx.cfg.sandbox.containerWorkspaceDir,usernameOf:id=>account("SELECT username AS v FROM owners WHERE id=?",id),
+    filesFor:async id=>sandboxVoiceFiles(id===ctx.cfg.runtimeUserId?ctx:await ctx.runtimeForUser!(id))});
+  voice.provision(ctx.cfg);
   const browserGateway=new BrowserGateway({port:ctx.cfg.memberModelPort??4902,log:ctx.log,
     readyFor:async id=>{
       const runtime=id===ctx.cfg.runtimeUserId?ctx:await ctx.runtimeForUser!(id);
@@ -655,7 +661,7 @@ async function main(): Promise<void> {
       await runtime.browser.withCall("call",()=>undefined);
     }});
   browserGateway.provision(ctx.cfg);
-  const modelGateway=new MemberModelGateway(ctx.cfg,ctx.log,ctx.share,decision,kb,schedule,ctx.hostTokens,image,browserGateway,ha,printer,macNative,tts,taskKb,ios,envs,ops);
+  const modelGateway=new MemberModelGateway(ctx.cfg,ctx.log,ctx.share,decision,kb,schedule,ctx.hostTokens,image,browserGateway,ha,printer,macNative,tts,taskKb,ios,envs,ops,voice);
   // Phone notifications: one key pair and one subscription store for every account.
   ctx.push=new PushService({db:ctx.db,log:ctx.log,keyFile:path.join(ctx.cfg.dataDir,"vapid.json"),subject:`https://${ctx.cfg.primaryHost}`,apns:loadApns(ctx.cfg.apns)});
   const ownerNotifications=startTaskNotifications(ctx,ctx.push);
