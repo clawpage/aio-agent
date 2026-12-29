@@ -3,7 +3,7 @@ import { api } from "../api";
 import type { DeviceLink } from "../types";
 import { locale, t } from "../i18n";
 import { EmptyState, ListSkeleton, LoadError } from "./Page";
-import { hasDeviceLink, linkThisMac, listenDeviceLink, unlinkThisMac, type NativeLink } from "../deviceLink";
+import { hasDeviceLink, keepMacUnlinked, linkThisMac, listenDeviceLink, unlinkThisMac, type NativeLink } from "../deviceLink";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale);
 
@@ -38,6 +38,7 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
     setError(null);
     try {
       const created = await api.createDeviceLink(native?.name ?? "");
+      keepMacUnlinked(false);
       linkThisMac(created.token, created.link.id);
       await load();
     } catch (err) {
@@ -51,7 +52,7 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
     setError(null);
     try {
       await api.deleteDeviceLink(id);
-      if (id === native?.linkId) unlinkThisMac();
+      if (id === native?.linkId) { keepMacUnlinked(true); unlinkThisMac(); }
       await load();
       onChange?.();
     } catch (err) {

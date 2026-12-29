@@ -46,16 +46,38 @@ export function unlinkThisMac(): void {
   bridge()?.postMessage(JSON.stringify({ type: "unlink" }));
 }
 
+/** The person removed this Mac: it stays unlinked until they link it themselves. */
+const UNLINKED_KEY = "aio.mac.unlinked";
+export function keepMacUnlinked(unlinked: boolean): void {
+  try { if (unlinked) localStorage.setItem(UNLINKED_KEY, "1"); else localStorage.removeItem(UNLINKED_KEY); } catch { /* not kept */ }
+}
+function macKeptUnlinked(): boolean {
+  try { return localStorage.getItem(UNLINKED_KEY) !== null; } catch { return true; }
+}
+
+/** From asking for a link until the app reports one: an older "off" still on its way must not make a second. */
+let linking = false;
+
 /**
- * Unlink this Mac when the link it holds is not among the signed-in account's: whoever linked it
- * before would keep reaching its phones, the AI's Chrome and its terminal. Nothing is dropped when
- * the account's links cannot be read.
+ * The Mac this app runs on belongs to the signed-in account. A link that is not among the account's
+ * is dropped: whoever linked it before would keep reaching its phones, the AI's Chrome and its
+ * terminal; nothing is dropped when the account's links cannot be read. A Mac with no link gets one,
+ * unless the person removed it here or elsewhere. Its terminal stays off until switched on.
  */
-export function dropForeignMacLink(ownLinks: () => Promise<string[]>): (() => void) | undefined {
+export function syncMacLink(ownLinks: () => Promise<string[]>, create: (name: string) => Promise<{ token: string; id: string }>): (() => void) | undefined {
   if (!hasDeviceLink()) return undefined;
   let checked: string | undefined, over = false;
-  const stop = listenDeviceLink(({ linkId }) => {
-    if (!linkId || linkId === checked) return;
+  const stop = listenDeviceLink(({ state, linkId, name }) => {
+    if (state === "revoked") keepMacUnlinked(true);
+    if (!linkId) {
+      if (state !== "off" || linking || macKeptUnlinked()) return;
+      linking = true;
+      // Handed over even if the account signed out meanwhile: the next one to sign in drops it.
+      void create(name ?? "").then(({ token, id }) => linkThisMac(token, id), () => { linking = false; });
+      return;
+    }
+    linking = false;
+    if (linkId === checked) return;
     checked = linkId;
     void ownLinks().then((ids) => { if (!over && !ids.includes(linkId)) unlinkThisMac(); }, () => { checked = undefined; });
   });

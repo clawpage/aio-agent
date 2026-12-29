@@ -1050,7 +1050,7 @@ Jev（TypeSafe System One）根据状态和选项返回选择、各选项概率�
 Android 手机用 USB 接在装了 Mac App 的 Mac 上，由 App 运行的 `bin/phone-bridge.mjs`（只监听 loopback、要 App 给的桥接令牌）提供，
 交给连接这台 Mac 的账号（owner 与成员相同）。控制面宿主不再直接接手机。
 
-- **连接**：工作区「手机」里（在 Mac App 中打开）点「连接这台 Mac」。控制面为该账号签发设备令牌
+- **连接**：在 Mac App 里登录就自动连接这台 Mac（`syncMacLink`，`src/ui/src/deviceLink.ts`）；在「手机」里移除过的 Mac 不再自动连，要再用就在工作区「手机」里点「连接这台 Mac」。终端不随连接打开。控制面为该账号签发设备令牌
   （`POST /api/device-links`，只返回一次，库里只存哈希），App 把它存在只有本机用户能读的文件里（`~/Library/Application Support/ai.clawpage.agent/device-link.json`，0600），
   首次使用时把手机组件装进同一目录（Node.js、mobile-mcp 与 ws 按 App 内锁文件 `npm ci`、scrcpy、adb；都是固定版本并校验 SHA-256，Mac 上已有 adb 就直接用），
   然后运行桥接。桥接主动连到 `wss://<主站>/api/device-link/connect`（`bin/device-link-client.mjs`），控制面把该账号的工具调用、状态、截图和实时画面经这条连接发给它；

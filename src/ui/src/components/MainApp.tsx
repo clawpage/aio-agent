@@ -27,7 +27,7 @@ import {taskStatusLabels,taskStatusTone,type TaskFeed} from '../taskStatus';
 import { isSandboxLink } from "../sandboxLink";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { syncDeviceToolsAccount } from "../deviceTools";
-import { dropForeignMacLink } from "../deviceLink";
+import { syncMacLink } from "../deviceLink";
 import { attention } from "../attention";
 import { locale, localeChosen, localeSynced, markLocaleSynced, t } from "../i18n";
 import { reportCampaign, track, trackOpen } from "../analytics";
@@ -262,8 +262,9 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     useEffect(() => { const kept = savedConsole(); if (kept) enter(kept); void check(); }, [check, enter]);
     // The iPhone and Android apps give their abilities only to the account signed in here (deviceTools.ts).
     useEffect(() => { if (auth !== null && answered) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
-    // Likewise the Mac app, which does not know accounts: a link another account left on this Mac ends.
-    useEffect(() => auth && answered ? dropForeignMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id)) : undefined, [auth, answered, username]);
+    // Likewise the Mac app, which does not know accounts: a link another account left on this Mac ends, and a Mac without one is linked.
+    useEffect(() => auth && answered ? syncMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id),
+        async (name) => { const { link, token } = await api.createDeviceLink(name); return { token, id: link.id }; }) : undefined, [auth, answered, username]);
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     useEffect(() => {
         if (!auth)

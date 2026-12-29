@@ -52,16 +52,18 @@ test("in a browser the Phone app lists the account's Macs but cannot link itself
   expect(calls).toContain("DELETE /api/device-links/dlink_1");
 });
 
-test("inside the Mac app, the Phone app links this Mac: the token goes to the app, its state shows", async ({ page }, info) => {
+test("inside the Mac app, signing in links this Mac by itself: the token goes to the app, its state shows; once removed it waits for the button", async ({ page }, info) => {
   // The app's message handler: records what the console asks, answers with its state.
   await page.addInitScript(() => {
     const sent: unknown[] = [];
     (window as unknown as { __sent: unknown[] }).__sent = sent;
-    const emit = (detail: unknown) => window.dispatchEvent(new CustomEvent("aio-device-link", { detail }));
+    // Like the app, it answers with the link it holds.
+    let held: string | undefined;
+    const emit = (detail: { state: string; linkId?: string; name: string; detail?: string }) => { held = detail.linkId; window.dispatchEvent(new CustomEvent("aio-device-link", { detail })); };
     (window as unknown as { webkit: unknown }).webkit = { messageHandlers: { aioDeviceLink: { postMessage(raw: string) {
       const message = JSON.parse(raw) as { type: string; linkId?: string };
       sent.push(message);
-      if (message.type === "status") setTimeout(() => emit({ state: "off", name: "Mengxiao's MacBook Pro" }));
+      if (message.type === "status") setTimeout(() => emit({ state: held ? "online" : "off", linkId: held, name: "Mengxiao's MacBook Pro" }));
       if (message.type === "link") {
         setTimeout(() => emit({ state: "preparing", linkId: message.linkId, name: "Mengxiao's MacBook Pro", detail: "Node.js" }));
         setTimeout(() => emit({ state: "online", linkId: message.linkId, name: "Mengxiao's MacBook Pro" }), 300);
@@ -74,7 +76,6 @@ test("inside the Mac app, the Phone app links this Mac: the token goes to the ap
   await openPhoneApp(page, info.project.name.startsWith("mobile"));
   const card = page.getByRole("region", { name: "Mac 上的手机和浏览器" });
   await expect(card).toContainText("把用数据线接在这台 Mac 上的 Android 手机，以及这台 Mac 上的 Chrome，交给 AI 操作");
-  await card.getByRole("button", { name: "连接这台 Mac", exact: true }).click();
   await expect(card).toContainText("Mengxiao's MacBook Pro （这台 Mac）");
   await expect(card.getByRole("status")).toContainText("在线");
   await expect(card).toContainText("打开 USB 调试");
@@ -95,6 +96,14 @@ test("inside the Mac app, the Phone app links this Mac: the token goes to the ap
   await card.getByRole("button", { name: "移除" }).click();
   await expect(card.getByRole("button", { name: "连接这台 Mac", exact: true })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __sent: Array<{ type: string }> }).__sent.at(-1))).toEqual({ type: "unlink" });
+  // Opening the console again does not link it back; the button does.
+  await page.reload();
+  await openWorkspace(page);
+  await page.getByRole("tablist", { name: "应用" }).getByRole("tab", { name: "手机" }).click();
+  await expect(card.getByRole("button", { name: "连接这台 Mac", exact: true })).toBeVisible();
+  expect(calls.filter((c) => c.startsWith("POST"))).toHaveLength(1);
+  await card.getByRole("button", { name: "连接这台 Mac", exact: true }).click();
+  await expect(card.getByRole("status")).toContainText("在线");
 });
 
 test("with a phone the Phone app shows its screen, and the Macs one tap away", async ({ page }, info) => {
