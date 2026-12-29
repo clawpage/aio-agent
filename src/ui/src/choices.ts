@@ -9,7 +9,7 @@ import { parseForm, type FormSpec } from "../../common/form";
  *   ```
  *
  * (a JSON list, or one answer per line). Tapping one sends it back as the reply.
- * A block that does not hold 2–6 short answers stays an ordinary code block.
+ * A block that does not hold 1–6 short answers (one is a go-ahead such as "send it") stays an ordinary code block.
  */
 export type ChoicePart = { kind: "text"; text: string } | { kind: "choices"; options: string[] };
 
@@ -35,7 +35,7 @@ export function parseChoices(body: string): string[] | null {
     if (!seen.has(text)) options.push(text);
     seen.add(text);
   }
-  return options.length >= 2 && options.length <= 6 ? options : null;
+  return options.length >= 1 && options.length <= 6 ? options : null;
 }
 
 /** Split text into prose and answer lists, in order. */

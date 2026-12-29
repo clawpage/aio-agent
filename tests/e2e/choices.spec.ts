@@ -44,6 +44,19 @@ test("a question with answers: tap one and it goes back to that task, the draft 
   await expect(page.locator(".msg.user").filter({ hasText: "Enfamil（美赞臣）" })).toBeVisible();
 });
 
+test("a finished reply with one answer (a go-ahead) offers it to tap, not as code", async ({ page }, info) => {
+  const { bodies } = await setup(page, [base("draft", { status: "completed", result: "Hi Alex,\n\nThank you!\n\n```choices\n[\"直接发送\"]\n```", completedAt: 2000 })]);
+  const report = page.locator(".task-report").filter({ hasText: "Hi Alex," });
+  const send = report.getByRole("group", { name: "可选回答" }).getByRole("button", { name: "直接发送" });
+  await expect(send).toBeVisible({ timeout: 60_000 });
+  await expect(report.locator("pre")).toHaveCount(0);
+  await report.screenshot({ path: `var/.playwright-artifacts/one-choice-${info.project.name}.png` });
+  await send.click();
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0]).toMatchObject({ text: "直接发送", relatedTaskId: "draft" });
+  await expect(send).toHaveAttribute("aria-pressed", "true");
+});
+
 test("a finished reply that ends with answers: tap one, and once answered they close with the pick checked", async ({ page }) => {
   const result = "两家都有 Enfamil 水奶。你要哪种规格？\n\n```choices\n[\"32 盎司 6 瓶装\", \"2 盎司 48 瓶装\", \"两种都算一下单价\"]\n```";
   const rows = [base("done", { status: "completed", result, completedAt: 2000 })];
