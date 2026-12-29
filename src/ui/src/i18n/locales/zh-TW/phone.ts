@@ -69,7 +69,7 @@ export const phone: typeof zh = {
     entryThis: (text: string) => `這台 Mac：${text}`,
     entryWeb: (online: number, all: number) => `${online} 台在線，共 ${all} 台`,
     uses: { browser: "瀏覽器", shell: "終端機", and: "、", ready: (what: string) => `AI 可以使用它：${what}`, none: "已連線，但 AI 還用不了它：沒裝 Google Chrome，終端機也沒開啟" },
-    preparingHint: "第一次要下載約 100 MB，網路慢時會久一些。請保持 App 開啟，下載完會自動連上。",
+    preparingHint: "第一次要下載約 60 MB，網路慢時會久一些。請保持 App 開啟，下載完會自動連上；中斷後會接著下。",
     errorHint: "App 會自動重試。一直不行時，請檢查這台 Mac 的網路，或把上面這行傳給我們。",
     remove: "移除",
     empty: "還沒有連線過 Mac。",

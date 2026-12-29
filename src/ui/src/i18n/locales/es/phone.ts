@@ -25,7 +25,7 @@ export const phone: typeof zh = {
     entryThis: (text: string) => `Este Mac: ${text}`,
     entryWeb: (online: number, all: number) => `${online} de ${all} en línea`,
     uses: { browser: "navegador", shell: "terminal", and: ", ", ready: (what: string) => `La IA puede usarlo: ${what}`, none: "Conectado, pero la IA aún no puede usarlo: Google Chrome no está instalado y el terminal está desactivado" },
-    preparingHint: "La primera vez descarga unos 100 MB y tarda más con una red lenta. Deja la app abierta; se conectará sola al terminar.",
+    preparingHint: "La primera vez descarga unos 60 MB y tarda más con una red lenta. Deja la app abierta; se conectará sola al terminar, y una descarga interrumpida sigue donde se quedó.",
     errorHint: "La app lo reintenta sola. Si sigue fallando, revisa la red de este Mac o envíanos la línea de arriba.",
     remove: "Quitar",
     empty: "Aún no hay ningún Mac vinculado.",

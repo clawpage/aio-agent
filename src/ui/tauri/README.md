@@ -130,7 +130,7 @@ requests, and the wait was the check with the sandbox, which any cache has to ma
   build (Apple silicon and Intel, macOS 13.5 or later because of the phone runtime's Node.js). The certificate can
   only be made by the Apple account's holder; its key is in `var/user-secrets/developer-id/`. The hardened runtime
   needs `src-tauri/Entitlements.macos.plist` for the microphone. The Mac version is `version` in `tauri.macos.conf.json`.
-  Release (0.1.8, 2026-12-28): build with `--target universal-apple-darwin --bundles app`; sign the app with
+  Release (0.1.9, 2026-12-28): build with `--target universal-apple-darwin --bundles app`; sign the app with
   `codesign --options runtime --timestamp --entitlements`, using the identity in
   `var/user-secrets/developer-id/signing.keychain-db` (password in `keychain.pass` beside it; codesign finds it only while
   that keychain is in `security list-keychains`, so add it and put the list back after); make the dmg with `hdiutil` and sign it; `xcrun notarytool submit`
@@ -145,9 +145,11 @@ requests, and the wait was the check with the sandbox, which any cache has to ma
   signed-in account (`src-tauri/src/phone_link.rs`). The console posts JSON strings to the
   `aioDeviceLink` message handler (`status`, `link` with the device token, `unlink`) and gets
   `aio-device-link` events back. On first use `phone/install.sh` fills
-  `~/Library/Application Support/ai.clawpage.agent/phone/` (about 300 MB: pinned Node.js,
-  mobile-mcp and ws from `phone/package-lock.json`, scrcpy, and Google's platform-tools unless the
-  Mac already has adb); the bridge (`bin/phone-bridge.mjs`, bundled as a resource with every `bin/` module it
+  `~/Library/Application Support/ai.clawpage.agent/phone/` (about 300 MB from a 60 MB download: pinned Node.js,
+  mobile-mcp and ws from `phone/package-lock.json`; an interrupted download goes on from where it stopped, a slow or
+  blocked source gives way to a mirror in China, everything is checked against its pinned hash, and the percentage is
+  the `detail` of the `preparing` state). scrcpy, and Google's platform-tools unless the Mac already has adb, follow once
+  the bridge runs (`install.sh … phone`), so the Mac is not kept waiting for what only a phone needs; the bridge (`bin/phone-bridge.mjs`, bundled as a resource with every `bin/` module it
   imports, which `tests/integration/mac-env.test.ts` checks) then dials
   `wss://agent.clawpage.ai/api/device-link/connect` and runs while the app is open. The token is in
   `device-link.json` beside it (0600), not the Keychain: an ad-hoc signed build would re-prompt for

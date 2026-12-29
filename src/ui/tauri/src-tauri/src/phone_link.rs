@@ -168,6 +168,7 @@ impl PhoneLink {
     /// Install if needed, run the bridge, and run it again after it ends, until stopped.
     fn supervise(&self, generation: u64) {
         let mut backoff = 5;
+        let mut phone = false;
         while self.current(generation) {
             let Some(stored) = self.inner.lock().unwrap().stored.clone() else { return };
             let paths = match self.install(generation) {
@@ -180,6 +181,15 @@ impl PhoneLink {
             };
             if !self.current(generation) {
                 return;
+            }
+            // adb and scrcpy are only for a phone on USB: the Mac itself does not wait for them.
+            if !std::mem::replace(&mut phone, true) {
+                let link = self.clone();
+                std::thread::spawn(move || {
+                    while link.current(generation) && !link.install_phone() {
+                        link.sleep(generation, 300);
+                    }
+                });
             }
             self.set("starting", None);
             match self.run_bridge(generation, &stored, &paths) {
@@ -213,13 +223,22 @@ impl PhoneLink {
         }
     }
 
-    fn install(&self, generation: u64) -> Result<Paths, String> {
+    fn installer(&self) -> Result<Command, String> {
         let resources = self.app.path().resource_dir().map_err(|e| e.to_string())?.join("phone");
         let runtime = self.runtime_dir().ok_or("no data directory")?;
-        let mut child = Command::new("/bin/sh")
-            .arg(resources.join("install.sh"))
-            .arg(&runtime)
-            .arg(&resources)
+        let mut command = Command::new("/bin/sh");
+        command.arg(resources.join("install.sh")).arg(&runtime).arg(&resources);
+        Ok(command)
+    }
+
+    /// What a phone needs besides the bridge; false to try again later.
+    fn install_phone(&self) -> bool {
+        self.installer().is_ok_and(|mut c| c.arg("phone").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success()))
+    }
+
+    fn install(&self, generation: u64) -> Result<Paths, String> {
+        let mut child = self
+            .installer()?
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()

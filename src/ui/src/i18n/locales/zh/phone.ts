@@ -68,7 +68,7 @@ export const phone = {
     entryThis: (text: string) => `这台 Mac：${text}`,
     entryWeb: (online: number, all: number) => `${online} 台在线，共 ${all} 台`,
     uses: { browser: "浏览器", shell: "终端", and: "、", ready: (what: string) => `AI 可以使用它：${what}`, none: "已连接，但 AI 还用不了它：没装 Google Chrome，终端也没打开" },
-    preparingHint: "第一次要下载约 100 MB，网络慢时会久一些。请保持 App 打开，下载完会自动连上。",
+    preparingHint: "第一次要下载约 60 MB，网络慢时会久一些。请保持 App 打开，下载完会自动连上；中断后会接着下。",
     errorHint: "App 会自动重试。一直不行时，请检查这台 Mac 的网络，或把上面这行发给我们。",
     remove: "移除",
     empty: "还没有连接过 Mac。",

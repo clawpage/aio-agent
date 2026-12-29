@@ -70,7 +70,7 @@ export const phone: typeof zh = {
     entryThis: (text: string) => `この Mac：${text}`,
     entryWeb: (online: number, all: number) => `${all} 台中 ${online} 台がオンライン`,
     uses: { browser: "ブラウザ", shell: "ターミナル", and: "、", ready: (what: string) => `AI が使えます：${what}`, none: "接続済みですが、AI はまだ使えません。Google Chrome がなく、ターミナルもオフです" },
-    preparingHint: "初回は約 100 MB をダウンロードするため、遅いネットワークでは時間がかかります。アプリを開いたままにしてください。完了すると自動でつながります。",
+    preparingHint: "初回は約 60 MB をダウンロードするため、遅いネットワークでは時間がかかります。アプリを開いたままにしてください。完了すると自動でつながり、中断しても続きから再開します。",
     errorHint: "アプリが自動で再試行します。続く場合は、この Mac のネットワークを確認するか、上の行を送ってください。",
     remove: "削除",
     empty: "連携した Mac はまだありません。",

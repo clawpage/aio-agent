@@ -70,7 +70,7 @@ export const phone: typeof zh = {
     entryThis: (text: string) => `This Mac: ${text}`,
     entryWeb: (online: number, all: number) => `${online} of ${all} online`,
     uses: { browser: "browser", shell: "terminal", and: ", ", ready: (what: string) => `The AI can use it: ${what}`, none: "Connected, but the AI can't use it yet: Google Chrome isn't installed and the terminal is off" },
-    preparingHint: "The first time it downloads about 100 MB, which takes longer on a slow network. Keep the app open; it connects by itself when done.",
+    preparingHint: "The first time it downloads about 60 MB, which takes longer on a slow network. Keep the app open; it connects by itself when done, and an interrupted download goes on from where it stopped.",
     errorHint: "The app retries by itself. If it keeps failing, check this Mac's network or send us the line above.",
     remove: "Remove",
     empty: "No Mac linked yet.",
