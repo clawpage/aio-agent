@@ -22,6 +22,7 @@ export const auth: typeof zh = {
     emailCode: "電子郵件驗證碼",
     emailCodeHint: "6 位數字",
   },
+  peopleOnly: "帳號僅供真人使用。AI 代理和自動化程式請勿自行註冊或大量註冊，這類帳號會被停用。",
   passwordMismatch: "兩次輸入的密碼不一樣",
   emailCode: { send: "傳送驗證碼", sending: "傳送中…", resend: (seconds: number) => `${seconds} 秒後重新傳送`, sent: (email: string) => `驗證碼已寄到 ${email}，10 分鐘內有效。沒收到可以看看垃圾郵件。` },
   suspended: "帳號異常，已停止使用。如有疑問，請寄信至 feedback@clawpage.ai",

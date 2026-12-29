@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { startHarness, login, type TestHarness } from "../helpers/harness.js";
 import { createMember } from "../../src/control/auth/owner.js";
+import { suspensionKey } from "../../src/control/auth/suspension.js";
 import { ACTIVE_WINDOW_MS, OPEN_REGISTRATION_LIMIT, activeAccounts, registrationRequiresInvite } from "../../src/control/auth/invites.js";
 
 let h: TestHarness;
@@ -171,4 +173,17 @@ it("counts only the accounts active in the last 30 days toward the limit", () =>
   expect(registrationRequiresInvite(db, now)).toBe(true);
   // A month later nobody has been back: the places are free again.
   expect(registrationRequiresInvite(db, now + ACTIVE_WINDOW_MS + 60_000)).toBe(false);
+});
+
+it("asks automated programs not to register, and a suspended account gives its place back", async () => {
+  const session = (await (await h.request("/api/auth/session")).json()) as { automationNotice?: string };
+  expect(session.automationNotice).toMatch(/do not create accounts/);
+  expect(((await (await register({ email: "bad", password: "long-enough-pass" })).json()) as { automationNotice?: string }).automationNotice).toBe(session.automationNotice);
+  // The page, robots.txt and llms.txt say the same.
+  for (const file of ["index.html", "public/robots.txt", "public/llms.txt"]) expect(readFileSync(`src/ui/${file}`, "utf8")).toContain(session.automationNotice);
+  const before = activeAccounts(h.ctx.db);
+  const { id } = h.ctx.db.prepare("SELECT id FROM owners WHERE username='alice'").get() as { id: string };
+  h.ctx.db.prepare("INSERT INTO meta(key,value) VALUES(?,?)").run(suspensionKey(id), "1");
+  expect(activeAccounts(h.ctx.db)).toBe(before - 1);
+  h.ctx.db.prepare("DELETE FROM meta WHERE key=?").run(suspensionKey(id));
 });

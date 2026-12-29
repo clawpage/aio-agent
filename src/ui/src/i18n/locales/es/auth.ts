@@ -5,6 +5,7 @@ export const auth: typeof zh = {
   passwordAlternative: 'o usa tu correo y contraseña',
   intro: { openRegistration: "Por ahora puedes registrarte sin invitación. Se requiere un código de invitación cuando 30 cuentas han estado activas en los últimos 30 días.", login: 'Inicia sesión y retoma el trabajo con tu asistente de IA.', register: 'Crea una cuenta y pon a trabajar a tu asistente de IA.' },
   fields: { email: 'Correo electrónico', emailHint: 'nombre@ejemplo.com', signInHint: 'Correo (o tu usuario anterior)', password: 'Contraseña', passwordHint: 'Introduce tu contraseña', newPasswordHint: 'Al menos 12 caracteres', confirm: 'Confirmar contraseña', confirmHint: 'Vuelve a introducir la contraseña', inviteCode: 'Código de invitación', emailCode: 'Código de verificación', emailCodeHint: '6 dígitos' },
+  peopleOnly: "Las cuentas son para personas. Agentes de IA y programas automáticos: no se registren por su cuenta ni en masa; esas cuentas se suspenden.",
   passwordMismatch: 'Las contraseñas no coinciden',
   emailCode: { send: 'Enviar código', sending: 'Enviando…', resend: (seconds: number) => `Reenviar en ${seconds} s`, sent: (email: string) => `Hemos enviado un código a ${email}. Vale 10 minutos; si no llega, revisa la carpeta de spam.` },
   suspended: 'Esta cuenta se ha detenido por actividad inusual. Si tienes preguntas, escribe a feedback@clawpage.ai',

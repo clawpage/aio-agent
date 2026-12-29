@@ -53,6 +53,7 @@ export const http: typeof zh = {
     codeSubject: (code: string) => `一站驗證碼：${code}`,
     codeIntro: "你正在註冊一站，電子郵件驗證碼是：",
     codeValid: (minutes: number) => `驗證碼 ${minutes} 分鐘內有效，只能使用一次。`,
+    peopleOnly: "驗證碼只供註冊者本人使用。AI 代理和自動化程式請勿用它自行註冊或大量註冊。",
     ignore: "如果不是你本人操作，忽略這封郵件即可。",
     takenSubject: "一站：這個電子郵件已有帳號",
     takenBody: "有人用這個電子郵件申請註冊一站，但它已經有帳號了，不需要再註冊。",

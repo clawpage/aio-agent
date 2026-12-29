@@ -22,6 +22,7 @@ export const auth = {
     emailCode: "邮箱验证码",
     emailCodeHint: "6 位数字",
   },
+  peopleOnly: "账号仅供真人使用。AI 代理和自动化程序请勿自行注册或批量注册，这类账号会被停用。",
   passwordMismatch: "两次输入的密码不一样",
   /** The code emailed before a password registration, when the deployment sends one. */
   emailCode: { send: "发送验证码", sending: "发送中…", resend: (seconds: number) => `${seconds} 秒后重发`, sent: (email: string) => `验证码已发到 ${email}，10 分钟内有效。没收到可以看看垃圾邮件。` },

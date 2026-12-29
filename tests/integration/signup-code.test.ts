@@ -60,7 +60,7 @@ it("emails a 6-digit code in the console's language, keeps only its hash, and re
   const ip = from();
   const sent = await sendCode("Carol@Example.com", ip);
   expect(sent.status).toBe(200);
-  expect(await sent.json()).toEqual({ ok: true, retryAfter: 60 });
+  expect(await sent.json()).toMatchObject({ ok: true, retryAfter: 60 });
   const mail = mailer.sent.at(-1)!;
   const code = lastCode();
   expect(mail).toMatchObject({ from: "一站 <noreply@clawpage.ai>", to: "carol@example.com", subject: `一站验证码：${code}` });
@@ -183,7 +183,7 @@ it("answers a registered email exactly like a new one, and mails it a notice ins
   }
   // An old account's hidden placeholder is answered the same and gets no email at all.
   const placeholder = await sendCode("legacy@clawpage.ai", ip);
-  expect(await placeholder.json()).toEqual({ ok: true, retryAfter: 60 });
+  expect(await placeholder.json()).toMatchObject({ ok: true, retryAfter: 60 });
   expect(mailer.sent.length).toBe(count + 1);
 });
 

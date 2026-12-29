@@ -412,6 +412,7 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
         <button type="submit" className="primary block" disabled={busy || (pendingEmail ? requiresInvite && !inviteCode.trim() : !account.trim() || !password || (register && (short || !confirm || (requiresInvite && !inviteCode.trim()) || (needCode && emailCode.length !== 6))))}>
           <span>{pendingEmail ? (busy ? t.auth.google.activating : requiresInvite ? t.auth.google.activate : t.auth.google.activateOpen) : register ? (busy ? t.auth.submit.registering : t.auth.submit.register) : (busy ? t.auth.submit.loggingIn : t.auth.submit.login)}</span><AuthIcon name="arrow" size={18}/>
         </button>
+        {(register || pendingEmail) && <p className="muted tiny login-people-only">{t.auth.peopleOnly}</p>}
         {(pendingEmail || googleWaiting) && <button type="button" className="link" disabled={busy} onClick={() => void cancelGoogle()}>{t.auth.google.cancel}</button>}
         {!named && !pendingEmail && (
           <p className="muted tiny login-switch">

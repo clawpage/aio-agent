@@ -7,7 +7,7 @@ import type { Db } from "../db.js";
  */
 export const suspensionKey = (userId: string) => `suspended:${userId}`;
 /** SQL true for an `owners` row that is not suspended. */
-const ACTIVE = "NOT EXISTS (SELECT 1 FROM meta WHERE key='suspended:'||owners.id)";
+export const ACTIVE = "NOT EXISTS (SELECT 1 FROM meta WHERE key='suspended:'||owners.id)";
 
 export function isSuspended(db: Db, userId: string): boolean {
   return db.prepare("SELECT 1 FROM meta WHERE key=?").get(suspensionKey(userId)) !== undefined;

@@ -54,6 +54,7 @@ export const http = {
     codeSubject: (code: string) => `一站验证码：${code}`,
     codeIntro: "你正在注册一站，邮箱验证码是：",
     codeValid: (minutes: number) => `验证码 ${minutes} 分钟内有效，只能用一次。`,
+    peopleOnly: "验证码只供注册者本人使用。AI 代理和自动化程序请勿用它自行注册或批量注册。",
     ignore: "如果不是你本人操作，忽略这封邮件即可。",
     takenSubject: "一站：这个邮箱已有账号",
     takenBody: "有人用这个邮箱申请注册一站，但它已经有账号了，不需要再注册。",

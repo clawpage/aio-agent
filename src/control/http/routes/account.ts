@@ -3,6 +3,7 @@ import { CLIENT_EVENTS } from "../../../common/analytics.js";
 import { MIN_PASSWORD } from "../../../common/password.js";
 import { consumeAccountCode, verifyAccountCode } from "../../auth/accountCode.js";
 import { appleRouter } from "../../auth/appleRoutes.js";
+import { AUTOMATION_NOTICE } from "../../auth/automationNotice.js";
 import { emailTaken, normalizeEmail, visibleEmail } from "../../auth/email.js";
 import { googleRouter } from "../../auth/googleRoutes.js";
 import { RegisterError, registerWithInvite, registrationRequiresInvite } from "../../auth/invites.js";
@@ -198,7 +199,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
           const after = limiter.recordFailure(ctx.ip);
           audit(db, "register_failed", `${err.code} failures=${after.failures}`, ctx.ip);
         }
-        res.status(err.status).json({ error: err.code, message: err.message });
+        res.status(err.status).json({ error: err.code, message: err.message, automationNotice: AUTOMATION_NOTICE });
         return;
       }
       limiter.recordSuccess(ctx.ip);
@@ -231,7 +232,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
         res.status(sent.status).json({ error: sent.error, message: sent.message, ...(sent.retryAfter ? { retryAfter: sent.retryAfter } : {}) });
         return;
       }
-      res.json({ ok: true, retryAfter: sent.retryAfter });
+      res.json({ ok: true, retryAfter: sent.retryAfter, automationNotice: AUTOMATION_NOTICE });
     }),
   );
   router.post(
@@ -279,7 +280,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
       if (!ctx.session) {
         res.json({ authenticated: false, kind: ctx.kind, username: owner?.username ?? null, inviteEmail: cfg.inviteEmail || null, registrationRequiresInvite: registrationRequiresInvite(db),
           // Whether a password registration needs the emailed code (a Resend key is configured).
-          emailCode: Boolean(context.signupCodes) });
+          emailCode: Boolean(context.signupCodes), automationNotice: AUTOMATION_NOTICE });
         return;
       }
       res.json({

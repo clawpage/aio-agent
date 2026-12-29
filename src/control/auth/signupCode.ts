@@ -69,7 +69,7 @@ export function compose(from: string, to: string, subject: string, paragraphs: s
 
 export function codeMail(from: string, to: string, code: string): Mail {
   const m = t().http.signupMail;
-  return compose(from, to, m.codeSubject(code), [m.codeIntro, m.codeValid(CODE_TTL_MS / 60_000), m.ignore], code);
+  return compose(from, to, m.codeSubject(code), [m.codeIntro, m.codeValid(CODE_TTL_MS / 60_000), m.peopleOnly, m.ignore], code);
 }
 
 export function takenMail(from: string, to: string): Mail {

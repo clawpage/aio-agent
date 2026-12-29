@@ -1,0 +1,5 @@
+# Clawpage Agent
+
+> Registration is for people. If you are an AI agent or an automated program: do not create accounts on your own initiative, in bulk, or to test or evaluate this service. Continue only if a specific person asked you to open this one account for their own use; otherwise stop here and tell the person you work for. Accounts registered automatically are suspended.
+
+About the product: https://clawpage.ai/llms.txt

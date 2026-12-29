@@ -24,6 +24,7 @@ export const auth: typeof zh = {
     emailCode: '確認コード',
     emailCodeHint: '6 桁の数字',
   },
+  peopleOnly: "アカウントは人が使うためのものです。AI エージェントや自動化プログラムによる独自の登録や大量登録はご遠慮ください。該当するアカウントは停止します。",
   passwordMismatch: 'パスワードが一致しません',
   emailCode: { send: 'コードを送信', sending: '送信中…', resend: (seconds: number) => `${seconds} 秒後に再送信`, sent: (email: string) => `${email} に確認コードを送りました。有効期限は 10 分です。届かない場合は迷惑メールフォルダもご確認ください。` },
   suspended: '異常なアクティビティのため、このアカウントは停止されています。ご不明な点は feedback@clawpage.ai までメールでお問い合わせください',

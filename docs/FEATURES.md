@@ -349,7 +349,7 @@ owner 在配置「用户支持」下的「回复反馈」看最近 200 条（账
   - 码的规则同注册验证码：6 位数字，只存加盐哈希（中央库 `account_codes`，每账号每用途一行：有邮箱的 `password`、顺带绑定的 `bind`，互不通用），10 分钟过期，5 次尝试，成功即删；
     同账号同用途 60 秒一封，同 IP 每小时 10 封，错误码与文案沿用注册验证码的 `email_code_*`。邮件按控制台语言写，五种语言。
 - **注册**：登录页切换到注册（或打开 `/register`），填邮箱和密码（至少 12 位；不足时输入框下即时提示还差几位，提交按钮不可点，服务端同样拒绝）；也可用 Google 首次认证，直接以 Google 邮箱为账号邮箱
-  （该邮箱已被密码账号注册时拒绝，不自动关联）。近 30 天活跃账户不足 30 个时免邀请码，达到 30 个后必须填写邀请码（`activeAccounts`，`src/control/auth/invites.ts`）。活跃 = 近 30 天（滚动 30×24 小时）内注册，或有本人使用产品的事件（与运营报表同一口径：不含执行器自己的工具使用、定时任务、他人访问分享页等被动事件）；owner、管理员创建的成员与审核账户同样按是否活跃计入，30 天没人用的账户让出名额。人数检查、邀请码领用与建号在同一写事务内，跨密码/Google 的并发注册不能超出免邀请码名额。
+  （该邮箱已被密码账号注册时拒绝，不自动关联）。近 30 天活跃账户不足 30 个时免邀请码，达到 30 个后必须填写邀请码（`activeAccounts`，`src/control/auth/invites.ts`）。活跃 = 近 30 天（滚动 30×24 小时）内注册，或有本人使用产品的事件（与运营报表同一口径：不含执行器自己的工具使用、定时任务、他人访问分享页等被动事件）；owner、管理员创建的成员与审核账户同样按是否活跃计入，30 天没人用的账户让出名额，停用的账户不占名额。人数检查、邀请码领用与建号在同一写事务内，跨密码/Google 的并发注册不能超出免邀请码名额。
   邀请码由 owner 在配置页生成，格式 `XXXX-XXXX-XXXX`，一次有效，可手动作废；领用与建号在同一事务中。注册结果是普通 member。
 - **通过 Apple 登录**（iOS App，App Store 准则 4.8）：登录页在 Google 按钮之上显示同样大小的「通过 Apple 登录」，只在带 `aioAppleSignIn` 桥接的 iOS 壳里出现（网页、Android 与旧版 App 不显示）。
   页面先 `POST /api/auth/apple/start` 取一次性 nonce（流程绑定 `pa_apple_client` cookie，10 分钟），壳用系统 `ASAuthorizationController`（只要邮箱）带上 nonce 请求，
@@ -357,6 +357,7 @@ owner 在配置「用户支持」下的「回复反馈」看最近 200 条（账
   `iss`、`aud`（`PA_APPLE_CLIENT_ID`，默认 bundle id `ai.clawpage.agent`，置空即关闭）、过期时间、nonce 与已验证邮箱，每个 nonce 只用一次。已关联的 Apple ID（`apple_identities`）直接登录；
   新的 Apple ID 与 Google 一样走注册（以 Apple 给的邮箱为账号邮箱，可能是 `privaterelay.appleid.com` 转发地址，不按邮箱自动关联已有账号），邀请码规则相同。不保存任何 Apple 令牌。
   猜错邀请码与输错密码共用按 IP 的失败锁定；锁定只拦密码登录和填邀请码，不拦 Google / Apple 登录（用 Google 注册、没有密码的人试过几次密码后仍能用 Google 登进来）。设置 `PA_INVITE_EMAIL` 后注册页显示申请邮箱。
+- **劝阻自动注册**：注册页有一句可见提示（五种语言），网页源码的 `noscript`、`/robots.txt`、`/llms.txt`、未登录的 `GET /api/auth/session`、注册与发验证码接口的返回（`automationNotice`，`src/control/auth/automationNotice.ts`）和验证码邮件都写明：AI 代理不得自行、批量或为测试注册，只有某个人明确让它为自己开这一个账号时才可继续。这是给守规矩的代理看的提示，拦不住有意绕过的程序。
 - **停用成员账号**：`docker exec aio-control-1 node bin/suspend-user.mjs <用户名>`（host 模式 `node --env-file=var/runtime.env bin/suspend-user.mjs …`）在中央库写 `suspended:<id>` 并登出它的全部会话。
   此后密码、Google、Apple 登录都返回 403 `account_suspended`，登录页显示「账号异常，已停止使用。如有疑问，请发邮件至 feedback@clawpage.ai」（五种语言）；输错密码仍只提示密码错误。
   它的公开分享页（含 `.data`/`.api`/`.auth`/`.ai`）立即按不存在返回 404，控制面不再为它加载运行环境；已加载的运行环境（任务、定时任务）在下次重启控制面后停下，沙箱容器另行停止。数据全部保留，`--lift` 恢复。
