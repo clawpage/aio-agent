@@ -222,9 +222,11 @@ export function saveFile(source: string | Blob, name: string): boolean {
   return true;
 }
 
-/** Save a file at a URL from a control that is not a link: the share sheet where that is how files are saved, otherwise a download. */
-export function downloadFile(url: string, name: string): void {
-  if (saveFile(url, name)) return;
+/** Save a file (at a URL, or bytes made here) from a control that is not a link: the share sheet where that is how files are saved, otherwise a download. */
+export function downloadFile(source: string | Blob, name: string): void {
+  if (saveFile(source, name)) return;
+  const url = typeof source === "string" ? source : URL.createObjectURL(source);
+  if (typeof source !== "string") window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = name;

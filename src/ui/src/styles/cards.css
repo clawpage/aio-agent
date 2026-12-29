@@ -290,6 +290,8 @@ button.product-media { cursor: zoom-in; }
   place-items: center;
   background: var(--bg-soft);
 }
+.widget-mic { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 13px; }
+.widget-mic span { flex: 1 1 160px; }
 .widget-failed { padding: 10px 12px; }
 .widget-failed p { margin: 0 0 6px; }
 .widget-failed summary { cursor: pointer; color: var(--text-dim); }

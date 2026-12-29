@@ -51,6 +51,11 @@ export const cards: typeof zh = {
     data: "データを見る",
     busy: "同時のリクエストが多すぎます。しばらくしてからお試しください",
     callFailed: "リクエストに失敗しました。しばらくしてからお試しください",
+    micAsk: "このコンポーネントがマイクの使用を求めています",
+    micAllow: "許可",
+    micDeny: "許可しない",
+    micOn: "このコンポーネントがマイクを使用中です",
+    micStop: "停止",
   },
   chart: {
     drawing: "グラフを描画中…",

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { ComposerIcon, SEND_SHORTCUT, isSendShortcut, useComposerHeight } from "./ComposerControls";
 import { PopupPresence } from "./PopupMotion";
 import { MessageTime, TaskDuration, useDisplayClock } from "./MessageTime";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, openEventStream } from "../api";
 import { track } from "../analytics";
 import type { Attachment, Task } from "../types";
@@ -124,6 +124,8 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         setDraft(old => (old.trim() ? `${old.replace(/\s+$/, "")}\n${text}` : text));
         input.current?.focus();
     }, []);
+    const pickRef = useRef<(files: File[]) => void>(() => undefined);
+    const widgetComposer = useMemo(() => ({ fill: fillComposer, attach: (file: File) => pickRef.current([file]) }), [fillComposer]);
     const pageLoaded = useRef(false);
     const callbacks = useRef({ onExpired, account });
     callbacks.current = { onExpired, account };
@@ -477,7 +479,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
     const uploadLanes = useRef<Promise<unknown>[]>([Promise.resolve(), Promise.resolve(), Promise.resolve()]);
     const uploadLane = useRef(0);
     const uploadOrder = useRef<Promise<unknown>>(Promise.resolve());
-    const pick = (files: FileList | null) => {
+    const pick = (files: FileList | File[] | null) => {
         if (!files)
             return;
         setError(null);
@@ -503,6 +505,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
             uploads.current.set(item.id, done);
         }
     };
+    pickRef.current = pick;
     const act = async (operation: () => Promise<unknown>) => {
         try {
             await operation();
@@ -658,7 +661,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
     // A scheduled check that found nothing to tell leaves no trace here; the schedule's own page still leads to it.
     const feed = tasks.filter(t => !t.quiet).flatMap(t => [{ task: t, report: false, at: t.createdAt }, ...(!t.mergedInto && terminal.has(t.status) ? [{ task: t, report: true, at: t.completedAt ?? t.createdAt }] : draftOf(t) ? [{ task: t, report: true, at: Number.MAX_SAFE_INTEGER }] : [])])
         .sort((a, b) => a.at - b.at || Number(a.report) - Number(b.report) || a.task.id.localeCompare(b.task.id));
-    return <WidgetComposer.Provider value={fillComposer}><section className="chat task-chat">
+    return <WidgetComposer.Provider value={widgetComposer}><section className="chat task-chat">
     {dislikedTask && <FeedbackDialog taskId={dislikedTask} onClose={() => setDislikedTask(null)}/>}
     <header className="chat-head"><div className="chat-title"><h2>{i18n.feed.head.title}</h2><span className={`dot ${connected ? "ok" : "warn"}`}/><span className="chat-sub">{active.length || awaiting.length
         ? <TurnPills onJump={showWaiting} groups={[

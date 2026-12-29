@@ -637,6 +637,10 @@ owner 容器休眠期间新成员的端口隔离规则先记下，容器下次�
   `aio.ai.decide` → `POST /api/widgets/decide`（与 clawpage `.decide` 相同的 Jev 决策，记入本账号的 `decision_events`，每分钟 30 次），
   `aio.fetch` → `POST /api/widgets/fetch`（由本账号沙箱发出，只许公网地址、每次重定向都复查，≤2 MB，不带浏览器 cookie，每分钟 60 次；不许设置 Host、Cookie 等头），
   `aio.send(text)` 把文字放进主会话输入框（接在已有文字后、聚焦，**由人确认发送**，不自动发出），`aio.open(url)` 新标签页打开 http(s) 链接。
+  **麦克风与文件**：组件是不透明来源，浏览器一律不给这种页面麦克风（Chromium 直接报 `Invalid security origin`，加 `allow` 也没用），也不给下载与系统分享。所以由控制台代办，隔离不放宽：
+  组件照常调用 `getUserMedia({audio:true})`，运行时改为向控制台要；卡片下方出现「这个组件想使用麦克风」，**人点允许后**控制台才打开麦克风，把采样逐段送进 iframe，运行时合成一条真正的音频流（MediaRecorder、Web Audio 照常可用）。
+  允许只在这张卡片还在页面上时有效；使用期间卡片下方一直显示「正在使用麦克风」与「停止」，卡片移除即关闭。不支持摄像头与浏览器自带的语音识别接口。
+  组件里点 `<a download>`（blob/data 链接）由控制台按本机方式保存（iOS App 里是「存储到文件」）；`aio.attach(blob, name)` 把文件作为附件放进主会话输入框，同样由人发送。回归：`tests/e2e/widget-microphone.spec.ts`。
   组件页面本身也能直接联网（CSP 不限制连接，受各站 CORS 约束）。伴随站对写请求与 WebSocket 都核对 Origin，组件的不透明来源（`null`）够不到终端、文件等沙箱入口。
   票据失败或 12 秒内没有握手时卡片显示一行提示，并可展开原始数据，不影响消息其余部分；每张卡片同时最多 4 个调用。主控制台 `GET /api/widgets` 列出本账号的组件。
 

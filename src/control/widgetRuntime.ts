@@ -7,6 +7,13 @@
  * - `{aio:"resize", height}` whenever the page's height changes.
  * - `{aio:"call", id, op:"ai"|"fetch", args}` answered by `{aio:"result", id, ok, value|error}`.
  * - `{aio:"send", text}` puts text into the composer for the person to send; `{aio:"open", url}` opens a link.
+ * - `{aio:"attach"|"save", name, blob}` puts a file with the message being written, or saves it on the device.
+ * - `{aio:"mic", id}` asks for the microphone, answered by `{aio:"mic-open", id, rate}` and a run of
+ *   `{aio:"mic-audio", id, samples}`, until `{aio:"mic-stop", id}` or the console's `{aio:"mic-end", id, error}`.
+ *
+ * The frame's origin is opaque, and browsers give such a page no microphone, no downloads and no share
+ * sheet. So getUserMedia({audio}) here returns a stream made of the console's microphone, and a click on a
+ * download link hands the file to the console: a widget written the ordinary way works.
  *
  * Opened on its own (a preview in the sandbox), it shows the widget's example data with a
  * default theme, and AI and fetch calls fail with the code PREVIEW.
@@ -45,6 +52,7 @@ window.addEventListener("message", function(e){
   if (!m || typeof m.aio !== "string") return;
   if (m.aio === "init") start(m);
   else if (m.aio === "theme") applyTheme(m.theme);
+  else if (mic && m.id === mic.id && m.aio.indexOf("mic-") === 0) mic.on(m);
   else if (m.aio === "result" && pending[m.id]) {
     var p = pending[m.id]; delete pending[m.id];
     if (m.ok) p.resolve(m.value);
@@ -58,6 +66,57 @@ function call(op, args){
     pending[id] = { resolve: resolve, reject: reject };
     post({ aio: "call", id: id, op: op, args: args });
   });
+}
+var mic = null;
+function microphone(){
+  // Made now, while the tap that asked still counts (iOS).
+  var Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), out = ctx.createMediaStreamDestination();
+  var track = out.stream.getAudioTracks()[0], stopTrack = track.stop.bind(track), at = 0;
+  ctx.resume().catch(function(){});
+  if (mic) mic.on({ aio: "mic-end", error: "AbortError" });
+  return new Promise(function(resolve, reject){
+    var id = "m" + (++seq), rate = 0;
+    function end(){ if (mic && mic.id === id) mic = null; stopTrack(); ctx.close().catch(function(){}); }
+    track.stop = function(){ if (mic && mic.id === id) { post({ aio: "mic-stop", id: id }); end(); } };
+    mic = { id: id, on: function(m){
+      if (m.aio === "mic-open") { rate = m.rate; ctx.resume().catch(function(){}); resolve(out.stream); }
+      else if (m.aio === "mic-audio" && rate) {
+        var buffer = ctx.createBuffer(1, m.samples.length, rate), node = ctx.createBufferSource();
+        buffer.getChannelData(0).set(m.samples);
+        node.buffer = buffer; node.connect(out);
+        // A little behind, so that a piece that comes late leaves no gap.
+        if (at < ctx.currentTime) at = ctx.currentTime + 0.1;
+        node.start(at); at += buffer.duration;
+      } else if (m.aio === "mic-end") {
+        end();
+        if (rate) track.dispatchEvent(new Event("ended"));
+        else reject(new DOMException("The microphone is not available", m.error));
+      }
+    } };
+    post({ aio: "mic", id: id });
+  });
+}
+if (framed) {
+  var devices = navigator.mediaDevices, media = devices && devices.getUserMedia;
+  if (!devices) { devices = {}; Object.defineProperty(navigator, "mediaDevices", { value: devices, configurable: true }); }
+  devices.getUserMedia = function(want){
+    if (want && want.audio && !want.video) try { return microphone(); } catch (e) { return Promise.reject(e); }
+    return media ? media.call(devices, want) : Promise.reject(new DOMException("Not available in a widget", "NotAllowedError"));
+  };
+  // What a careful page asks first must agree with what works here.
+  var policy = document.permissionsPolicy || document.featurePolicy;
+  if (policy && policy.allowsFeature) { var allows = policy.allowsFeature.bind(policy); policy.allowsFeature = function(f, o){ return f === "microphone" || (o === undefined ? allows(f) : allows(f, o)); }; }
+  if (navigator.canShare) navigator.canShare = function(){ return false; };
+  var hand = function(link, e){
+    if (!link || !/^(blob|data):/.test(link.href)) return false;
+    if (e) e.preventDefault();
+    fetch(link.href).then(function(r){ return r.blob(); }).then(function(b){ post({ aio: "save", name: link.download || "file", blob: b }); }, function(err){ console.error(err); });
+    return true;
+  };
+  document.addEventListener("click", function(e){ if (!e.defaultPrevented) hand(e.target.closest && e.target.closest("a[download]"), e); });
+  // A link made only to be clicked is often never put in the page, so its click reaches no listener.
+  var click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function(){ if (this.isConnected || !this.hasAttribute("download") || !hand(this)) click.call(this); };
 }
 var last = 0;
 function size(){
@@ -87,6 +146,7 @@ window.aio = {
     return call("fetch", args);
   },
   send: function(text){ post({ aio: "send", text: String(text) }); },
+  attach: function(blob, name){ post({ aio: "attach", name: String(name || blob.name || "file"), blob: blob }); },
   open: function(url){ if (framed) post({ aio: "open", url: String(url) }); else window.open(String(url), "_blank", "noopener"); },
   resize: size
 };

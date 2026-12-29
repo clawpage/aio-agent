@@ -50,6 +50,11 @@ export const cards: typeof zh = {
     data: "查看資料",
     busy: "同時進行的請求太多，請稍後再試",
     callFailed: "請求失敗，請稍後再試",
+    micAsk: "這個元件想使用麥克風",
+    micAllow: "允許",
+    micDeny: "不允許",
+    micOn: "這個元件正在使用麥克風",
+    micStop: "停止",
   },
   chart: {
     drawing: "正在繪製圖表…",

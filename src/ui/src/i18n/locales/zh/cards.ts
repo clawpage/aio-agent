@@ -49,6 +49,11 @@ export const cards = {
     data: "查看数据",
     busy: "同时进行的请求太多，请稍后再试",
     callFailed: "请求失败，请稍后再试",
+    micAsk: "这个组件想使用麦克风",
+    micAllow: "允许",
+    micDeny: "不允许",
+    micOn: "这个组件正在使用麦克风",
+    micStop: "停止",
   },
   chart: {
     drawing: "正在绘制图表…",

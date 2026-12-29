@@ -3,13 +3,15 @@ import { api, ApiError } from "../api";
 import { openDeviceBrowser } from "../deviceBrowser";
 import { locale, t } from "../i18n";
 import { pathUser } from "../userPath";
+import { downloadFile } from "../saveFile";
+import { streamMicrophone } from "../voice";
 import type { WidgetSpec } from "../widgetBlocks";
 
 /**
- * Where a widget's `send` puts its text: the main session's composer, filled but
- * not sent, so the person confirms it. Without a provider `send` does nothing.
+ * Where a widget's `send` and `attach` put their text and files: the main session's
+ * composer, filled but not sent, so the person confirms it. Without a provider they do nothing.
  */
-export const WidgetComposer = createContext<((text: string) => void) | null>(null);
+export const WidgetComposer = createContext<{ fill(text: string): void; attach(file: File): void } | null>(null);
 
 const MIN_HEIGHT = 60;
 const MAX_HEIGHT = 1600;
@@ -18,6 +20,7 @@ const START_HEIGHT = 160;
 const READY_TIMEOUT_MS = 12_000;
 const MAX_CALLS = 4;
 const MAX_SEND = 4000;
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
 
 const clamp = (h: number) => Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(h)));
 
@@ -51,7 +54,9 @@ type Message = { aio: string; [key: string]: unknown };
  * origin to us). It is loaded only when it nears the screen. The frame talks to
  * the console by postMessage: it gets the block's data and the theme, sizes
  * itself, asks the account's model or fetches a page through the server, fills
- * the composer and opens web links. Nothing else from the frame is acted on.
+ * the composer, saves a file and opens web links. The microphone is opened here,
+ * once the person allows it on the card, and its sound handed to the frame:
+ * browsers never give one to an opaque origin. Nothing else from the frame is acted on.
  */
 export function WidgetCard({ spec }: { spec: WidgetSpec }) {
   const box = useRef<HTMLElement>(null);
@@ -60,10 +65,14 @@ export function WidgetCard({ spec }: { spec: WidgetSpec }) {
   const [src, setSrc] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [height, setHeight] = useState(START_HEIGHT);
-  const fill = useContext(WidgetComposer);
+  const [mic, setMic] = useState<"off" | "asking" | "on">("off");
+  /** What the bar's buttons do for the request on the card now. */
+  const micActions = useRef({ allow: () => {}, stop: () => {} });
+  const micBar = useRef<HTMLDivElement>(null);
+  const composer = useContext(WidgetComposer);
   // The message handler reads the latest of these without being re-attached.
-  const latest = useRef({ spec, fill });
-  latest.current = { spec, fill };
+  const latest = useRef({ spec, composer });
+  latest.current = { spec, composer };
   const calls = useRef(0);
   const ready = useRef(false);
 
@@ -114,6 +123,38 @@ export function WidgetCard({ spec }: { spec: WidgetSpec }) {
         calls.current--;
       }
     };
+    // One request or recording at a time; `allowed` lasts as long as this card is on the page.
+    let allowed = false;
+    let micId: string | null = null;
+    let release: (() => void) | null = null;
+    /** Ends what is going on; `error` tells the frame why, null when the frame itself asked. */
+    const endMic = (error: string | null) => {
+      if (micId && error) post({ aio: "mic-end", id: micId, error });
+      micId = null;
+      release?.();
+      release = null;
+      setMic("off");
+    };
+    const openMic = async (id: string) => {
+      allowed = true;
+      setMic("on");
+      try {
+        const live = await streamMicrophone(
+          (samples) => { if (micId === id) frame.current?.contentWindow?.postMessage({ aio: "mic-audio", id, samples }, "*", [samples.buffer]); },
+          () => { if (micId === id) endMic("NotReadableError"); },
+        );
+        if (micId !== id) { live.stop(); return; }
+        release = live.stop;
+        post({ aio: "mic-open", id, rate: live.rate });
+      } catch (err) {
+        if (micId === id) endMic(err instanceof DOMException ? err.name : "NotReadableError");
+      }
+    };
+    const file = (data: Message): File | null => {
+      if (!(data.blob instanceof Blob) || !data.blob.size || data.blob.size > MAX_FILE_BYTES) return null;
+      const name = typeof data.name === "string" ? data.name.replace(/[\\/\0-\x1f]/g, "_").trim().slice(0, 120) : "";
+      return new File([data.blob], name || "file", { type: data.blob.type.split(";")[0] });
+    };
     const onMessage = (event: MessageEvent) => {
       if (!frame.current || event.source !== frame.current.contentWindow) return;
       const data = event.data as Message | null;
@@ -136,9 +177,31 @@ export function WidgetCard({ spec }: { spec: WidgetSpec }) {
           return;
         case "send": {
           const text = typeof data.text === "string" ? data.text.trim().slice(0, MAX_SEND) : "";
-          if (text) latest.current.fill?.(text);
+          if (text) latest.current.composer?.fill(text);
           return;
         }
+        case "attach": {
+          const item = file(data);
+          if (item) latest.current.composer?.attach(item);
+          return;
+        }
+        case "save": {
+          const item = file(data);
+          if (item) downloadFile(item, item.name);
+          return;
+        }
+        case "mic": {
+          if (typeof data.id !== "string" || !data.id) return;
+          const id = data.id;
+          endMic("AbortError");
+          micId = id;
+          micActions.current = { allow: () => { if (micId === id) void openMic(id); }, stop: () => endMic("NotAllowedError") };
+          if (allowed) void openMic(id); else setMic("asking");
+          return;
+        }
+        case "mic-stop":
+          if (data.id === micId) endMic(null);
+          return;
         case "open":
           if (typeof data.url === "string" && /^https?:\/\//i.test(data.url)) openDeviceBrowser(data.url);
           return;
@@ -149,10 +212,14 @@ export function WidgetCard({ spec }: { spec: WidgetSpec }) {
     const theme = new MutationObserver(() => { if (ready.current) post({ aio: "theme", theme: widgetTheme() }); });
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     return () => {
+      endMic(null);
       window.removeEventListener("message", onMessage);
       theme.disconnect();
     };
   }, [src]);
+
+  // The widget's own button may be far down a tall card: the question must be on the screen.
+  useEffect(() => { if (mic === "asking") micBar.current?.scrollIntoView({ block: "nearest" }); }, [mic]);
 
   const label = t.cards.widget.label(spec.title ?? spec.component);
   return (
@@ -177,6 +244,11 @@ export function WidgetCard({ spec }: { spec: WidgetSpec }) {
             />}
             {state === "loading" && <div className="widget-status muted tiny">{t.cards.widget.loading}</div>}
           </div>}
+      {mic !== "off" && <div ref={micBar} className="widget-mic" role={mic === "asking" ? "group" : "status"}>
+        <span>{mic === "asking" ? t.cards.widget.micAsk : t.cards.widget.micOn}</span>
+        <button type="button" className="ghost tiny" onClick={() => micActions.current.stop()}>{mic === "asking" ? t.cards.widget.micDeny : t.cards.widget.micStop}</button>
+        {mic === "asking" && <button type="button" className="primary tiny" onClick={() => micActions.current.allow()}>{t.cards.widget.micAllow}</button>}
+      </div>}
     </figure>
   );
 }

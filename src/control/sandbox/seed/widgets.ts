@@ -203,6 +203,8 @@ The page has \`window.aio\` before its own scripts run:
 - \`await aio.ai.decide({question, options: {id: "what choosing it means"}, context, rules})\` gives \`{choice, confident, confidence, probabilities}\`: an independent judgment model (Jev) picks one of 2-20 known candidates (about 30 a minute; errors \`INVALID_INPUT\`, \`AI_UNAVAILABLE\`, \`DECIDE_FAILED\`, \`DECIDE_TIMEOUT\`).
 - \`await aio.fetch(url, {method, headers, body})\` gives \`{status, url, contentType, text or base64, truncated}\`: a web request made from this sandbox (public addresses only, at most 2 MB, no browser cookies; about 60 a minute). For live data such as prices, status pages and APIs. A plain \`fetch()\` from the page also works for APIs that allow any origin.
 - \`aio.send(text)\`: puts text in the user's input box for them to send to the main session (the user confirms it). For buttons like "Book this one" or "Explain this row".
+- \`aio.attach(blob, name)\`: puts a file the widget made (a recording, a drawing) with the message the user is writing, so sending it brings it to you. Prefer it to a download when the file is for you.
+- Microphone: \`navigator.mediaDevices.getUserMedia({audio: true})\` works as usual, with MediaRecorder and Web Audio, on phones too. Call it straight from the user's tap; the card asks them to allow it, so wait for the answer without a timeout. No camera and no speech recognition API. A download link (\`<a download>\` to a blob URL) works; the system share sheet does not.
 - \`aio.open(url)\`: opens a link in a new tab.
 - Errors from ai and fetch carry \`err.code\` (RATE_LIMITED, BLOCKED, FETCH_FAILED, AI_BUSY, PREVIEW in a preview, ...): show a short message in the widget, never a blank one.
 

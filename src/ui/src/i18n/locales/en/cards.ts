@@ -51,6 +51,11 @@ export const cards: typeof zh = {
     data: "View data",
     busy: "Too many requests at once; try again shortly",
     callFailed: "The request failed; try again shortly",
+    micAsk: "This component wants to use the microphone",
+    micAllow: "Allow",
+    micDeny: "Don't allow",
+    micOn: "This component is using the microphone",
+    micStop: "Stop",
   },
   chart: {
     drawing: "Drawing the chart…",

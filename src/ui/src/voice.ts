@@ -103,6 +103,43 @@ async function openMicrophone(): Promise<MediaStream> {
   return own;
 }
 
+/** Raw samples from an open microphone until `release`, which also stops it. */
+function listen(audio: AudioContext, stream: MediaStream, onSamples: (samples: Float32Array<ArrayBuffer>) => void) {
+  const source = audio.createMediaStreamSource(stream);
+  // ScriptProcessor is deprecated but, unlike an AudioWorklet, needs no separate module and works in every WebKit.
+  const node = audio.createScriptProcessor(4096, 1, 1);
+  node.onaudioprocess = e => onSamples(new Float32Array(e.inputBuffer.getChannelData(0)));
+  source.connect(node);
+  node.connect(audio.destination);   // Chrome only runs a processor that leads somewhere; it outputs silence
+  const release = () => {
+    node.onaudioprocess = null;
+    node.disconnect();
+    source.disconnect();
+    stream.getTracks().forEach(track => track.stop());
+    void audio.close();
+  };
+  return { source, release };
+}
+
+/**
+ * The microphone as a live run of samples, for a widget: its own frame has an
+ * opaque origin, which browsers never give a microphone (WidgetCard).
+ * `onEnd`: the device went away; not called after `stop`.
+ */
+export async function streamMicrophone(onSamples: (samples: Float32Array<ArrayBuffer>) => void, onEnd: () => void): Promise<{ rate: number; stop(): void }> {
+  const audio = new (audioContextClass()!)();
+  try {
+    const stream = await openMicrophone();
+    stream.getAudioTracks()[0]?.addEventListener("ended", onEnd);
+    const { release } = listen(audio, stream, onSamples);
+    await audio.resume();
+    return { rate: audio.sampleRate, stop: release };
+  } catch (err) {
+    void audio.close();
+    throw err;
+  }
+}
+
 export async function startRecording(): Promise<Recording> {
   // Made before waiting for the microphone, while the tap still counts as a user gesture (iOS).
   const audio = new (audioContextClass()!)();
@@ -117,24 +154,15 @@ export async function startRecording(): Promise<Recording> {
   const rate = audio.sampleRate;
   const inputs = await navigator.mediaDevices.enumerateDevices().then(all => all.filter(d => d.kind === "audioinput").map(d => d.label), () => []);
   const microphone = { used: stream.getAudioTracks()[0]?.label ?? "", inputs, rate };
-  const source = audio.createMediaStreamSource(stream);
-  // ScriptProcessor is deprecated but, unlike an AudioWorklet, needs no separate module and works in every WebKit.
-  const node = audio.createScriptProcessor(4096, 1, 1);
   const chunks: Float32Array[] = [];
-  node.onaudioprocess = e => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
-  source.connect(node);
+  const { source, release: stopListening } = listen(audio, stream, samples => { chunks.push(samples); });
   const analyser = audio.createAnalyser();
   analyser.fftSize = 1024;
   const frame = new Float32Array(analyser.fftSize);
   source.connect(analyser);
-  node.connect(audio.destination);   // Chrome only runs a processor that leads somewhere; it outputs silence
   const release = () => {
-    node.onaudioprocess = null;
-    node.disconnect();
     analyser.disconnect();
-    source.disconnect();
-    stream.getTracks().forEach(track => track.stop());
-    void audio.close();
+    stopListening();
   };
   return {
     microphone,
