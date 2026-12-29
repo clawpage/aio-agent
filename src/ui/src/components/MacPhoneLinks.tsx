@@ -5,12 +5,47 @@ import { locale, t } from "../i18n";
 import { EmptyState, ListSkeleton, LoadError } from "./Page";
 import { hasDeviceLink, keepMacUnlinked, linkThisMac, listenDeviceLink, unlinkThisMac, type NativeLink } from "../deviceLink";
 
+const POLL_MS = 5000;
 const day = (ms: number) => new Date(ms).toLocaleDateString(locale);
+
+/** What the AI can do on an online Mac right now: the proof that it is an environment, not only connected. */
+function usesText(l: DeviceLink): string | null {
+  if (!l.online || !l.uses) return null;
+  const names = l.uses.flatMap((u) => u === "browser" ? [t.phone.link.uses.browser] : u === "shell" ? [t.phone.link.uses.shell] : []);
+  return names.length ? t.phone.link.uses.ready(names.join(t.phone.link.uses.and)) : t.phone.link.uses.none;
+}
+
+/** How this Mac is doing, in the app's words while it is not connected. */
+function nativeText(native: NativeLink): string {
+  return t.phone.link.state[native.state] + (native.detail ? ` · ${native.detail}` : "");
+}
+
+/**
+ * The configuration page's Mac entry: offered inside the Mac app, or once the account linked a Mac, with
+ * the state of this Mac (in the app) or of the account's Macs. Null: no entry.
+ */
+export function useMacEntry(): { status: string } | null {
+  const inApp = hasDeviceLink();
+  const [links, setLinks] = useState<DeviceLink[] | null>(null);
+  const [native, setNative] = useState<NativeLink | null>(null);
+  useEffect(() => inApp ? listenDeviceLink(setNative) : undefined, [inApp]);
+  useEffect(() => {
+    let live = true;
+    const load = () => { if (!document.hidden) api.deviceLinks().then((r) => { if (live) setLinks(r.links); }, () => undefined); };
+    load();
+    const timer = inApp ? setInterval(load, POLL_MS) : undefined;
+    return () => { live = false; clearInterval(timer); };
+  }, [inApp]);
+  if (!inApp) return links?.length ? { status: t.phone.link.entryWeb(links.filter((l) => l.online).length, links.length) } : null;
+  if (!native) return { status: t.phone.link.entry };
+  const mine = links?.find((l) => l.id === native.linkId);
+  return { status: t.phone.link.entryThis((mine && usesText(mine)) ?? nativeText(native)) };
+}
 
 /**
  * Phones and Chrome on a Mac (the workspace's Phone app): the Macs this account linked, and,
  * inside the Mac app, the switch that links this one. Every account sees only its
- * own links. `onChange` is told when a link appears, connects or goes.
+ * own links. Also the configuration page's Mac entry. `onChange` is told when a link appears, connects or goes.
  */
 export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
   const inApp = hasDeviceLink();
@@ -24,7 +59,11 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
     try { setLinks((await api.deviceLinks()).links); setLoadError(null); }
     catch (err) { setLoadError(err instanceof Error ? err.message : t.phone.link.loadFailed); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => { if (!document.hidden) void load(); }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [load]);
   // The app reports its bridge; a change in the connection shows in the list too.
   useEffect(() => inApp ? listenDeviceLink((next) => {
     setNative(next);
@@ -61,7 +100,7 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
   };
 
   const stateText = (l: DeviceLink) => {
-    if (l.id === thisMac && native) return t.phone.link.state[native.state] + (native.detail ? ` · ${native.detail}` : "");
+    if (l.id === thisMac && native) return nativeText(native);
     return l.online ? t.phone.link.online : l.lastSeenAt ? t.phone.link.lastSeen(day(l.lastSeenAt)) : t.phone.link.neverSeen;
   };
 
@@ -89,6 +128,9 @@ export function MacPhoneLinks({ onChange }: { onChange?: () => void }) {
               <div className="invite-main">
                 <strong><span className={`phone-dot ${l.online ? "live" : ""}`} aria-hidden="true"/>{l.name || t.phone.link.unnamed}{l.id === thisMac ? ` ${t.phone.link.thisMac}` : ""}</strong>
                 <span className="muted tiny" role="status">{stateText(l)} · {t.phone.link.linkedOn(day(l.createdAt))}</span>
+                {usesText(l) && <span className="muted tiny">{usesText(l)}</span>}
+                {l.id === thisMac && native?.state === "preparing" && <span className="muted tiny">{t.phone.link.preparingHint}</span>}
+                {l.id === thisMac && native?.state === "error" && <span className="muted tiny">{t.phone.link.errorHint}</span>}
               </div>
               <div className="invite-actions">
                 <button type="button" className="link danger-text" onClick={() => void remove(l.id)}>{t.phone.link.remove}</button>

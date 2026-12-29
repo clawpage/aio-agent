@@ -8,9 +8,10 @@ export type Platform = (typeof PLATFORMS)[number];
  * Events the console reports: only what happens in the page and nowhere else
  * (the control plane records what it sees itself). `auth_view` is the only one
  * accepted without a session. `attribution` is the campaign link the browser
- * first arrived by (ATTRIBUTION_KEYS), reported once after signing in.
+ * first arrived by (ATTRIBUTION_KEYS), reported once after signing in. `mac_link` is how far the Mac app
+ * got linking its Mac (deviceLink.ts), so a Mac that never connects still says why.
  */
-export const CLIENT_EVENTS = ["app_open", "page_view", "auth_view", "welcome_card", "file_save", "retry_tap", "boot_timing", "stale_build", "attribution"] as const;
+export const CLIENT_EVENTS = ["app_open", "page_view", "auth_view", "welcome_card", "file_save", "retry_tap", "boot_timing", "stale_build", "attribution", "mac_link"] as const;
 export type ClientEvent = (typeof CLIENT_EVENTS)[number];
 
 /**

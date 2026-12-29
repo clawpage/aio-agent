@@ -40,6 +40,8 @@ export interface DeviceLinkInfo {
   createdAt: number;
   lastSeenAt: number | null;
   online: boolean;
+  /** An online Mac: what the agent can do on it now (`browser`, `shell`); absent until it has said. */
+  uses?: string[];
 }
 
 export interface TunnelResponse {
@@ -186,6 +188,8 @@ export class DeviceLinks {
   #log: Logger;
   /** Told when an account's first link of a kind appears or its last one goes, so its runtime gains or loses the tools. */
   onAccountChange?: (ownerId: string) => void;
+  /** What the agent can do on the Mac behind a link (DeviceEnvs.macCapabilities). */
+  macCapabilities?: (ownerId: string, linkId: string) => string[] | null;
 
   constructor(private db: Db, private cfg: Config, log: Logger) {
     this.#log = log.child("device-link");
@@ -203,7 +207,11 @@ export class DeviceLinks {
 
   list(ownerId: string, kind: DeviceKind = "mac"): DeviceLinkInfo[] {
     return (this.db.prepare("SELECT id,name,created_at,last_seen_at FROM device_links WHERE owner_id=? AND kind=? ORDER BY created_at DESC").all(ownerId, kind) as Array<{ id: string; name: string; created_at: number; last_seen_at: number | null }>)
-      .map((r) => ({ id: r.id, name: r.name, createdAt: r.created_at, lastSeenAt: r.last_seen_at, online: Boolean(this.#tunnels.get(r.id)?.alive) }));
+      .map((r) => {
+        const online = Boolean(this.#tunnels.get(r.id)?.alive);
+        const uses = online && kind === "mac" ? this.macCapabilities?.(ownerId, r.id) : null;
+        return { id: r.id, name: r.name, createdAt: r.created_at, lastSeenAt: r.last_seen_at, online, ...(uses ? { uses } : {}) };
+      });
   }
 
   /** Only the account's own link; its socket closes at once. */

@@ -8,6 +8,7 @@ import { LanguageSettings } from './LanguageSettings';
 import { PushSettings } from './PushSettings';
 import { IphoneSettings, useIphoneEntry } from './IphoneSettings';
 import { AndroidSettings, useAndroidEntry } from './AndroidSettings';
+import { MacPhoneLinks, useMacEntry } from './MacPhoneLinks';
 import { SettingsPages, type SettingsSection } from './SettingsLayout';
 import { ProfileSettings } from './ProfileSettings';
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -49,6 +50,7 @@ interface Props {
 export function Settings({ section, onOpen, onBack, onSaved, onProfile, onLogout }: Props) {
   const iphone = useIphoneEntry();
   const android = useAndroidEntry();
+  const mac = useMacEntry();
   const sections: SettingsSection[] = [
     { id: "profile", icon: "user", group: "assistant", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
     { id: "soul", icon: "sparkle", group: "assistant", title: t.settings.soul.title, note: "SOUL.md", page: () => <SoulSettings/> },
@@ -56,6 +58,7 @@ export function Settings({ section, onOpen, onBack, onSaved, onProfile, onLogout
     { id: "invites", icon: "ticket", group: "admin", title: t.settings.invite.title, page: () => <InviteSettings/> },
     { id: "support", icon: "chat", group: "admin", title: t.support.queue, page: () => <SupportSettings/> },
     { id: "recall", icon: "history", group: "admin", title: t.settings.recall.title, page: () => <RecallSettings/> },
+    ...(mac ? [{ id: "mac", icon: "laptop", group: "devices", title: "Mac", status: mac.status, page: () => <div className="settings-card"><MacPhoneLinks/></div> } satisfies SettingsSection] : []),
     ...(iphone ? [{ id: "iphone", icon: "phone", group: "devices", title: t.app.iphone.label, page: () => <IphoneSettings/> } satisfies SettingsSection] : []),
     ...(android ? [{ id: "android", icon: "phone", group: "devices", title: t.app.android.label, page: () => <AndroidSettings/> } satisfies SettingsSection] : []),
     { id: "account", icon: "shield", group: "account", title: t.support.account, page: () => <AccountPrivacySettings/> },

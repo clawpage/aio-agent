@@ -8,6 +8,7 @@ export const settings: typeof zh = {
       soul: "助理的身分、語氣和做事方式",
       run: "執行器、模型與思考強度",
       models: "用平台提供的模型，或換成自己的 key",
+      mac: "讓 AI 使用你的 Mac",
       iphone: "讓 AI 使用相簿、提醒事項與行事曆",
       android: "讓 AI 使用這支手機上的瀏覽器、日曆和你選的照片",
       security: "修改登入信箱和密碼",

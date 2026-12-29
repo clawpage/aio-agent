@@ -9,6 +9,8 @@ export interface SettingsSection {
   title: string;
   /** A word after the title in the entry, such as the file it edits. */
   note?: string;
+  /** How it is doing right now, shown in place of what the entry is about. */
+  status?: string;
   page: () => ReactNode;
   icon: NavIconName;
   group: SettingsGroup;
@@ -61,7 +63,7 @@ export function SettingsPages({ sections, section, onOpen, onBack, onLogout, top
                 <span className="settings-entry-icon" aria-hidden="true"><NavIcon name={s.icon}/></span>
                 <span className="settings-entry-text">
                   <span id={`settings-entry-${s.id}`}>{s.title}{s.note && <span className="settings-file-label">{s.note}</span>}</span>
-                  <span id={`settings-about-${s.id}`} className="settings-entry-about">{t.settings.page.about[s.id]}</span>
+                  <span id={`settings-about-${s.id}`} className="settings-entry-about">{s.status ?? t.settings.page.about[s.id]}</span>
                 </span>
                 <span className="settings-entry-chevron" aria-hidden="true">›</span>
               </button>)}

@@ -7,6 +7,7 @@ export const settings: typeof zh = {
       soul: "Su identidad, tono y forma de trabajar",
       run: "Ejecutor, modelo y nivel de razonamiento",
       models: "Usa el modelo incluido o tu propia clave",
+      mac: "Permite que la IA use tu Mac",
       iphone: "Permite que la IA use tus fotos, recordatorios y calendario",
       android: "Permite que la IA use el navegador, el calendario y las fotos que elijas de este teléfono",
       security: "Cambia tu correo y contraseña de acceso",

@@ -7,6 +7,7 @@ export const settings = {
       soul: "助理的身份、语气和做事方式",
       run: "执行器、模型与思考强度",
       models: "用平台提供的模型，或换成自己的 key",
+      mac: "让 AI 使用你的 Mac",
       iphone: "让 AI 使用相册、提醒事项与日历",
       android: "让 AI 使用这台手机上的浏览器、日历和你选的照片",
       security: "修改登录邮箱和密码",

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { keepMacUnlinked, syncMacLink } from "../../src/ui/src/deviceLink";
+import { keepMacUnlinked, macLinkStep, syncMacLink } from "../../src/ui/src/deviceLink";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -62,4 +62,12 @@ it("links a Mac that has no link, once, and not one the person removed", async (
   window.dispatchEvent(new CustomEvent("aio-device-link", { detail: { state: "off" } }));
   await settle();
   expect(sent).toEqual(["status"]);
+});
+
+it("reports the step the app is at without what its message carries", () => {
+  expect(macLinkStep("download failed: https://dl.google.com/android/x.zip")).toBe("download dl.google.com");
+  expect(macLinkStep("checksum mismatch: https://nodejs.org/x")).toBe("checksum mismatch");
+  expect(macLinkStep("Node.js")).toBe("Node.js");
+  expect(macLinkStep("/Users/someone/secret")).toBe("other");
+  expect(macLinkStep(undefined)).toBe("none");
 });

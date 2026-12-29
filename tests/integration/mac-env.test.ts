@@ -164,6 +164,9 @@ describe("the Mac app's bridge speaks protocol 1", () => {
     expect(phone).toMatchObject({ name: "Galaxy S23", online: true, capabilities: ["apps", "screen"] });
     // No Chrome on this Mac and the terminal off: nothing the agent can do there yet, and it is told why.
     expect(mac).toMatchObject({ name: "Alice's MacBook", online: true, capabilities: [] });
+    // The console's list of Macs says the same.
+    const uses = async () => ((await (await world.h.request("/api/device-links", { headers: alice.headers })).json()) as { links: Array<{ uses?: string[] }> }).links[0]?.uses;
+    expect(await uses()).toEqual([]);
     const off = await agent.call("shell_bash", { env: mac.id, command: "touch should-not-exist" });
     expect(off.isError).toBe(true);
     expect(agent.text(off)).toMatch(/turns it on in the Mac app/);
@@ -186,6 +189,7 @@ describe("the Mac app's bridge speaks protocol 1", () => {
     // Chrome installed: the Mac says so at once, and the agent browses in it.
     chrome(true);
     await waitFor(async () => (await envs(agent)).find((e) => e.id === mac.id)?.capabilities.includes("browser") || undefined, CHANGE_MS);
+    expect(await uses()).toEqual(["browser"]);
     const opened = await agent.call("browser_open", { env: mac.id, url: "https://example.com/" });
     expect(opened.isError).toBeUndefined();
     expect(JSON.parse(agent.text(opened))).toMatchObject({ page: expect.any(Number) });

@@ -55,6 +55,14 @@ function macKeptUnlinked(): boolean {
   try { return localStorage.getItem(UNLINKED_KEY) !== null; } catch { return true; }
 }
 
+/** Which step the app is at or failed at, as a fixed word: never the message itself, which carries addresses. */
+export function macLinkStep(detail: string | undefined): string {
+  if (!detail) return "none";
+  const site = /^download failed: https:\/\/([a-z0-9.-]{1,40})\//.exec(detail)?.[1];
+  if (site) return `download ${site}`;
+  return ["Node.js", "Android platform-tools", "mobile-mcp", "checksum mismatch", "npm ci failed", "scrcpy server download failed", "unsupported processor", "phone bridge stopped", "fatal"].find((known) => detail.startsWith(known)) ?? "other";
+}
+
 /** From asking for a link until the app reports one: an older "off" still on its way must not make a second. */
 let linking = false;
 
@@ -62,12 +70,17 @@ let linking = false;
  * The Mac this app runs on belongs to the signed-in account. A link that is not among the account's
  * is dropped: whoever linked it before would keep reaching its phones, the AI's Chrome and its
  * terminal; nothing is dropped when the account's links cannot be read. A Mac with no link gets one,
- * unless the person removed it here or elsewhere. Its terminal stays off until switched on.
+ * unless the person removed it here or elsewhere. Its terminal stays off until switched on. `report` hears
+ * each stage the app reaches.
  */
-export function syncMacLink(ownLinks: () => Promise<string[]>, create: (name: string) => Promise<{ token: string; id: string }>): (() => void) | undefined {
+export function syncMacLink(ownLinks: () => Promise<string[]>, create: (name: string) => Promise<{ token: string; id: string }>, report?: (state: NativeLinkState, step: string) => void): (() => void) | undefined {
   if (!hasDeviceLink()) return undefined;
   let checked: string | undefined, over = false;
-  const stop = listenDeviceLink(({ state, linkId, name }) => {
+  const reported = new Set<string>();
+  const stop = listenDeviceLink(({ state, linkId, name, detail }) => {
+    const step = macLinkStep(detail);
+    // Each stage once: a link that drops and returns all day says nothing new.
+    if (state !== "off" && !reported.has(`${state} ${step}`)) { reported.add(`${state} ${step}`); report?.(state, step); }
     if (state === "revoked") keepMacUnlinked(true);
     if (!linkId) {
       if (state !== "off" || linking || macKeptUnlinked()) return;

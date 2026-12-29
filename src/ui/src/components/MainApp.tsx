@@ -264,7 +264,8 @@ export function MainApp({ firstSession }: { firstSession?: ReturnType<typeof api
     useEffect(() => { if (auth !== null && answered) syncDeviceToolsAccount(auth ? username : null); }, [auth, answered, username]);
     // Likewise the Mac app, which does not know accounts: a link another account left on this Mac ends, and a Mac without one is linked.
     useEffect(() => auth && answered ? syncMacLink(async () => (await api.deviceLinks()).links.map((l) => l.id),
-        async (name) => { const { link, token } = await api.createDeviceLink(name); return { token, id: link.id }; }) : undefined, [auth, answered, username]);
+        async (name) => { const { link, token } = await api.createDeviceLink(name); return { token, id: link.id }; },
+        (state, step) => track("mac_link", { state, step })) : undefined, [auth, answered, username]);
     useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
     useEffect(() => {
         if (!auth)

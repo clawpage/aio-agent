@@ -103,6 +103,7 @@ export class DeviceEnvs implements EnvProvider {
     this.#log = opts.log.child("envs");
     this.#mac = new OldMac(opts);
     this.#browser = opts.browser;
+    opts.links.macCapabilities = (userId, linkId) => this.macCapabilities(userId, linkId);
     opts.links.watch((tunnel, online) => {
       if (online) {
         tunnel.events.on("event", (name: string, data: unknown) => { if (name === "manifest") this.#apply(tunnel, this.#fromManifest(tunnel, data)); });
@@ -119,6 +120,12 @@ export class DeviceEnvs implements EnvProvider {
   /** The account's devices, each in the order it was first seen. */
   snapshot(userId: string): EnvInfo[] {
     return (this.#known.get(userId) ?? []).map((k) => this.#info(k));
+  }
+
+  /** What the agent can do on the Mac behind a link right now; null while it is not reachable. */
+  macCapabilities(userId: string, linkId: string): Capability[] | null {
+    const known = (this.#known.get(userId) ?? []).find((k) => k.kind === "mac" && k.routes.some((r) => r.kind === "mac" && r.tunnel.linkId === linkId));
+    return known ? this.#info(known).capabilities : null;
   }
 
   /** One call for the account: to the device named, by the way that can do it. */

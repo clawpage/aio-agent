@@ -3,6 +3,7 @@ import { AccountPrivacySettings } from "./Support";
 import { PushSettings } from "./PushSettings";
 import { IphoneSettings, useIphoneEntry } from "./IphoneSettings";
 import { AndroidSettings, useAndroidEntry } from "./AndroidSettings";
+import { MacPhoneLinks, useMacEntry } from "./MacPhoneLinks";
 import { SettingsPages, type SettingsSection } from "./SettingsLayout";
 import { ProfileSettings } from "./ProfileSettings";
 import { SecuritySettings } from "./SecuritySettings";
@@ -38,8 +39,10 @@ function QuotaSettings() {
 export function MemberSettings({ section, onOpen, onBack, onProfile, onLogout }: { section?: string; onOpen: (section?: string) => void; onBack: () => void; onProfile?: (profile: Profile) => void; onLogout: () => void }) {
   const iphone = useIphoneEntry();
   const android = useAndroidEntry();
+  const mac = useMacEntry();
   const sections: SettingsSection[] = [
     { id: "profile", icon: "user", group: "assistant", title: t.profile.title, page: () => <ProfileSettings onSaved={onProfile}/> },
+    ...(mac ? [{ id: "mac", icon: "laptop", group: "devices", title: "Mac", status: mac.status, page: () => <div className="settings-card"><MacPhoneLinks/></div> } satisfies SettingsSection] : []),
     ...(iphone ? [{ id: "iphone", icon: "phone", group: "devices", title: t.app.iphone.label, page: () => <IphoneSettings/> } satisfies SettingsSection] : []),
     ...(android ? [{ id: "android", icon: "phone", group: "devices", title: t.app.android.label, page: () => <AndroidSettings/> } satisfies SettingsSection] : []),
     { id: "models", icon: "sliders", group: "assistant", title: t.settings.modelKeys.title, page: () => <ModelKeySettings/> },

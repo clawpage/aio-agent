@@ -9,6 +9,7 @@ export const settings: typeof zh = {
       soul: "Its identity, tone and way of working",
       run: "Executor, model and reasoning effort",
       models: "Use the included model or your own key",
+      mac: "Let the AI use your Mac",
       iphone: "Let the AI use your photos, reminders and calendar",
       android: "Let the AI use this phone's browser, calendar and the photos you pick",
       security: "Change your sign-in email and password",

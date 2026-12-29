@@ -366,6 +366,8 @@ export interface DeviceLink {
   createdAt: number;
   lastSeenAt: number | null;
   online: boolean;
+  /** An online Mac: what the AI can do on it now (`browser`, `shell`); absent until it has said, or from an older server. */
+  uses?: string[];
 }
 
 export interface RecallStats {
