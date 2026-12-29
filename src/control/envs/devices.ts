@@ -65,6 +65,8 @@ interface Known {
   kind: DeviceKind;
   name: string;
   keys: Set<string>;
+  /** The links it was ever reached through, to tell which device a message came from. */
+  links: Set<string>;
   capabilities: DeviceCapability[];
   routes: Route[];
   /** When a phone's own app last went away (it leaves the screen, the system cuts it off), until it is back. */
@@ -103,6 +105,8 @@ export class DeviceEnvs implements EnvProvider {
     this.#log = opts.log.child("envs");
     this.#mac = new OldMac(opts);
     this.#browser = opts.browser;
+    // A Mac's link also carries the phones on its USB: the app that sent a message is the one of the link's own kind.
+    opts.links.envOf = (userId, linkId, kind) => this.#known.get(userId)?.find((k) => k.kind === kind && k.links.has(linkId))?.id;
     opts.links.macCapabilities = (userId, linkId) => this.macCapabilities(userId, linkId);
     opts.links.watch((tunnel, online) => {
       if (online) {
@@ -281,10 +285,11 @@ export class DeviceEnvs implements EnvProvider {
     for (const route of routes) {
       let env = known.find((k) => k.kind === route.kind && route.keys.some((key) => k.keys.has(key)));
       if (!env) {
-        env = { id: envId(tunnel.ownerId, route.kind, route.keys[0]!), kind: route.kind, name: route.name, keys: new Set(), capabilities: [], routes: [] };
+        env = { id: envId(tunnel.ownerId, route.kind, route.keys[0]!), kind: route.kind, name: route.name, keys: new Set(), links: new Set(), capabilities: [], routes: [] };
         known.push(env);
       }
       for (const key of route.keys) env.keys.add(key);
+      env.links.add(tunnel.linkId);
       env.routes.push(route);
       if (route.protocol === "v1" || env.routes.every((r) => r.protocol !== "v1")) env.name = route.name;
     }

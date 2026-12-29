@@ -20,6 +20,7 @@ export default defineConfig({
   testMatch: [
     "**/slow-network.spec.ts",
     "**/cdn-files.spec.ts",
+    "**/sent-from.spec.ts",
     "**/languages.spec.ts",
     "**/knowledge.spec.ts",
     "**/support.spec.ts",

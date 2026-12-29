@@ -96,8 +96,18 @@ function androidAsk(app: AndroidBridge, message: Message): Promise<NativeTools> 
   });
 }
 
+let toolsLink: string | null = null;
+/** The link of the phone this console runs on, as its app last said; null in a browser, on a Mac or while it has none. */
+export const phoneLinkId = (): string | null => toolsLink;
+
 /** One message to the app; its answer is the state after it. */
 export async function askDeviceTools(message: Message): Promise<NativeTools> {
+  const state = await askApp(message);
+  toolsLink = state.linkId ?? null;
+  return state;
+}
+
+async function askApp(message: Message): Promise<NativeTools> {
   const shell = window as ToolsWindow;
   const ios = shell.webkit?.messageHandlers?.aioDeviceTools;
   if (ios) return JSON.parse(await ios.postMessage(JSON.stringify(message))) as NativeTools;

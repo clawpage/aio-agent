@@ -4,6 +4,7 @@ import { TASK_FILTERS, type TaskFilter } from "../../../common/taskList.js";
 import { TurnConflictError } from "../../codex/manager.js";
 import type { AppContext } from "../../context.js";
 import { requireWorkspaceFilePath } from "../../documents/paths.js";
+import { browserOf, type SentFrom } from "../../envs/sentFrom.js";
 import { t } from "../../i18n/index.js";
 import { DailyLimitError } from "../../quota.js";
 import { TaskCursorError } from "../../tasks/service.js";
@@ -53,6 +54,13 @@ export function tasksRoutes(router: Router, context: AppContext): void {
       res.status(400).json({ error: "bad_request", message: err.message });
     }
   }));
+  /** The device a message was sent from, as its console says: a linked one by its link, a browser by its user agent. */
+  const sentFrom = (req: Request, device: unknown): SentFrom | null => {
+    const platform = req.get("x-client-platform");
+    if (!platform) return null;
+    if (platform === "web" || platform === "pwa") return { platform, browser: browserOf(req.get("user-agent") ?? "") };
+    return { platform, ...context.deviceLinks?.sender(ctxOf(req).session!.ownerId, device, platform) };
+  };
   router.post("/tasks", requireKind("primary"), requireSession, asyncHandler(async (req, res) => {
     try {
       const b = req.body ?? {};
@@ -63,7 +71,7 @@ export function tasksRoutes(router: Router, context: AppContext): void {
         if (!checked.ok) throw new Error(checked.message);
         return { path: checked.path, kind: a.kind === "image" ? "image" as const : "file" as const, name: typeof a.name === "string" ? a.name : "" };
       }) : [];
-      const result = context.tasks.submit({ userId: ctxOf(req).session!.ownerId, text: b.text, clientMessageId: b.clientMessageId, attachments, relatedTaskId: typeof b.relatedTaskId === "string" ? b.relatedTaskId : null, locale: typeof b.locale === "string" ? b.locale : null, platform: req.get("x-client-platform") ?? null });
+      const result = context.tasks.submit({ userId: ctxOf(req).session!.ownerId, text: b.text, clientMessageId: b.clientMessageId, attachments, relatedTaskId: typeof b.relatedTaskId === "string" ? b.relatedTaskId : null, locale: typeof b.locale === "string" ? b.locale : null, from: sentFrom(req, b.device) });
       if (!result.duplicate) track(req, "task_submit", { attachments: attachments.length, images: attachments.filter((a: { kind: string }) => a.kind === "image").length, reference: typeof b.relatedTaskId === "string" });
       res.status(result.duplicate ? 200 : 202).json(result);
     } catch (err) {

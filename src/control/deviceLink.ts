@@ -225,6 +225,18 @@ export class DeviceLinks {
     return true;
   }
 
+  /** The environment a device is (envs/devices.ts), once it has said what it offers. */
+  envOf?: (ownerId: string, linkId: string, kind: DeviceKind) => string | undefined;
+
+  /** The device a message says it was sent from: only one linked to the account, as the kind of app that sent it. */
+  sender(ownerId: string, linkId: unknown, kind: string): { name: string; env?: string } | null {
+    if (typeof linkId !== "string" || !linkId) return null;
+    const row = this.db.prepare("SELECT name,kind FROM device_links WHERE id=? AND owner_id=? AND kind=?").get(linkId, ownerId, kind) as { name: string; kind: DeviceKind } | undefined;
+    if (!row) return null;
+    const env = this.envOf?.(ownerId, linkId, row.kind);
+    return { name: row.name || row.kind, ...(env ? { env } : {}) };
+  }
+
   hasLink(ownerId: string, kind: DeviceKind = "mac"): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM device_links WHERE owner_id=? AND kind=? LIMIT 1").get(ownerId, kind));
   }

@@ -30,6 +30,7 @@ import { accountTimezone, DailyLimitError, limitMessage } from "../quota.js";
 import type { QuotaStatus } from "../../common/usage.js";
 import type { EnvInfo } from "../envs/catalog.js";
 import { envBrief } from "../envs/policy.js";
+import { sentFromLine, type SentFrom } from "../envs/sentFrom.js";
 import { ATTENTION_STATUSES, DONE_STATUSES, WORKING_STATUSES, type TaskBucket, type TaskCounts, type TaskFilter, type TaskListPage } from "../../common/taskList.js";
 
 /** Bounded context keeps both live work and older matches in one Jev call. */
@@ -61,6 +62,7 @@ interface TaskRow {
     completed_at: number | null;
     schedule_id: string | null;
     client_platform?: string | null;
+    sent_from?: string | null;
 }
 interface ScheduleRow {
     id: string;
@@ -163,8 +165,8 @@ export interface TaskInput {
     relatedTaskId?: string | null;
     /** The console language the message was sent from; it becomes the account's language. */
     locale?: string | null;
-    /** The console it was typed in (x-client-platform): the device the user is on, for the environment brief. */
-    platform?: string | null;
+    /** The console it was typed in: the device the user is on (envs/sentFrom.ts). */
+    from?: SentFrom | null;
 }
 const PLATFORMS = new Set(["ios", "android", "mac", "pwa", "web"]);
 const TERMINAL = new Set(["completed", "failed", "interrupted", "unknown"]);
@@ -371,10 +373,17 @@ export class TaskService {
     /** The account's execution environments as they are now (EnvRegistry.snapshot), when the runtime runs with them (PA_EXEC_ENVS). */
     setEnvs(list: ((ownerId: string) => EnvInfo[]) | null): void { this.#envs = list; }
     #envs: ((ownerId: string) => EnvInfo[]) | null = null;
-    /** What is online now and the device the user typed on (docs/EXEC-ENVS.md); none for a gadget, or with the environments off. */
+    /** Where the message was sent from and what is online now (docs/EXEC-ENVS.md); only the former with the environments off. */
     private envBriefFor(row: TaskRow): string | null {
-        if (!this.#envs || !this.cfg.env) return null;
-        return envBrief(this.#envs(this.ownerId(row)), row.schedule_id ? null : row.client_platform) || null;
+        return envBrief(this.#envs && this.cfg.env ? this.#envs(this.ownerId(row)) : [], this.sentFrom(row)) || null;
+    }
+    private sentFrom(row: TaskRow): SentFrom | null {
+        return row.client_platform && !row.schedule_id ? { platform: row.client_platform, ...(row.sent_from ? JSON.parse(row.sent_from) as Partial<SentFrom> : {}) } : null;
+    }
+    /** For a supplement sent from somewhere else than the task it joins; "" when it is the same place. */
+    private sentElsewhere(row: TaskRow, parent: TaskRow): string {
+        const line = sentFromLine(this.sentFrom(row));
+        return line === sentFromLine(this.sentFrom(parent)) ? "" : line;
     }
     /** A member's daily tokens (src/control/quota.ts): once used up, no new turn starts until the day turns over. */
     setQuota(status: (() => QuotaStatus | null) | null): void { this.#quota = status; }
@@ -595,6 +604,7 @@ export class TaskService {
         if (resetsAt !== null) throw new DailyLimitError(resetsAt, this.accountZone());
         if (isLocale(input.locale)) writeLocale(this.db, input.locale, "message");
         const frozen = isMember(this.db, userId) ? this.agent.memberSettings() : this.agent.resolveSubmitSettings({ conversationId: "main", text, clientMessageId: input.clientMessageId });
+        const from = input.from && PLATFORMS.has(input.from.platform) ? input.from : null;
         const id = randomId("task");
         const title = [...(text || attachments.map(a => a.name ?? a.path).join(t().tasks.titleSeparator))].slice(0, 40).join("");
         // One transaction prevents a failed admission leaving an orphan child.
@@ -605,8 +615,8 @@ export class TaskService {
                 n: number | null;
             };
             const now = Math.max(Date.now(), (last.n ?? 0) + 1);
-            this.db.prepare("INSERT INTO tasks (id,client_message_id,conversation_id,title,input_text,attachments_json,related_task_id,model,effort,created_at,client_platform) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-                .run(id, input.clientMessageId, conv.id, title, text, JSON.stringify(attachments), related, frozen.model, frozen.effort, now, input.platform && PLATFORMS.has(input.platform) ? input.platform : null);
+            this.db.prepare("INSERT INTO tasks (id,client_message_id,conversation_id,title,input_text,attachments_json,related_task_id,model,effort,created_at,client_platform,sent_from) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+                .run(id, input.clientMessageId, conv.id, title, text, JSON.stringify(attachments), related, frozen.model, frozen.effort, now, from?.platform ?? null, from ? JSON.stringify({ name: from.name, env: from.env, browser: from.browser }) : null);
             if (related) this.db.prepare("UPDATE tasks SET execution_conversation_id=? WHERE id=?").run(this.executor(this.get(related)!), id);
             this.db.exec("COMMIT");
         }
@@ -1146,7 +1156,7 @@ export class TaskService {
                     const handed=await this.handBackTabs(this.executor(parent));
                     if(this.#closed) return;
                     const result=await this.agent.appendTurnInput(this.executor(parent),parent.turn_id,
-                        `${handed ? `When the user sent this supplement, ${handed} browser tab(s) were still waiting on them (taken over, or where you had asked them to act); they have now been handed back to you automatically, and a browser_request_human that was waiting has returned, so you can carry on directly as the supplement says. Ask for a takeover again only if they really must act by hand.\n\n` : ""}This is the user's supplement to the current task, sent at ${new Date(row.created_at).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })} (the same matter, not a new task). First work out what they mean, then carry on: if they corrected something or changed a condition (date, place, subject, quantity, etc.), adjust to the new requirement, and the approach and conclusions based on the old condition no longer hold; if they added a requirement or information, fold it in and complete everything together; if they ask you to stop or do something else, do so. Parts already done that are still valid need not be redone. The final reply follows the latest requirement and gives the complete result, the original question included: carry over content you sent before that is still valid, and leave out anything that has been overturned. Use whatever files, browser and tools the user's request needs; the dispatcher's resource hints do not limit you.\n\nRecent conversation in the main session (in time order; ▶ is this supplement):\n${formatTimeline(timeline(this.rows().filter(t => this.ownerId(t) === this.ownerId(row)), row, 6), Date.now(), plan.jev, this.accountZone())}${plan.jev ? `\n\nJev's per-task relevance and routing suggestion (background only):\n${formatRelevance(plan.jev, id => this.get(id)) ?? "none"}` : ''}\n\nThe dispatcher's judgment (background only): ${JSON.stringify({title:plan.title,description:plan.description,decision:plan.decision})}${dependencies.length ? `\n\nResults of the completed tasks this supplement needs: ${JSON.stringify(dependencies.map(t => ({id:t!.id,result:t!.result?.slice(0,16000)})))}` : ''}\n\nThe user's supplement:\n\n${row.input_text}\n\n${answerLanguage(this.locale(), true)}`,
+                        `${handed ? `When the user sent this supplement, ${handed} browser tab(s) were still waiting on them (taken over, or where you had asked them to act); they have now been handed back to you automatically, and a browser_request_human that was waiting has returned, so you can carry on directly as the supplement says. Ask for a takeover again only if they really must act by hand.\n\n` : ""}This is the user's supplement to the current task, sent at ${new Date(row.created_at).toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" })} (the same matter, not a new task). First work out what they mean, then carry on: if they corrected something or changed a condition (date, place, subject, quantity, etc.), adjust to the new requirement, and the approach and conclusions based on the old condition no longer hold; if they added a requirement or information, fold it in and complete everything together; if they ask you to stop or do something else, do so. Parts already done that are still valid need not be redone. The final reply follows the latest requirement and gives the complete result, the original question included: carry over content you sent before that is still valid, and leave out anything that has been overturned. Use whatever files, browser and tools the user's request needs; the dispatcher's resource hints do not limit you.\n\nRecent conversation in the main session (in time order; ▶ is this supplement):\n${formatTimeline(timeline(this.rows().filter(t => this.ownerId(t) === this.ownerId(row)), row, 6), Date.now(), plan.jev, this.accountZone())}${plan.jev ? `\n\nJev's per-task relevance and routing suggestion (background only):\n${formatRelevance(plan.jev, id => this.get(id)) ?? "none"}` : ''}\n\nThe dispatcher's judgment (background only): ${JSON.stringify({title:plan.title,description:plan.description,decision:plan.decision})}${dependencies.length ? `\n\nResults of the completed tasks this supplement needs: ${JSON.stringify(dependencies.map(t => ({id:t!.id,result:t!.result?.slice(0,16000)})))}` : ''}${(line => line ? `\n\n${line}` : "")(this.sentElsewhere(row, parent))}\n\nThe user's supplement:\n\n${row.input_text}\n\n${answerLanguage(this.locale(), true)}`,
                         JSON.parse(row.attachments_json),resources.includes("browser"));
                     if(this.#closed) return;
                     if(result==='browser_unavailable') this.db.prepare("UPDATE tasks SET status='merge_failed',error=? WHERE id=?").run(t().tasks.errors.supplementNeedsBrowser,row.id);
@@ -1312,6 +1322,7 @@ export class TaskService {
                 ...(row.schedule_id ? [this.scheduledRunNote(row)] : []),
                 `The user's current time: ${describeNow(Date.now(), this.accountZone())} (${this.accountZone()}).`,
                 ...(() => { const brief = this.envBriefFor(row); return brief ? [brief] : []; })(),
+                ...this.mergedRows(row.id).flatMap(m => { const line = this.sentElsewhere(m, row); return line ? [`The user's supplement "${[...m.input_text].slice(0, 60).join("")}": ${line}`] : []; }),
                 ...(() => { const note = this.clawpagesNote(row); return note ? [note] : []; })(),
                 ...(() => { const note = this.widgetsNote(row); return note ? [note] : []; })(),
                 "The user's task this time:", this.taskContext(row),

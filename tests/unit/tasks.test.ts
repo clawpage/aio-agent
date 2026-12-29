@@ -548,6 +548,18 @@ describe("main inbox delegation", () => {
         await tick();
         expect(tasks.get(a.id)?.result).toBe("final report");
     });
+    it("says where each message was sent from, and for a supplement only when that is somewhere else", async()=>{
+        const iphone={platform:"ios",name:"我的 iPhone",env:"ios:12345678"};
+        const first=tasks.submit({text:"第一条",clientMessageId:"a",from:iphone}).task;await tick();
+        expect(codex.startedTurns[0]!.text).toContain('sent from the app on the user\'s iPhone "我的 iPhone" (ios:12345678)');
+        codex.plan=async()=>JSON.stringify({title:"extra",decision:{kind:"steer",taskId:first.id},related:[first.id],dependencies:[],resources:[]});
+        tasks.submit({text:"同一台补充",clientMessageId:"b",from:iphone});await tick();await tick();
+        tasks.submit({text:"电脑上补充",clientMessageId:"c",from:{platform:"web",browser:"Chrome on Windows"}});await tick();await tick();
+        expect(codex.steers).toHaveLength(2);
+        expect(codex.steers[0]!.text).not.toContain("This message was sent from");
+        expect(codex.steers[1]!.text).toContain("in a web browser: Chrome on Windows");
+        expect(dispatchedSupplement(codex.steers[1]!.text)).toBe("电脑上补充");
+    });
     it("ends every prompt whose output people see with the language line: the message's own, the console's as fallback", async()=>{
         // A message in another language than the console's is answered in its own.
         expect(answerLanguage("zh-CN", true)).toContain("in the language the user's own message is written in");

@@ -523,16 +523,22 @@ describe("choosing the environment", () => {
     const alice = await signIn("alice");
     const iphone = await connect(newIphone(url, await link(alice, "ios", "iPhone"), { foreground: false }), alice.id, 1);
     const listed = await registry.list(alice.id);
-    const fromPhone = envBrief(listed, "ios");
-    expect(fromPhone).toContain("Alice's iPhone");
-    expect(fromPhone).not.toMatch(/using it now/i);
+    const env = listed.find((e) => e.kind === "ios")!.id;
+    const here = { platform: "ios", name: "iPhone", env };
+    expect(envBrief(listed, here)).toMatch(/sent from the app on the user's iPhone "iPhone" \(ios:[a-z0-9]{8}\) \(recorded with the message, not inferred.*It is online: prefer it/);
+    // A phone of the same kind that is not this one, or is not linked, is never taken for it.
+    for (const other of [{ platform: "ios" }, { ...here, env: "ios:00000000" }]) expect(envBrief(listed, other)).not.toMatch(/prefer it|sent from it/);
+    expect(envBrief(listed, { platform: "ios" })).toContain("It did not say which one");
     // The app comes to the foreground: the device says so, and the brief puts it first.
     iphone.push("manifest", { protocol: 1, envs: [{ deviceId: "IPHONE-VENDOR-ID", kind: "ios", name: "Alice's iPhone", capabilities: ["browser", "files", "photos", "calendar"], foreground: true }] });
     await waitFor(async () => (await registry.list(alice.id)).find((e) => e.kind === "ios" && e.foreground));
-    const now = envBrief(await registry.list(alice.id), "ios");
-    expect(now).toMatch(/Alice's iPhone.*using it now/is);
+    expect(envBrief(await registry.list(alice.id), here)).toMatch(/- Alice's iPhone .*online, app on screen; .* — this message was sent from it/);
     // A message typed on the web does not make the phone the first choice.
-    expect(envBrief(await registry.list(alice.id), "web")).not.toMatch(/using it now/i);
+    expect(envBrief(await registry.list(alice.id), { platform: "web" })).not.toMatch(/prefer it|sent from it/);
+    expect(envBrief([], here)).not.toMatch(/offline|online/);
+    // With nothing linked, or the environments off, it is still said.
+    expect(envBrief([], { platform: "web", browser: "Chrome on Windows" })).toContain("in a web browser: Chrome on Windows");
+    expect(envBrief([], null)).toBe("");
     expect(ENV_POLICY).toMatch(/scheduled runs stay in the sandbox/i);
   });
 });
@@ -546,16 +552,33 @@ describe("the brief at the start of a turn", () => {
     Object.assign(h.codex, { planTask: async () => JSON.stringify({ title: "照片", related: [], dependencies: [], resources: [] }) });
     const ownerId = h.ctx.cfg.runtimeUserId!;
     await connect(newIphone(url, await link({ headers }, "ios", "iPhone")), ownerId, 1);
-    const sent = await h.request("/api/tasks", { method: "POST", headers: { ...headers, "x-client-platform": "ios" }, body: JSON.stringify({ text: "把这张照片发给我", clientMessageId: "from-phone" }) });
+    const device = h.ctx.deviceLinks!.list(ownerId, "ios")[0]!.id;
+    const eve = await signIn("eve");
+    await link(eve, "ios", "Eve's iPhone");
+    const eves = h.ctx.deviceLinks!.list(eve.id, "ios")[0]!.id;
+    const sent = await h.request("/api/tasks", { method: "POST", headers: { ...headers, "x-client-platform": "ios" }, body: JSON.stringify({ text: "把这张照片发给我", clientMessageId: "from-phone", device }) });
     expect(sent.status).toBe(202);
     const turn = await waitFor(() => h.codex.startedTurns.at(-1));
     expect(turn.text).toContain("Execution environments now");
-    expect(turn.text).toMatch(/Alice's iPhone \(ios:[a-z0-9]{8}, ios\): online, app on screen; browser, files, photos, calendar — the user is using it now/);
+    expect(turn.text).toMatch(/Alice's iPhone \(ios:[a-z0-9]{8}, ios\): online, app on screen; browser, files, photos, calendar — this message was sent from it/);
+    expect(turn.text).toMatch(/sent from the app on the user's iPhone "Alice's iPhone" \(ios:[a-z0-9]{8}\)/);
     // A message from the web lists the phone without putting it first.
-    await h.request("/api/tasks", { method: "POST", headers: { ...headers, "x-client-platform": "web" }, body: JSON.stringify({ text: "查一下天气", clientMessageId: "from-web" }) });
+    await h.request("/api/tasks", { method: "POST", headers: { ...headers, "x-client-platform": "web", "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36" }, body: JSON.stringify({ text: "查一下天气", clientMessageId: "from-web" }) });
     const second = await waitFor(() => h.codex.startedTurns.length > 1 ? h.codex.startedTurns.at(-1) : undefined);
     expect(second.text).toContain("Alice's iPhone");
-    expect(second.text).not.toMatch(/using it now/);
+    expect(second.text).not.toMatch(/sent from it/);
+    expect(second.text).toContain("in a web browser: Chrome on Windows");
+    // Another account's device, or one this app does not match, is not believed.
+    let n = 2;
+    for (const done of h.codex.startedTurns) h.codex.completeTurn(done.turnId);
+    for (const [platform, id] of [["ios", eves], ["android", device], ["ios", "nope"], ["ios", undefined]] as const) {
+      await h.request("/api/tasks", { method: "POST", headers: { ...headers, "x-client-platform": platform }, body: JSON.stringify({ text: `第 ${n} 条`, clientMessageId: `other-${n}`, device: id }) });
+      n += 1;
+      const other = await waitFor(() => h.codex.startedTurns.length >= n ? h.codex.startedTurns.at(-1) : undefined);
+      expect(other.text).toContain("It did not say which one");
+      expect(other.text).not.toMatch(/Eve|sent from it/);
+      h.codex.completeTurn(other.turnId);
+    }
   });
 });
 

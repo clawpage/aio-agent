@@ -676,6 +676,8 @@ END;`);
   if (!taskColumns.some(c => c.name === "schedule_id")) db.exec("ALTER TABLE tasks ADD COLUMN schedule_id TEXT");
   // The console the message was typed in (x-client-platform: ios, android, mac, pwa, web), for the turn's environment brief (envs/policy.ts).
   if (!taskColumns.some(c => c.name === "client_platform")) db.exec("ALTER TABLE tasks ADD COLUMN client_platform TEXT");
+  // Which device of the account, or which browser (envs/sentFrom.ts), as JSON.
+  if (!taskColumns.some(c => c.name === "sent_from")) db.exec("ALTER TABLE tasks ADD COLUMN sent_from TEXT");
   const scheduleColumns = db.prepare("PRAGMA table_info(schedules)").all() as Array<{ name: string }>;
   if (!scheduleColumns.some(c => c.name === "builtin")) db.exec("ALTER TABLE schedules ADD COLUMN builtin TEXT");
   // A schedule's condition (scheduleCondition.ts) and how its last check went.

@@ -132,13 +132,17 @@ open meanwhile); who may create and share one, with its settings and page in the
 
 ## Choosing the environment
 
-Every turn starts with a short **environment brief** (`envBrief`): the environments online now with
-their capabilities, and where the message came from (the console's `x-client-platform`: `ios`,
-`android`, `mac`, `web`, `pwa`). The rules live in one place (`ENV_POLICY`):
+Every turn starts with a short **environment brief** (`envBrief`): where its message was sent from, and the
+environments online now with their capabilities. The first is recorded, never inferred (`src/control/envs/sentFrom.ts`):
+each message carries the console's `x-client-platform` (`ios`, `android`, `mac`, `web`, `pwa`) and, from an app, the id
+of that app's own device link (`device`). The control plane takes it only when that link belongs to the account and is of
+that kind, and keeps the device's name and environment id with the message (`tasks.sent_from`); from a browser it keeps
+which browser on which system. Without a link id the brief names only the kind of app, and never picks a listed device
+of the same kind. An account without environments gets the first sentence too, and a supplement sent from somewhere else
+than its task says so. The rules live in one place (`ENV_POLICY`):
 
-1. When the person is using one of their devices' apps right now (the message came from it and that
-   device is online and in the foreground), work that concerns that device — its apps, photos,
-   schedule, a site to be used on it — goes to that environment first.
+1. When the message was sent from one of the person's devices and that device is online, work that concerns
+   it — its apps, photos, schedule, a site to be used on it — goes to that environment first.
 2. Everything else stays in the sandbox: long or background work, heavy files or computation, and
    scheduled runs (nobody is at a device; phones sleep).
 3. A device going offline falls back to the sandbox where the work allows; otherwise the agent says in

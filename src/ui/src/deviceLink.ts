@@ -30,9 +30,17 @@ export function hasDeviceLink(): boolean {
   return Boolean(bridge());
 }
 
+let macLink: string | null = null;
+/** The link of the Mac this console's app runs on, as the app last said. */
+export const macLinkId = (): string | null => macLink;
+
 /** Follow the app's state; asks for it at once. */
 export function listenDeviceLink(callback: (link: NativeLink) => void): () => void {
-  const listener = (event: Event) => callback((event as CustomEvent<NativeLink>).detail);
+  const listener = (event: Event) => {
+    const link = (event as CustomEvent<NativeLink>).detail;
+    macLink = link.linkId ?? null;
+    callback(link);
+  };
   window.addEventListener("aio-device-link", listener);
   bridge()?.postMessage(JSON.stringify({ type: "status" }));
   return () => window.removeEventListener("aio-device-link", listener);
