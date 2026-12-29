@@ -8,6 +8,7 @@ services:
     environment:
       AIO_CONTROL_URL: ${AIO_CONTROL_URL:-http://control:4892}
       AIO_WORKSPACE_ORIGIN: ${AIO_WORKSPACE_ORIGIN:-}
+      AIO_FILES_ORIGIN: ${AIO_FILES_ORIGIN:-}
     ports:
       - ${AIO_UI_PUBLISH:-127.0.0.1:4891}:4891
     depends_on:

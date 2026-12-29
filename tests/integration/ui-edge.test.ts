@@ -42,7 +42,7 @@ beforeAll(async () => {
   });
   new WebSocketServer({ server: control }).on("connection", (ws) => ws.on("message", (m) => ws.send(`echo:${String(m)}`)));
   await new Promise<void>((resolve) => control.listen(0, "127.0.0.1", resolve));
-  ({ server: edge } = createEdge({ dist, control: `http://127.0.0.1:${(control.address() as AddressInfo).port}`, workspaceOrigin: "https://agent-workspace.example.com" }));
+  ({ server: edge } = createEdge({ dist, control: `http://127.0.0.1:${(control.address() as AddressInfo).port}`, workspaceOrigin: "https://agent-workspace.example.com", filesOrigin: "https://files.example.com" }));
   await new Promise<void>((resolve) => edge.listen(0, "127.0.0.1", resolve));
   base = `http://127.0.0.1:${(edge.address() as AddressInfo).port}`;
 });
@@ -65,6 +65,9 @@ describe("UI edge", () => {
       const csp = res.headers.get("content-security-policy")!;
       expect(csp).toContain(`frame-src 'self' https://agent-workspace.example.com ${VIDEO_EMBED_ORIGINS.join(" ")};`);
       expect(csp).toContain("frame-ancestors 'none'");
+      // The attachment bucket: fetched from and played from, nothing else.
+      expect(csp).toContain("connect-src 'self' https://files.example.com;");
+      expect(csp).toContain("media-src 'self' blob: https://files.example.com;");
     }
     // The start guard and icons may wait at Cloudflare's edge; the page and the service worker never do.
     expect((await fetch(`${base}/boot.js`)).headers.get("cloudflare-cdn-cache-control")).toContain("stale-while-revalidate");

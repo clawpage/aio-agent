@@ -5,11 +5,14 @@ import type { Config } from "../config.js";
 import type { Logger } from "../../common/logger.js";
 import type { SandboxContainer } from "../sandbox/container.js";
 import { looksLikeSvg } from "../../common/svg.js";
+import { ObjectStore } from "../objects.js";
+import { FileCopies } from "./copies.js";
 import { HTML_PREVIEW_MAX_BYTES } from "./html.js";
 import { t, type Messages } from "../i18n/index.js";
 import {
   documentKind,
   mediaSignatureMatches,
+  mediaType,
   extensionOf,
   isInsideWorkspace,
   isRenderableKind,
@@ -56,24 +59,27 @@ const FIT_SIDE = 1600;
 /** Below this a smaller copy is not worth the sandbox's time. */
 const FIT_MIN_BYTES = 150 * 1024;
 const FIT_CACHE_BYTES = 32 * 1024 * 1024;
-/** Prints nothing for a picture to show as it is: an animation, or one its copy would not make clearly smaller. */
-const FIT_SCRIPT = `import base64, io, os, sys
-from PIL import Image, ImageOps
-try:
-    img = Image.open(sys.argv[1])
-    if getattr(img, "is_animated", False):
-        sys.exit(0)
+/** Python that makes the smaller copy of the picture at `path` in `out`, unless it is `animated`. */
+const FIT_BODY = `img = Image.open(path)
+animated = getattr(img, "is_animated", False)
+out = io.BytesIO()
+if not animated:
     img.draft("RGB", (${FIT_SIDE}, ${FIT_SIDE}))
     img = ImageOps.exif_transpose(img)
     alpha = img.mode in ("RGBA", "LA", "PA") or "transparency" in img.info
     img = img.convert("RGBA" if alpha else "RGB")
     img.thumbnail((${FIT_SIDE}, ${FIT_SIDE}))
-    out = io.BytesIO()
-    img.save(out, "WEBP", quality=82, method=3)
+    img.save(out, "WEBP", quality=82, method=3)`;
+/** Prints nothing for a picture to show as it is: an animation, or one its copy would not make clearly smaller. */
+const FIT_SCRIPT = `import base64, io, os, sys
+from PIL import Image, ImageOps
+path = sys.argv[1]
+try:
+${FIT_BODY.replace(/^/gm, "    ")}
 except Exception as e:
     sys.stderr.write(type(e).__name__)
     sys.exit(2)
-if out.tell() < os.path.getsize(sys.argv[1]) * 0.8:
+if not animated and out.tell() < os.path.getsize(path) * 0.8:
     sys.stdout.write(base64.b64encode(out.getvalue()).decode())
 `;
 /** A web picture in a message (a product photo, say): fetched by the sandbox, bounded, cached. */
@@ -305,11 +311,20 @@ interface SandboxStat {
   realPath: string;
 }
 
+/** The version a console keeps a copy under; `copy` tells a changed form of the same file apart. */
+const versionOf = (stat: SandboxStat, copy = "") => `"${createHash("sha256").update(`${stat.realPath}\0${stat.size}\0${stat.mtimeToken}${copy}`).digest("hex").slice(0, 32)}"`;
+/** How long a picture waits for its copy to be made before its bytes are sent from here instead. */
+const COPY_WAIT_MS = 4_000;
+/** What a copy is stored as: a picture as what its bytes are, anything else as plain bytes (the link says how it is used). */
+const copyType = (file: string) => (documentKind(file) === "image" ? "image/*" : "application/octet-stream");
+
 export class DocumentService {
   readonly #cfg: Config;
   readonly #log: Logger;
   readonly #container: SandboxContainer;
   readonly #semaphore: Semaphore;
+  /** Copies in object storage; null when none is configured (everything is then served from here). */
+  readonly #copies: FileCopies | null;
   #cache = new Map<string, CacheEntry>();
   #cacheBytes = 0;
   #readiness: DocumentReadiness | null = null;
@@ -329,6 +344,7 @@ export class DocumentService {
     this.#cfg = cfg;
     this.#log = log;
     this.#container = container;
+    this.#copies = cfg.objects ? new FileCopies(new ObjectStore(cfg.objects), cfg.runtimeUserId ?? "owner_1", container, log, FIT_BODY) : null;
     this.#semaphore = new Semaphore(cfg.documents.maxConcurrent);
   }
 
@@ -715,14 +731,17 @@ print("venv" if venv_python else "novenv")
    */
   async stat(target: string): Promise<SandboxStat> {
     const missing: SandboxStat = { exists: false, isFile: false, size: 0, mtimeToken: "", realPath: "" };
-    const resolved = await this.#container.execInSandbox(["realpath", "-e", target], { timeoutMs: 20_000 });
+    // Asked together: each is a trip to the sandbox's machine. The metadata follows links as realpath does.
+    const [resolved, result] = await Promise.all([
+      this.#container.execInSandbox(["realpath", "-e", target], { timeoutMs: 20_000 }),
+      this.#container.execInSandbox(["stat", "-L", "-c", "%F\t%s\t%y", target], { timeoutMs: 20_000 }),
+    ]);
     if (resolved.code !== 0) return missing;
     const realPath = resolved.stdout.trim().split("\n")[0] ?? "";
     if (!realPath) return missing;
     if (!isInsideWorkspace(realPath, this.#cfg.sandbox.containerWorkspaceDir)) return missing;
     if (realPath === this.#cfg.sandbox.containerWorkspaceDir) return missing;
 
-    const result = await this.#container.execInSandbox(["stat", "-c", "%F\t%s\t%y", realPath], { timeoutMs: 20_000 });
     if (result.code !== 0) return missing;
     const line = result.stdout.trim().split("\n")[0] ?? "";
     const [type = "", size = "", mtime = ""] = line.split("\t");
@@ -1177,9 +1196,8 @@ print("venv" if venv_python else "novenv")
     // The version a console keeps a copy under: the same file, size and mtime answer
     // "unchanged" without the bytes ever leaving the sandbox.
     const fitted = fit && stat.size > FIT_MIN_BYTES && extensionOf(validatedPath) !== "svg";
-    const versionOf = (copy: string) => `"${createHash("sha256").update(`${stat.realPath}\0${stat.size}\0${stat.mtimeToken}${copy}`).digest("hex").slice(0, 32)}"`;
-    const whole = versionOf(large ? "\0preview" : "");
-    const etag = fitted ? versionOf("\0fit") : whole;
+    const whole = versionOf(stat, large ? "\0preview" : "");
+    const etag = fitted ? versionOf(stat, "\0fit") : whole;
     // A console that keeps the whole picture has no use for the smaller copy.
     if (known && (known === etag || known === whole)) return { notModified: true, etag: known };
     if (fitted) {
@@ -1201,6 +1219,54 @@ print("venv" if venv_python else "novenv")
       throw new DocumentError("unsupported", t().documents.notRecognizedImage, 415);
     }
     return { bytes, contentType, etag };
+  }
+
+  /**
+   * The same picture as `image`, as a signed link to its copy in object storage (made now when it is not there
+   * yet), or null when it is to be served from here: no store, a small or unusual picture, a copy that takes too long.
+   */
+  async imageLink(validatedPath: string, known?: string, fit = false): Promise<{ url: string; etag: string } | { notModified: true; etag: string } | null> {
+    if (!this.#copies || documentKind(validatedPath) !== "image" || extensionOf(validatedPath) === "svg") return null;
+    const stat = await this.stat(validatedPath);
+    if (!stat.exists || !stat.isFile || stat.size <= FIT_MIN_BYTES || stat.size > MAX_IMAGE_BYTES) return null;
+    const whole = versionOf(stat);
+    const etag = fit ? versionOf(stat, "\0fit") : whole;
+    if (known && (known === etag || known === whole)) return { notModified: true, etag: known };
+    const making = (async () => {
+      const made = await this.#copies!.make(stat, fit ? "fit" : "whole", "image/*");
+      return made === "whole" && fit ? this.#copies!.make(stat, "whole", "image/*") : made;
+    })();
+    const form = await Promise.race([making, new Promise<null>((resolve) => setTimeout(resolve, COPY_WAIT_MS, null).unref())]);
+    const url = form && await this.#copies.find(stat, form);
+    return url ? { url, etag } : null;
+  }
+
+  /**
+   * A signed link to a file's copy in object storage when it is there. When it is not, null, and the copy is
+   * made meanwhile for the next time: a large file is not kept waiting for its whole copy.
+   */
+  async fileLink(validatedPath: string, as: { download?: string } = {}): Promise<string | null> {
+    if (!this.#copies) return null;
+    const stat = await this.stat(validatedPath);
+    if (!stat.exists || !stat.isFile || stat.size <= FIT_MIN_BYTES) return null;
+    const type = mediaType(validatedPath) ?? undefined;
+    const url = await this.#copies.find(stat, "whole", as.download === undefined ? { type } : as);
+    if (!url) void this.#copies.make(stat, "whole", copyType(validatedPath));
+    return url;
+  }
+
+  /** Copies of the files a finished reply names (or a person just sent), made before anyone asks for them. */
+  async prepareCopies(paths: string[]): Promise<void> {
+    if (!this.#copies) return;
+    for (const target of [...new Set(paths)].slice(0, 20)) {
+      const kind = documentKind(target);
+      // Text and pages are read through their own previews; what is left is looked at or saved as a file.
+      if (kind === "text" || extensionOf(target) === "svg") continue;
+      const stat = await this.stat(target);
+      if (!stat.exists || !stat.isFile || stat.size <= FIT_MIN_BYTES) continue;
+      if (kind === "image") await this.#copies.make(stat, "fit", "image/*");
+      await this.#copies.make(stat, "whole", copyType(target));
+    }
   }
 
   /** A picture's smaller copy, or null when it is to be shown as it is (also when no copy could be made). */

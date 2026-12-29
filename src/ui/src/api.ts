@@ -1,3 +1,4 @@
+import { cdnPut, cdnUsable, mediaViaCdn, viaCdn } from "./cdn";
 import type {
   AgentSettings,
   ApprovalRequest,
@@ -202,6 +203,9 @@ function postWithUpload<T>(path: string, body: unknown, opts: { signal: AbortSig
     xhr.send(JSON.stringify(body));
   });
 }
+
+/** Below this the extra trips for a signed link cost more than they save. */
+const DIRECT_UPLOAD_BYTES = 256 * 1024;
 
 /** A camera as the card needs it (HaCameras' CameraInfo). */
 export interface CameraInfo { entity: string; name: string; state: string; live: boolean; ptz: boolean; recordings: boolean; events: boolean }
@@ -466,7 +470,18 @@ export const api = {
   widgetFetch: (name: string, args: Record<string, unknown>) =>
     request<{ status: number; url: string; contentType: string; text?: string; base64?: string; truncated: boolean }>("/api/widgets/fetch", { method: "POST", body: { ...args, name } }),
 
-  upload: (file: File, dir?: string) =>
+  /** A file into the workspace: a large one through object storage when that works here, otherwise through the server. */
+  upload: async (file: File, dir?: string): Promise<Attachment> => {
+    if (file.size > DIRECT_UPLOAD_BYTES && cdnUsable()) {
+      const link = await request<{ id: string; url: string | null }>("/api/sandbox/uploads", { method: "POST", body: { name: file.name, mime: file.type, size: file.size, dir } });
+      if (link.url && await cdnPut(link.url, file)) {
+        const stored = await request<Attachment>(`/api/sandbox/uploads/${encodeURIComponent(link.id)}`, { method: "POST", body: {} }).catch(() => null);
+        if (stored) return stored;
+      }
+    }
+    return api.uploadThrough(file, dir);
+  },
+  uploadThrough: (file: File, dir?: string) =>
     new Promise<Attachment>((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error(t.app.fileReadFailed));
@@ -492,7 +507,7 @@ export const api = {
   writeFile: (path: string, content: string) => request<{ ok: boolean }>("/api/files/write", { method: "POST", body: { path, content } }),
   deleteFile: (path: string) => request<{ ok: boolean }>("/api/files/delete", { method: "POST", body: { path } }),
   mkdir: (path: string) => request<{ ok: boolean }>("/api/files/mkdir", { method: "POST", body: { path } }),
-  downloadUrl: (path: string) => apiUrl(`/api/files/download?path=${encodeURIComponent(path)}`),
+  downloadUrl: (path: string) => viaCdn(apiUrl(`/api/files/download?path=${encodeURIComponent(path)}`)),
 
   /**
    * Sandbox document tools. The control plane validates the path (lexically and
@@ -521,7 +536,7 @@ export const api = {
   /** A web picture in a message, fetched by the account's own sandbox (https only). */
   webImageUrl: (url: string) => apiUrl(`/api/documents/web-image?url=${encodeURIComponent(url)}`),
   /** Audio or video, streamed with byte ranges for the native players. */
-  documentMediaUrl: (path: string) => apiUrl(`/api/documents/media?path=${encodeURIComponent(path)}`),
+  documentMediaUrl: (path: string) => mediaViaCdn(apiUrl(`/api/documents/media?path=${encodeURIComponent(path)}`)),
   createTerminalSession: () => request<{id:string}>("/api/sandbox/shell-sessions", {method:"POST",body:{}}),
   closeTerminalSession: (id:string) => request<{ok:boolean}>(`/api/sandbox/shell-sessions/${encodeURIComponent(id)}`, {method:"DELETE"}),
   terminalSessions: (signal?: AbortSignal) => request<{sessions:Array<{id:string;status:string;workingDir:string;lastUsedAt:string|null}>}>("/api/sandbox/shell-sessions", {signal}),

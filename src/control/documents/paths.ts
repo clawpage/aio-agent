@@ -213,3 +213,17 @@ export function withExtension(base: string, extension: string): string {
   const stem = base.includes(".") ? base.slice(0, base.lastIndexOf(".")) : base;
   return `${stem || "document"}.${extension}`;
 }
+
+/** The files under `root` a reply names, in Markdown links or in a card's JSON. */
+export function workspacePaths(text: string, root: string): string[] {
+  const found = new Set<string>();
+  const escaped = root.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Up to the closing quote, bracket or parenthesis; a bare path ends at a space.
+  for (const [raw] of text.matchAll(new RegExp(`${escaped}/[^\\s"'<>()\\[\\]\`]+`, "g"))) {
+    let name = raw;
+    try { name = decodeURIComponent(raw); } catch { /* a plain % in the name */ }
+    const checked = requireWorkspaceFilePath(name, root);
+    if (checked.ok && extensionOf(checked.path)) found.add(checked.path);
+  }
+  return [...found];
+}

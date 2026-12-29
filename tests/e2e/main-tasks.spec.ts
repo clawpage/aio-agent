@@ -93,7 +93,7 @@ test("MP4 attachments and results preview directly in the main inbox",async({pag
       await page.getByRole('button',{name:label,exact:true}).click();
       const video=page.getByTestId('file-preview-video');
       await expect.poll(()=>video.evaluate(n=>(n as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(1);
-      await expect(page.getByTestId('file-preview-download')).toHaveAttribute('href',`/api/files/download?path=${encodeURIComponent(path)}`);
+      await expect(page.getByTestId('file-preview-download')).toHaveAttribute('href',`/api/files/download?path=${encodeURIComponent(path)}&cdn=1`);
       await page.screenshot({path:info.outputPath('main-mp4.png')});
       await page.getByRole('button',{name:'关闭预览'}).click();
     }

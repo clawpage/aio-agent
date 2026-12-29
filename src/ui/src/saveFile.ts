@@ -82,7 +82,12 @@ function base64(blob: Blob): Promise<string> {
 }
 
 async function fetchBlob(url: string): Promise<Blob> {
-  const res = await fetch(url, { credentials: API_CREDENTIALS });
+  // The server may send the file on to a signed link, which this network may not reach: then without it.
+  const plain = url.replace(/&cdn=1$/, "");
+  const res = await fetch(url, { credentials: API_CREDENTIALS }).catch((err: unknown) => {
+    if (plain === url) throw err;
+    return fetch(plain, { credentials: API_CREDENTIALS });
+  });
   if (!res.ok) throw new Error(String(res.status));
   return res.blob();
 }

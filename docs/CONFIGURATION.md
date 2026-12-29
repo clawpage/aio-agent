@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `PA_PORT` / `PA_BIND` | `4892` / `127.0.0.1` | 控制层监听地址 |
 | `PA_UI_PORT` | `4891` | 界面层端口（本机开发时允许 `localhost:<端口>` 作为控制台来源） |
-| `AIO_UI_PORT` / `AIO_CONTROL_URL` / `AIO_WORKSPACE_ORIGIN` | `4891` / `http://127.0.0.1:4892` / 空 | 界面层 edge 的监听端口、控制面地址、允许嵌入的工作区来源（CSP） |
+| `AIO_UI_PORT` / `AIO_CONTROL_URL` / `AIO_WORKSPACE_ORIGIN` / `AIO_FILES_ORIGIN` | `4891` / `http://127.0.0.1:4892` / 空 / 空 | 界面层 edge 的监听端口、控制面地址、允许嵌入的工作区来源（CSP）、附件桶的 endpoint（CSP） |
 | `PA_PRIMARY_HOST` / `PA_WORKSPACE_HOST` | `agent.clawpage.ai` / `agent-workspace.clawpage.ai` | 控制台与工作区的精确域名。**自行部署必须覆盖**；`.env.example` 使用 `agent.example.com` / `workspace.example.com` 占位 |
 | `PA_WORKSPACE_ACCOUNT_HOSTS` | 空 | 每个账号自己的工作区域名，如 `aw-*.example.com`（`*` 换成账号散列）。需要通配 DNS、证书和反向代理把这些域名原样（保留 Host）转到控制层 4892，并把 `https://*.example.com` 加进 `AIO_WORKSPACE_ORIGIN`（空格分隔）。设置后工作区域名只提供公开分享页。空 = 所有账号共用工作区域名，**有互不信任的账号时应设置** |
 | `PA_LEGACY_PRIMARY_HOST` | 空 | 旧主站域名，设置后只跳转到新主站 |
@@ -32,6 +32,7 @@
 | `PA_OWNER_PASSWORD` | 空 | 设置则使用它，否则首次启动生成到 `owner-secret.txt` |
 | `PA_INVITE_EMAIL` | 空 | 注册页显示的邀请码申请邮箱 |
 | `PA_RESEND_SECRETS_FILE` | 空 | `PA_RESEND_API_KEY`（环境变量优先；Resend API key，只用于邮箱注册的验证码邮件）；缺失则邮箱注册不要验证码，启动日志警告一次。compose 中由 `AIO_SECRET_RESEND` 挂到 `/run/secrets/resend` |
+| `PA_R2_SECRETS_FILE` | 空 | 附件直传直取用的私有桶（Cloudflare R2 或 S3 兼容存储）：`PA_R2_ENDPOINT`、`PA_R2_BUCKET`、`PA_R2_ACCESS_KEY_ID`、`PA_R2_SECRET_ACCESS_KEY`；缺失则附件都经控制面。compose 中由 `AIO_SECRET_R2` 挂到 `/run/secrets/r2`，并把 `AIO_FILES_ORIGIN` 设为同一个 endpoint（控制台的 CSP）。桶需允许主站来源的 GET / PUT 跨域，并设过期规则，见 `docs/RUNBOOK.md` 13c |
 | `PA_MAIL_FROM` | `noreply@clawpage.ai` | 验证码邮件的发件人：裸地址时按邮件语言加上产品名（中文「一站」，英文/西文/日文 Clawpage Agent，即默认 `一站 <noreply@clawpage.ai>`）；写成 `名字 <地址>` 则各语言都用它。域名须在 Resend 验证，**自行部署必须覆盖** |
 | `PA_SESSION_TTL_HOURS` / `PA_SESSION_RENEW_MINUTES` | `720` / `60` | 登录会话有效期与续期间隔 |
 | `PA_TICKET_TTL_SECONDS` | `60` | 工作区一次性票据有效期 |

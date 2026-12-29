@@ -10,6 +10,7 @@
  *   AIO_UI_PORT / AIO_UI_BIND   where to listen (4891 / 127.0.0.1)
  *   AIO_CONTROL_URL             the control plane (http://127.0.0.1:4892)
  *   AIO_WORKSPACE_ORIGIN        the workspace origin the console may frame
+ *   AIO_FILES_ORIGIN            the attachment bucket's endpoint, when there is one
  *   AIO_UI_DIST                 the built console (../../dist/ui from here)
  */
 import http from "node:http";
@@ -51,22 +52,24 @@ body::before { content: "This page is out of date. Reload it to continue."; posi
 @media (prefers-color-scheme: light) { html, body { background: #f5f4f8; } body::before { color: #6b6780; } }
 `;
 
-export function createEdge({ dist, control, workspaceOrigin = "", log = () => undefined }) {
+export function createEdge({ dist, control, workspaceOrigin = "", filesOrigin = "", log = () => undefined }) {
   const root = path.resolve(dist);
   const upstream = new URL(control);
   const client = upstream.protocol === "https:" ? https : http;
   const upstreamPort = Number(upstream.port) || (upstream.protocol === "https:" ? 443 : 80);
   const build = readBuild(root);
+  // Attachments go to and come from the private bucket by signed links (src/control/objects.ts).
+  const files = filesOrigin ? ` ${filesOrigin}` : "";
   const csp = [
     "default-src 'self'",
     // The workspace, and the YouTube / Bilibili players a message embeds (VIDEO_EMBED_ORIGINS in src/videoLinks.ts).
     `frame-src 'self'${workspaceOrigin ? ` ${workspaceOrigin}` : ""} https://www.youtube-nocookie.com https://player.bilibili.com https://www.bilibili.com`,
     "img-src 'self' data: blob:",
     // Camera cards play live HLS through Media Source Extensions (blob: URLs) where the browser has no native HLS.
-    "media-src 'self' blob:",
+    `media-src 'self' blob:${files}`,
     "style-src 'self' 'unsafe-inline'",
     "script-src 'self'",
-    "connect-src 'self'",
+    `connect-src 'self'${files}`,
     "base-uri 'none'",
     "object-src 'none'",
     "frame-ancestors 'none'",
@@ -246,7 +249,7 @@ if (isDirectRun) {
   const dist = process.env.AIO_UI_DIST ?? path.resolve(import.meta.dirname, "..", "..", "dist", "ui");
   const control = process.env.AIO_CONTROL_URL ?? "http://127.0.0.1:4892";
   const log = (msg, detail) => process.stdout.write(`${JSON.stringify({ ts: new Date().toISOString(), scope: "ui-edge", msg, detail })}\n`);
-  const { server, compatible } = createEdge({ dist, control, workspaceOrigin: process.env.AIO_WORKSPACE_ORIGIN ?? "", log });
+  const { server, compatible } = createEdge({ dist, control, workspaceOrigin: process.env.AIO_WORKSPACE_ORIGIN ?? "", filesOrigin: process.env.AIO_FILES_ORIGIN ?? "", log });
   server.listen(port, bind, () => {
     log("ui edge listening", { bind, port, control });
     void compatible().then((c) => log(c.ok ? "control plane compatible" : "control plane NOT compatible", c));

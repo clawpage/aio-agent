@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { PopupSurface } from "./PopupMotion";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { mediaFailed } from "../cdn";
 import { onDownloadClick } from "../saveFile";
 import { ZoomableImage } from "./ZoomableImage";
 import { cachedImage, fullImage, holdImage, retryImage } from "../imageCache";
@@ -373,14 +374,14 @@ export function FilePreview({ path: initialPath, onClose, onOpenLink, onOpenInBr
           {phase === "ready" && kind === "video" && (
             <video key={`${path}#${attempt}`} className="file-preview-video" data-testid="file-preview-video"
               aria-label={t.files.preview.play(name)} src={api.documentMediaUrl(path)} controls playsInline preload="metadata"
-              onError={() => { setError(t.files.preview.videoFailed); setPhase("error"); }} />
+              onError={(e) => { if (mediaFailed(e.currentTarget.src)) { setAttempt((n) => n + 1); return; } setError(t.files.preview.videoFailed); setPhase("error"); }} />
           )}
 
           {phase === "ready" && kind === "audio" && (
             <div className="file-preview-audio">
               <span className="file-preview-audio-name">{name}</span>
               <audio key={`${path}#${attempt}`} data-testid="file-preview-audio" aria-label={t.files.preview.play(name)} src={api.documentMediaUrl(path)} controls preload="metadata"
-                onError={() => { setError(t.files.preview.audioFailed); setPhase("error"); }} />
+                onError={(e) => { if (mediaFailed(e.currentTarget.src)) { setAttempt((n) => n + 1); return; } setError(t.files.preview.audioFailed); setPhase("error"); }} />
             </div>
           )}
 

@@ -19,6 +19,7 @@ export default defineConfig({
   // instance, never here.
   testMatch: [
     "**/slow-network.spec.ts",
+    "**/cdn-files.spec.ts",
     "**/languages.spec.ts",
     "**/knowledge.spec.ts",
     "**/support.spec.ts",
@@ -144,6 +145,7 @@ export default defineConfig({
       name: "mobile-webkit",
       testMatch: [
     "**/languages.spec.ts",
+    "**/cdn-files.spec.ts",
     "**/support.spec.ts",
         "**/image-zoom.spec.ts",
         "**/photo-compare.spec.ts",

@@ -1,4 +1,5 @@
 import { api, API_CREDENTIALS } from "./api";
+import { cdnFetch, viaCdn } from "./cdn";
 import { dropImage, readImage, saveImage, touchImage } from "./imageStore";
 
 /**
@@ -68,14 +69,30 @@ function fetchImage(src: ImageSource, replace: (url: string) => void): Promise<s
 async function download(src: ImageSource, known: string | null): Promise<Blob | null> {
   const web = !src.startsWith("/");
   const full = src.endsWith(FULL);
-  const res = await fetch(web ? api.webImageUrl(src) : `${api.documentImageUrl(full ? src.slice(0, -FULL.length) : src)}${full ? "" : "&fit=1"}${known ? `&known=${encodeURIComponent(known)}` : ""}`, { credentials: API_CREDENTIALS });
+  const url = web ? api.webImageUrl(src) : `${api.documentImageUrl(full ? src.slice(0, -FULL.length) : src)}${full ? "" : "&fit=1"}${known ? `&known=${encodeURIComponent(known)}` : ""}`;
+  let res = await fetch(web ? url : viaCdn(url), { credentials: API_CREDENTIALS });
+  let blob: Blob | null = null;
+  let etag = web ? null : res.headers.get("etag");
+  // A signed link in place of the bytes; when it does not work on this network, the bytes after all.
+  if (res.ok && !web && (res.headers.get("content-type") ?? "").startsWith("application/json")) {
+    const link = await res.json() as { url: string; etag: string };
+    blob = await cdnFetch(link.url);
+    etag = link.etag;
+    if (!blob?.type.startsWith("image/")) {
+      blob = null;
+      res = await fetch(url, { credentials: API_CREDENTIALS });
+      etag = res.headers.get("etag");
+    }
+  }
   if (known && res.status === 304) return null;
   if (res.status === 404) void dropImage(src);
-  if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) throw new Error("unavailable");
-  const blob = await res.blob();
+  if (!blob) {
+    if (!res.ok || !(res.headers.get("content-type") ?? "").startsWith("image/")) throw new Error("unavailable");
+    blob = await res.blob();
+  }
   if (!blob.size) throw new Error("empty");
   noteCopy(src, blob.type);
-  void saveImage(src, blob, web ? null : res.headers.get("etag"));
+  void saveImage(src, blob, etag);
   return blob;
 }
 

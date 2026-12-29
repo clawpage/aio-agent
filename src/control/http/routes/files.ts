@@ -8,6 +8,8 @@ import { fileKind } from "../../analytics.js";
 import type { AppContext } from "../../context.js";
 import { t } from "../../i18n/index.js";
 import { exitTerminal, TERMINAL_ID, TerminalRegistry } from "../../terminals.js";
+import { requireWorkspaceFilePath } from "../../documents/paths.js";
+import { ObjectStore } from "../../objects.js";
 import { ctxOf, asyncHandler, requireKind, requireSession, workspaceOrigin, tracker } from "./route.js";
 import { fileOperationError, requireAbsoluteSandboxPath, shellQuote, sandboxFileHelpers } from "./sandboxFiles.js";
 
@@ -17,6 +19,18 @@ function summarize(value: unknown): unknown {
   if (json.length <= 4000) return value;
   return { truncated: true, length: json.length, preview: json.slice(0, 4000) };
 }
+
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const UPLOAD_LINK_SECONDS = 600;
+/** In the sandbox: download the upload beside its place, check its size, then put it there in one step. */
+const TAKE_UPLOAD = `set -e
+[ -z "$4" ] || mkdir -p -- "$(dirname -- "$2")"
+part="$2.part"
+trap 'rm -f -- "$part"' EXIT
+curl -fsS --retry 2 --max-time 60 -o "$part" -- "$1"
+[ "$(($(wc -c < "$part")))" = "$3" ]
+mv -- "$part" "$2"
+`;
 
 /** The sandbox's files, terminals and capabilities. */
 export function filesRoutes(router: Router, context: AppContext): void {
@@ -183,6 +197,16 @@ export function filesRoutes(router: Router, context: AppContext): void {
         res.status(400).json({ error: "bad_path", message: checked.message });
         return;
       }
+      const file = requireWorkspaceFilePath(checked.path, cfg.sandbox.containerWorkspaceDir);
+      if (req.query.cdn === "1" && file.ok) {
+        const link = await context.documents.fileLink(file.path, { download: file.path.slice(file.path.lastIndexOf("/") + 1) });
+        if (link) {
+          track(req, "file_download", { kind: fileKind(checked.path) });
+          res.setHeader("Cache-Control", "no-store");
+          res.redirect(302, link);
+          return;
+        }
+      }
       // Streamed like /documents/media: a large file is not held in memory, and a client that leaves stops the read.
       const controller = new AbortController();
       const cancel = () => controller.abort();
@@ -250,6 +274,71 @@ export function filesRoutes(router: Router, context: AppContext): void {
       res.json({ok:true});
     }),
   );
+  const uploadsDir = `${cfg.sandbox.containerWorkspaceDir}/uploads`;
+  let uploadsDirReady = false;
+  /** Where an upload named `name` goes, or why not. An explicit `dir` must exist already; only the default one is ever created. */
+  const uploadTarget = (name: string, dir: unknown): { ok: true; name: string; path: string; own: boolean } | { ok: false; message: string } => {
+    const safeName = name.replace(/[^\w.\-()\u4e00-\u9fa5]+/g, "_").slice(-120) || "upload.bin";
+    const explicit = typeof dir === "string" && dir.trim() ? dir.trim() : null;
+    const checked = requireAbsoluteSandboxPath(explicit ?? uploadsDir);
+    if (!checked.ok) return checked;
+    // A short random segment prevents two same-millisecond uploads with the same
+    // name from overwriting each other.
+    return { ok: true, name: safeName, path: `${checked.path === "/" ? "" : checked.path}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeName}`, own: !explicit };
+  };
+  const uploadKind = (name: string, mime: string) => (/^image\//.test(mime) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(name) ? "image" : "file");
+
+  /**
+   * Large attachments skip the control plane: the browser sends the file to object storage with a signed link
+   * (this object, this size, ten minutes), then the account's sandbox takes it from there into the workspace.
+   * Without object storage `url` is null and the console uses /sandbox/upload.
+   */
+  const objects = cfg.objects ? new ObjectStore(cfg.objects) : null;
+  const incoming = new Map<string, { owner: string; key: string; path: string; own: boolean; name: string; mime: string; size: number; at: number }>();
+  router.post("/sandbox/uploads", requireKind("primary"), requireSession, asyncHandler(async (req, res) => {
+    const name = typeof req.body?.name === "string" ? req.body.name : "";
+    const size = Number(req.body?.size);
+    if (!name || !Number.isSafeInteger(size) || size <= 0) {
+      res.status(400).json({ error: "bad_request", message: t().http.files.uploadMissing });
+      return;
+    }
+    if (size > MAX_UPLOAD_BYTES) {
+      res.status(413).json({ error: "too_large", message: t().http.files.uploadTooLarge });
+      return;
+    }
+    const target = uploadTarget(name, req.body?.dir);
+    if (!target.ok) {
+      res.status(400).json({ error: "bad_path", message: target.message });
+      return;
+    }
+    if (!objects) { res.json({ url: null }); return; }
+    for (const [id, old] of incoming) if (Date.now() - old.at > UPLOAD_LINK_SECONDS * 1000) incoming.delete(id);
+    const owner = ctxOf(req).session!.ownerId;
+    const id = randomUUID();
+    const key = `up/${objects.folder(owner)}/${id}`;
+    incoming.set(id, { owner, key, path: target.path, own: target.own, name: target.name, mime: String(req.body?.mime ?? ""), size, at: Date.now() });
+    // The browser sends no content type of its own, and exactly the size it announced.
+    res.json({ id, url: objects.sign("PUT", key, UPLOAD_LINK_SECONDS, { headers: { "content-length": String(size) } }) });
+  }));
+  router.post("/sandbox/uploads/:id", requireKind("primary"), requireSession, asyncHandler(async (req, res) => {
+    const item = incoming.get(String(req.params.id));
+    if (!objects || !item || item.owner !== ctxOf(req).session!.ownerId) {
+      res.status(404).json({ error: "not_found", message: t().http.files.uploadFailed });
+      return;
+    }
+    const got = await container.execInSandbox(["bash", "-c", TAKE_UPLOAD, "take-upload",
+      objects.sign("GET", item.key, 300), item.path, String(item.size), item.own ? "make" : ""], { timeoutMs: 90_000 });
+    if (got.code !== 0) {
+      context.log.warn("upload not taken from object storage", { bytes: item.size, code: got.code });
+      res.status(502).json({ error: "upload_failed", message: t().http.files.uploadFailed });
+      return;
+    }
+    incoming.delete(String(req.params.id));
+    void objects.remove(item.key);
+    void context.documents.prepareCopies([item.path]).catch(() => undefined);
+    res.json({ path: item.path, name: item.name, kind: uploadKind(item.name, item.mime), size: item.size });
+  }));
+
   /**
    * Upload a file into the sandbox through the control plane. The browser never
    * gets a direct sandbox credential; the server relays to the sandbox API.
@@ -266,42 +355,32 @@ export function filesRoutes(router: Router, context: AppContext): void {
         return;
       }
       const buffer = Buffer.from(contentBase64, "base64");
-      if (buffer.byteLength > 25 * 1024 * 1024) {
+      if (buffer.byteLength > MAX_UPLOAD_BYTES) {
         res.status(413).json({ error: "too_large", message: t().http.files.uploadTooLarge });
         return;
       }
-      const safeName = name.replace(/[^\w.\-()\u4e00-\u9fa5]+/g, "_").slice(-120) || "upload.bin";
-      // Raw attachments land in a fixed workspace directory instead of the
-      // workspace root. An explicit `dir` is still honoured for generic callers.
-      const explicitDir = typeof req.body?.dir === "string" && req.body.dir.trim() ? req.body.dir.trim() : null;
-      const requestedDir = explicitDir ?? `${cfg.sandbox.containerWorkspaceDir}/uploads`;
-      const dirCheck = requireAbsoluteSandboxPath(requestedDir);
-      if (!dirCheck.ok) {
-        res.status(400).json({ error: "bad_path", message: dirCheck.message });
+      const target = uploadTarget(name, req.body?.dir);
+      if (!target.ok) {
+        res.status(400).json({ error: "bad_path", message: target.message });
         return;
       }
-      const dir = dirCheck.path;
-      // Only the fixed default uploads directory is created automatically. An
-      // explicit `dir` keeps the previous contract: the caller's directory must
-      // already exist, and the API never creates an arbitrary sandbox path.
-      if (!explicitDir) {
-        const mkdir = await runSandboxCommand(`mkdir -p -- ${shellQuote(dir)}`);
+      // Made and checked once: asking the sandbox's shell takes half a second. A failed upload asks again next time.
+      if (target.own && !uploadsDirReady) {
+        const mkdir = await runSandboxCommand(`mkdir -p -- ${shellQuote(uploadsDir)}`);
         if (!mkdir.ok) {
           res.status(502).json({ error: "mkdir_failed", message: mkdir.message ?? t().http.files.uploadDirFailed, detail: mkdir.output.slice(0, 500) });
           return;
         }
-        const dirStat = await statSandboxPath(dir);
+        const dirStat = await statSandboxPath(uploadsDir);
         if (!dirStat.exists || !dirStat.isDirectory) {
           res.status(502).json({ error: "mkdir_unverified", message: t().http.files.uploadDirUnverified });
           return;
         }
+        uploadsDirReady = true;
       }
-      // A short random segment prevents two same-millisecond uploads with the same
-      // name from overwriting each other.
-      const target = `${dir === "/" ? "" : dir}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeName}`;
       const form = new FormData();
-      form.append("file", new Blob([new Uint8Array(buffer)]), safeName);
-      form.append("path", target);
+      form.append("file", new Blob([new Uint8Array(buffer)]), target.name);
+      form.append("path", target.path);
       const upstream = await container.fetch("/v1/file/upload", {
         method: "POST",
         body: form,
@@ -309,11 +388,11 @@ export function filesRoutes(router: Router, context: AppContext): void {
       });
       const json = (await upstream.json()) as { success?: boolean; message?: string };
       if (!upstream.ok || json.success === false) {
+        uploadsDirReady = false;
         res.status(502).json({ error: "upload_failed", message: json.message ?? t().http.files.uploadFailed });
         return;
       }
-      const kind = /^image\//.test(String(req.body?.mime ?? "")) || /\.(png|jpe?g|gif|webp|bmp)$/i.test(safeName) ? "image" : "file";
-      res.json({ path: target, name: safeName, kind, size: buffer.byteLength });
+      res.json({ path: target.path, name: target.name, kind: uploadKind(target.name, String(req.body?.mime ?? "")), size: buffer.byteLength });
     }),
   );
   router.get(

@@ -1130,6 +1130,8 @@ describe("sandbox upload and agent status", () => {
   });
 
   it("reports a failed attachment-directory creation instead of a fake success", async () => {
+    // Its own server: once the directory is known to be there it is not asked about again.
+    const h = await startHarness();
     const { cookie, csrf } = await login(h);
     const headers = { cookie, "x-csrf-token": csrf, "content-type": "application/json" };
     const body = JSON.stringify({ name: "note.txt", contentBase64: Buffer.from("x").toString("base64") });
@@ -1151,6 +1153,7 @@ describe("sandbox upload and agent status", () => {
     } finally {
       delete h.sandbox.script.existingPaths;
     }
+    await h.shutdown();
   });
 
   it("exposes activeTurns and capacity in the agent status", async () => {

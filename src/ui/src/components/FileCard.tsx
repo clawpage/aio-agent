@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
+import { mediaFailed } from "../cdn";
 import { onDownloadClick } from "../saveFile";
 import { cachedImage, holdImage } from "../imageCache";
 import { isMarkdownPath, isHtmlPath, kindBadge, kindLabel, type WorkspaceFileKind } from "../sandboxLink";
@@ -140,7 +141,7 @@ export const FileCard = memo(function FileCard({ path, name, title, kind, onOpen
       {/* Nothing loads until play is pressed (preload none), so a long history stays light. */}
       {kind === "audio" && (
         <audio className="file-card-audio" data-testid="file-card-audio" src={api.documentMediaUrl(path)} controls preload="none" aria-label={t.files.card.play(title || name)}
-          onError={(e) => { if ((e.currentTarget as HTMLAudioElement).error) setAudioFailed(true); }} />
+          onError={(e) => { const el = e.currentTarget as HTMLAudioElement; if (!el.error) return; if (mediaFailed(el.src)) { el.src = api.documentMediaUrl(path); void el.play().catch(() => undefined); } else setAudioFailed(true); }} />
       )}
       {kind === "audio" && audioFailed && <p className="file-card-note muted tiny" role="status">{t.files.card.audioFailed}</p>}
     </div>

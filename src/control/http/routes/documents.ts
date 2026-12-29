@@ -136,6 +136,16 @@ export function documentsRoutes(router: Router, context: AppContext): void {
       const target = checkedDocumentPath(String(req.query.path ?? ""));
       // `known`: the version of a copy the console already keeps; unchanged answers 304, no bytes.
       const known = typeof req.query.known === "string" ? req.query.known : undefined;
+      // `cdn`: this console can fetch the picture from object storage; it gets a signed link instead of the bytes.
+      if (req.query.cdn === "1") {
+        const link = await context.documents.imageLink(target, known, req.query.fit === "1");
+        if (link) {
+          res.setHeader("Cache-Control", "no-store");
+          if ("notModified" in link) { res.setHeader("ETag", link.etag); res.status(304).end(); return; }
+          res.json({ url: link.url, etag: link.etag });
+          return;
+        }
+      }
       // `fit`: as a message shows it, a smaller copy of a large picture.
       const image = await context.documents.image(target, known, req.query.fit === "1");
       res.setHeader("Cache-Control", "no-store");
@@ -171,6 +181,10 @@ export function documentsRoutes(router: Router, context: AppContext): void {
   router.get(["/documents/media", "/documents/video"], requireKind("primary"), requireSession,
     documentHandler(async (req, res) => {
       const target = checkedDocumentPath(String(req.query.path ?? ""));
+      if (req.query.cdn === "1" && mediaType(target)) {
+        const link = await context.documents.fileLink(target);
+        if (link) { res.setHeader("Cache-Control", "no-store"); res.redirect(302, link); return; }
+      }
       const controller = new AbortController();
       const cancel = () => controller.abort();
       res.on("close", cancel);

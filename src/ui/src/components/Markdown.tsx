@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent, type Mouse
 import { marked } from "marked";
 import DOMPurify from "dompurify";
 import { api } from "../api";
+import { mediaFailed } from "../cdn";
 import { cachedImage, holdImage } from "../imageCache";
 import { isWebLink, isSandboxLink, isWorkspaceFilePath, workspaceFileKind, workspaceFilePathFromHref } from "../sandboxLink";
 import { openNativeBrowser } from "../deviceBrowser";
@@ -226,11 +227,12 @@ function MarkdownBlock({
         if (!isWorkspaceFilePath(path) || workspaceFileKind(path) !== (el instanceof HTMLVideoElement ? "video" : "audio")) return;
         // A file that cannot play says so in words; the title above still opens the preview and the download.
         el.addEventListener("error", () => {
+          if (mediaFailed((el as HTMLMediaElement).src)) { (el as HTMLMediaElement).src = api.documentMediaUrl(path); return; }
           const note = window.document.createElement("span");
           note.className = "inline-media-failed muted tiny";
           note.textContent = t.cards.markdown.mediaFailed;
           el.replaceWith(note);
-        }, { once: true });
+        });
         el.src = api.documentMediaUrl(path);
         return;
       }

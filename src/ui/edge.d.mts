@@ -7,7 +7,7 @@ export interface EdgeCompatibility {
   error?: string;
 }
 
-export function createEdge(opts: { dist: string; control: string; workspaceOrigin?: string; log?: (msg: string, detail?: unknown) => void }): {
+export function createEdge(opts: { dist: string; control: string; workspaceOrigin?: string; filesOrigin?: string; log?: (msg: string, detail?: unknown) => void }): {
   server: Server;
   compatible(): Promise<EdgeCompatibility>;
 };

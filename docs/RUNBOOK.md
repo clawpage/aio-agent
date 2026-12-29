@@ -529,6 +529,14 @@ sqlite3 <库> "SELECT status,count(*) FROM kb_nodes GROUP BY 1"
 - 生产：`~/.config/aio-agent/resend.env`（0600，`PA_RESEND_API_KEY=` 发信 key），`var/deploy/aio.env` 的 `AIO_SECRET_RESEND` 指向它，compose 挂到 control 的 `/run/secrets/resend`。去掉这一行并刷新 control 即关闭验证码（注册不再要求码）。
 - 查发信：Resend 控制台 Logs，或 `GET https://api.resend.com/emails/<id>`（用 admin key）。换发信 key：用 admin key 新建 `sending_access` 且限定域名的 key，写进 resend.env，刷新 control。
 
+## 13c. 附件用的私有桶（Cloudflare R2，现有部署）
+
+- 桶 `aio-agent-files`（2026-12-28，区域 wnam，不公开、没有绑定域名）。不要把它设为公开，也不要改用公开的 `clawpage-blobs`。
+- 跨域：只允许 `https://agent.clawpage.ai` 的 GET / PUT，请求头 `content-type`。过期规则：`up/` 1 天，`f/` 7 天。
+- 生产：`~/.config/aio-agent/r2.env`（0600），`var/deploy/aio.env` 的 `AIO_SECRET_R2` 指向它、`AIO_FILES_ORIGIN` 是桶的 endpoint。
+- 关闭：去掉 `AIO_SECRET_R2` 并刷新 control，附件回到经控制面的老路，不影响已有文件（正本都在工作区）。
+- 沙箱推不上去时控制面日志有 `file copy not made`，取不下来时有 `upload not taken from object storage`；两种情况用户都会走老路。
+
 ## 14. 已知限制
 
 - 未实现自动滚动升级镜像；升级需人工按第 3 节执行。沙箱内 Codex CLI 是卷里的固定版本，

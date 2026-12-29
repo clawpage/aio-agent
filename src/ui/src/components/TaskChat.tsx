@@ -473,8 +473,10 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
     };
     /** The reply a finished task got after it asked, if any: its answers are then closed. */
     const replyTo = (t: Task) => tasks.find(x => x.id !== t.id && (x.relatedTaskId === t.id || x.mergedInto === t.id) && x.createdAt >= (t.completedAt ?? t.createdAt));
-    /** Uploads one after another; a file still uploading when its message is sent goes with that message. */
-    const uploadChain = useRef<Promise<unknown>>(Promise.resolve());
+    /** A few uploads at a time, joining the tray in the order picked; a file still uploading when its message is sent goes with that message. */
+    const uploadLanes = useRef<Promise<unknown>[]>([Promise.resolve(), Promise.resolve(), Promise.resolve()]);
+    const uploadLane = useRef(0);
+    const uploadOrder = useRef<Promise<unknown>>(Promise.resolve());
     const pick = (files: FileList | null) => {
         if (!files)
             return;
@@ -484,7 +486,11 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
         if (taken.length < files.length) setError(i18n.feed.errors.tooManyFiles(MAX_ATTACHMENTS, taken.length));
         for (const item of tray.begin(taken)) {
             // One left in the composer is an ordinary attachment from here on; only one a message took is waited for.
-            const done = uploadChain.current.then(() => api.upload(item.file)).then(a => {
+            const lane = uploadLane.current++ % uploadLanes.current.length;
+            const sent = uploadLanes.current[lane]!.then(() => api.upload(item.file));
+            uploadLanes.current[lane] = sent.catch(() => undefined);
+            const before = uploadOrder.current;
+            const done = sent.finally(() => before).then(a => {
                 if (!handed.current.has(item.id)) { setAttachments(old => [...old, a]); uploads.current.delete(item.id); }
                 tray.settle(item, a);
                 return a as Attachment | null;
@@ -493,7 +499,7 @@ export function TaskChat({ onDetails, onOpenLink, onOpenFileInBrowser, onExpired
                 if (!handed.current.has(item.id)) { setError(i18n.feed.errors.upload(item.name, err instanceof Error ? err.message : i18n.feed.errors.uploadFailed)); uploads.current.delete(item.id); }
                 return null;
             });
-            uploadChain.current = done;
+            uploadOrder.current = done;
             uploads.current.set(item.id, done);
         }
     };

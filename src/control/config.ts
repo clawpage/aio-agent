@@ -131,6 +131,8 @@ export function loadConfig(): {
   inviteEmail: string;
   /** Resend API key for the code a password registration is sent (src/control/auth/signupCode.ts); empty: registration asks for no code. */
   resendApiKey: string;
+  /** Private bucket attachments go through; undefined: everything passes through the control plane. */
+  objects?: import("./objects.js").ObjectStoreConfig;
   /** The sender of that email: `Name <address>`, or a bare address the product's name is put before in the email's language. */
   mailFrom: string;
   googleClientId: string;
@@ -543,6 +545,17 @@ export function loadConfig(): {
       const secret = readSecretFile(file, "PA_RESEND_API_KEY");
       if (!secret.ok) throw new Error(secret.reason);
       return secret.value;
+    })(),
+    objects: (() => {
+      // No file (or compose's /dev/null placeholder) keeps attachments on the control plane's own routes.
+      const file = envStr("PA_R2_SECRETS_FILE");
+      if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return undefined;
+      const read = (key: string) => {
+        const secret = readSecretFile(file, key);
+        if (!secret.ok) throw new Error(secret.reason);
+        return secret.value;
+      };
+      return { endpoint: read("PA_R2_ENDPOINT"), bucket: read("PA_R2_BUCKET"), accessKeyId: read("PA_R2_ACCESS_KEY_ID"), secretAccessKey: read("PA_R2_SECRET_ACCESS_KEY") };
     })(),
     mailFrom: envStr("PA_MAIL_FROM").trim() || "noreply@clawpage.ai",
     googleClientId: envStr("PA_GOOGLE_CLIENT_ID").trim(),

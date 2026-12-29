@@ -285,6 +285,9 @@ export class TaskService {
     #onEnded: ((taskId: string) => void) | null = null;
     /** Told of every task that finished as completed (the knowledge maintainer reads them). */
     onTaskEnded(listener: (taskId: string) => void): void { this.#onEnded = listener; }
+    #onReply: ((text: string) => void) | null = null;
+    /** Told a task's reply as it is ready to show. */
+    onReplyReady(listener: (text: string) => void): void { this.#onReply = listener; }
     /** How to hand a task's browser tabs back from the person to its agent (set where the tab server lives). */
     setHumanTabRelease(release: (key: string) => Promise<number>): void { this.#releaseHumanTabs = release; }
     /**
@@ -1380,6 +1383,7 @@ export class TaskService {
         const resetsAt = turn.status === "failed" ? this.overQuota() : null;
         this.db.prepare("UPDATE tasks SET status=?,result=?,error=?,completed_at=?,plan_json=COALESCE(?,plan_json) WHERE id=?")
             .run(status, question ? question.result : silent ? "<!--nothing-to-report-->" : last?.text ?? null, resetsAt !== null ? limitMessage(resetsAt, this.accountZone()) : turn.error, turn.completed_at, plan ? JSON.stringify(plan) : null, row.id);
+        if (last?.text) this.#onReply?.(last.text);
         if (status === "completed") this.recordFeed(this.get(row.id)!);
         // One that failed or was stopped has something to teach too, unless it only ran out of the day's tokens.
         if (TERMINAL.has(status) && resetsAt === null) this.#onEnded?.(row.id);

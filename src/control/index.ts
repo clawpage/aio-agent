@@ -49,6 +49,7 @@ import { activeMembers, pageAccount } from "./auth/suspension.js";
 import { SandboxContainer, type ContainerState } from "./sandbox/container.js";
 import type { SandboxNode } from "./sandbox/node.js";
 import { SandboxNodes } from "./sandbox/nodes.js";
+import { workspacePaths } from "./documents/paths.js";
 import { DocumentService } from "./documents/service.js";
 import { BrowserRuntime } from "./browser/runtime.js";
 import { BrowserService } from "./browser/service.js";
@@ -237,6 +238,9 @@ async function bootstrapRuntime(opts: BootstrapOptions, cfg: Config, log: Logger
   ctx.taskKb = new TaskKbMaintainer({ db, cfg, log, codex, container, idleState: () => ctx.idle?.state, shared: () => ctx.sharedKb,
     busy: async () => { const s = await agent.status(); return s.activeTurns.length > 0 || s.queuedTurns > 0 || !!db.prepare(`SELECT 1 FROM tasks WHERE status IN (${ACTIVE_TASKS}) LIMIT 1`).get(); } });
   tasks.onTaskEnded((id) => ctx.taskKb?.taskEnded(id));
+
+  // The files a reply names are copied to object storage as it finishes, so opening it does not wait for them.
+  tasks.onReplyReady((text) => void documents.prepareCopies(workspacePaths(text, cfg.sandbox.containerWorkspaceDir)).catch(() => undefined));
 
   if(!opts.deferAgentInit){await agent.init();tasks.init();}
 
