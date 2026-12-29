@@ -11,6 +11,8 @@ export interface SentFrom {
   env?: string;
   /** In a browser: which one, on which system. */
   browser?: string;
+  /** The device's own system time zone (IANA) as the message left it. */
+  timeZone?: string;
 }
 
 const APPS: Record<string, string> = { ios: "iPhone", android: "Android phone", mac: "Mac" };
@@ -27,6 +29,10 @@ export function browserOf(userAgent: string): string | undefined {
 /** The same in one or two sentences for the agent; "" when the message says nothing (a scheduled run, a hand-back). */
 export function sentFromLine(from: SentFrom | null, online?: (env: string) => boolean): string {
   if (!from) return "";
+  const zone = from.timeZone ? ` That device's system time zone is ${from.timeZone}.` : "";
+  return placeLine(from, online) + zone;
+}
+function placeLine(from: SentFrom, online?: (env: string) => boolean): string {
   const app = APPS[from.platform];
   const known = " (recorded with the message, not inferred: the device the user is on)";
   if (!app) return `This message was sent from ${from.platform === "pwa" ? "the console installed as a web app" : "the console in a web browser"}${from.browser ? `: ${from.browser}` : ""}${known}. It is not one of the user's linked devices as far as can be told.`;

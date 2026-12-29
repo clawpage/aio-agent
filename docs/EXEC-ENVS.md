@@ -137,7 +137,7 @@ environments online now with their capabilities. The first is recorded, never in
 each message carries the console's `x-client-platform` (`ios`, `android`, `mac`, `web`, `pwa`) and, from an app, the id
 of that app's own device link (`device`). The control plane takes it only when that link belongs to the account and is of
 that kind, and keeps the device's name and environment id with the message (`tasks.sent_from`); from a browser it keeps
-which browser on which system. Without a link id the brief names only the kind of app, and never picks a listed device
+which browser on which system. The device's system time zone (`timeZone`) is kept there too, and the message's times are read in it. Without a link id the brief names only the kind of app, and never picks a listed device
 of the same kind. An account without environments gets the first sentence too, and a supplement sent from somewhere else
 than its task says so. The rules live in one place (`ENV_POLICY`):
 

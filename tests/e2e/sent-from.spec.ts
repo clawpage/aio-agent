@@ -12,7 +12,7 @@ async function sentWith(page: Page) {
   await page.getByRole("textbox", { name: "消息", exact: true }).fill("我当前在用哪台设备");
   await page.getByRole("button", { name: "发送", exact: true }).click();
   const request = await asked;
-  return { platform: await request.headerValue("x-client-platform"), device: request.postDataJSON().device };
+  return { platform: await request.headerValue("x-client-platform"), device: request.postDataJSON().device, timeZone: request.postDataJSON().timeZone };
 }
 const state = { linked: true, linkId: "dlink_mine", state: "online", name: "Phone", abilities: {} };
 
@@ -33,9 +33,16 @@ test("a message from the Mac app names this Mac", async ({ page }) => {
   await page.addInitScript(() => {
     (window as any).webkit = { messageHandlers: { aioDeviceLink: { postMessage(raw: string) { if (JSON.parse(raw).type === "status") setTimeout(() => window.dispatchEvent(new CustomEvent("aio-device-link", { detail: { state: "online", linkId: "dlink_mine", name: "MacBook" } }))); } } } };
   });
-  expect(await sentWith(page)).toEqual({ platform: "mac", device: "dlink_mine" });
+  expect(await sentWith(page)).toMatchObject({ platform: "mac", device: "dlink_mine" });
 });
 
 test("a message from a browser names no device", async ({ page }) => {
-  expect(await sentWith(page)).toEqual({ platform: "web", device: undefined });
+  expect(await sentWith(page)).toMatchObject({ platform: "web", device: undefined });
+});
+
+test.describe("on a device set to another time zone", () => {
+  test.use({ timezoneId: "Asia/Tokyo" });
+  test("each message carries the system time zone", async ({ page }) => {
+    expect((await sentWith(page)).timeZone).toBe("Asia/Tokyo");
+  });
 });

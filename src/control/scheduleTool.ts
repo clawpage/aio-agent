@@ -6,6 +6,7 @@ import type { Config } from "./config.js";
 import type { Logger } from "../common/logger.js";
 import type { TaskService } from "./tasks/service.js";
 import type { Analytics } from "./analytics.js";
+import { loginTimezone } from "./auth/loginTimezone.js";
 import { runInLocale } from "./i18n/index.js";
 import { MAX_DATES, MAX_TIMES_A_DAY, MIN_INTERVAL_MINUTES } from "./tasks/schedules.js";
 import { CONDITION_LANGUAGES, CONDITION_TIMEOUT_SECONDS, MAX_CONDITION_CODE, MAX_CONDITION_OUTPUT } from "./tasks/scheduleCondition.js";
@@ -35,6 +36,8 @@ const SCHEDULE_SCHEMA = {
   },
   required: ["kind"],
 };
+
+const ZONE_SCHEMA = { type: "string", description: "The IANA zone the times in schedule are in: the one given with the user's current time this turn (the system time zone of the device they wrote from), e.g. \"Asia/Shanghai\"; another only when the user names a place's time" };
 
 const CONDITION_SCHEMA = {
   type: ["object", "null"],
@@ -66,10 +69,11 @@ const TOOLS = [
           description: "What to do on each run: one self-contained sentence without the timing. Say clearly what to check, what to compare it with, and when it is worth telling the user, e.g. \"Check the price of the Ecovacs T90 Pro Omni on Amazon; if it is below $449 or has a Prime member-exclusive discount, give the price and link, otherwise say in one sentence that nothing changed\"",
         },
         schedule: SCHEDULE_SCHEMA,
+        timeZone: ZONE_SCHEMA,
         needsBrowser: { type: "boolean", description: "Whether a run needs the browser to check web pages (default true)" },
         condition: CONDITION_SCHEMA,
       },
-      required: ["title", "instruction", "schedule"],
+      required: ["title", "instruction", "schedule", "timeZone"],
     },
   },
   {
@@ -100,6 +104,7 @@ const TOOLS = [
         title: { type: "string", description: "New name (at most 40 characters)" },
         instruction: { type: "string", description: "New description of what each run does, written the same way as for schedule_create" },
         schedule: SCHEDULE_SCHEMA,
+        timeZone: ZONE_SCHEMA,
         needsBrowser: { type: "boolean", description: "Whether a run needs the browser" },
         condition: CONDITION_SCHEMA,
       },
@@ -263,6 +268,7 @@ export class ScheduleGateway {
   }
 
   #answer(tasks: TaskService, userId: string, name: string, args: Record<string, unknown>, text: (value: unknown, isError?: boolean) => unknown): unknown {
+    if (args.timeZone !== undefined && !loginTimezone(args.timeZone)) return text("timeZone must be an IANA time zone such as Asia/Shanghai", true);
     if (name === "schedule_create") {
       const created = tasks.createScheduleFor(userId, args);
       if (created.ok) this.#analytics?.track("schedule_create", { userId, props: { via: "agent", kind: scheduleKind(args.schedule), condition: Boolean(args.condition) } });

@@ -560,6 +560,21 @@ describe("main inbox delegation", () => {
         expect(codex.steers[1]!.text).toContain("in a web browser: Chrome on Windows");
         expect(dispatchedSupplement(codex.steers[1]!.text)).toBe("电脑上补充");
     });
+    it("reads each message in the time zone of the device it was sent from", async()=>{
+        const at=(timeZone:string)=>({platform:"web",browser:"Chrome on Windows",timeZone});
+        const first=tasks.submit({text:"第一条",clientMessageId:"a",from:at("Asia/Shanghai")}).task;await tick();
+        expect(codex.startedTurns[0]!.text).toMatch(/The user's current time: [^\n]*\(Asia\/Shanghai\)/);
+        expect(codex.startedTurns[0]!.text).toContain("That device's system time zone is Asia/Shanghai.");
+        // A supplement from a device in another zone says so.
+        codex.plan=async()=>JSON.stringify({title:"extra",decision:{kind:"steer",taskId:first.id},related:[first.id],dependencies:[],resources:[]});
+        tasks.submit({text:"补充",clientMessageId:"b",from:at("Europe/Berlin")});await tick();await tick();
+        expect(codex.steers[0]!.text).toContain("That device's system time zone is Europe/Berlin.");
+        // A schedule keeps the zone its times were meant in, whatever the account's own.
+        const input={title:"提醒",instruction:"喝水",schedule:{kind:"daily",at:"08:00"}};
+        const abroad=tasks.createScheduleFor("owner_1",{...input,timeZone:"Asia/Shanghai"});
+        expect(abroad).toMatchObject({ok:true,schedule:{timezone:"Asia/Shanghai"}});
+        expect(new Date((abroad as {schedule:{nextRunAt:number}}).schedule.nextRunAt).toISOString()).toContain("T00:00:00");
+    });
     it("ends every prompt whose output people see with the language line: the message's own, the console's as fallback", async()=>{
         // A message in another language than the console's is answered in its own.
         expect(answerLanguage("zh-CN", true)).toContain("in the language the user's own message is written in");

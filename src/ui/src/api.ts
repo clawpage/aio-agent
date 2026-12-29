@@ -288,8 +288,8 @@ export const api = {
   /** The task list: counts by status and one filtered page; `cursor` continues where the last page ended. */
   taskPage: (q: { filter: import("../../common/taskList").TaskFilter; query: string; cursor: string | null; limit: number }, signal?: AbortSignal) =>
     request<import("../../common/taskList").TaskListPage<import("./types").Task>>(`/api/tasks?${new URLSearchParams({ filter: q.filter, limit: String(q.limit), ...(q.query ? { q: q.query } : {}), ...(q.cursor ? { cursor: q.cursor } : {}) })}`, { signal, cache: "no-store" }),
-  // The console language travels with each message: the agents write for the person in it. So does the device it is sent from. Its id makes sending it again safe.
-  submitTask: (body: { text: string; clientMessageId: string; attachments: Attachment[]; relatedTaskId: string | null }) => resend(() => request<{ task: import("./types").Task; duplicate: boolean }>("/api/tasks", { method: "POST", body: { ...body, locale, device: phoneLinkId() ?? macLinkId() ?? undefined }, signal: AbortSignal.timeout(20_000) })),
+  // The console language travels with each message: the agents write for the person in it. So do the device it is sent from and that device's system time zone. Its id makes sending it again safe.
+  submitTask: (body: { text: string; clientMessageId: string; attachments: Attachment[]; relatedTaskId: string | null }) => resend(() => request<{ task: import("./types").Task; duplicate: boolean }>("/api/tasks", { method: "POST", body: { ...body, locale, device: phoneLinkId() ?? macLinkId() ?? undefined, timeZone: browserTimeZone() }, signal: AbortSignal.timeout(20_000) })),
   // keepalive: the page reloads into the new language right away, and the request outlives it.
   /** A member's email and password (Settings): whether the page works here, and the account's email (null: bind one first). */
   accountSecurity: (signal?: AbortSignal) => request<{ available: boolean; email: string | null; minPassword: number }>("/api/account/security", { cache: "no-store", signal }),

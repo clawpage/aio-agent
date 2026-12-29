@@ -51,6 +51,16 @@ it("moves an account's daily feed to the time zone its browser signed in from", 
     await settle();
     expect(feedZone(root.ctx.db, "owner_1")).toBe("Asia/Tokyo");
     expect(root.ctx.db.prepare("SELECT props FROM analytics_events WHERE name='app_open'").all()).toEqual([{ props: JSON.stringify({ lang: "en", ui: "1" }) }]);
+
+    // Each message keeps the system time zone of the device it was sent from; one that is not real is left out.
+    const sent = async (id: string, timeZone: unknown) => {
+      const res = await root.request("/api/tasks", { method: "POST", headers: { cookie: auth.cookie, "x-csrf-token": auth.csrf, "content-type": "application/json", "x-client-platform": "web" },
+        body: JSON.stringify({ text: "hi", clientMessageId: id, attachments: [], timeZone }) });
+      expect(res.status).toBe(202);
+      return JSON.parse((root.ctx.db.prepare("SELECT sent_from FROM tasks WHERE client_message_id=?").get(id) as { sent_from: string }).sent_from).timeZone;
+    };
+    expect(await sent("m1", "Asia/Shanghai")).toBe("Asia/Shanghai");
+    expect(await sent("m2", "Mars/Olympus")).toBeUndefined();
   } finally {
     await member.shutdown();
     await root.shutdown();
