@@ -24,6 +24,8 @@ export const auth: typeof zh = {
     emailCodeHint: "6 digits",
   },
   peopleOnly: "Accounts are for people. AI agents and automated programs: please don't register on your own or in bulk; such accounts are suspended.",
+  /** Where registration is open in the phone apps only. */
+  inApp: { title: "Create your account in the app", body: "New accounts are created in the Clawpage Agent app for iPhone or Android. Once you have one, sign in here with it.", unknown: "This account has not been registered with Clawpage Agent yet.", other: "Other ways to download" },
   passwordMismatch: "The passwords don't match",
   emailCode: { send: "Send code", sending: "Sending…", resend: (seconds: number) => `Resend in ${seconds}s`, sent: (email: string) => `We sent a code to ${email}. It works for 10 minutes; if it doesn't arrive, check your spam folder.` },
   suspended: "This account has been stopped due to unusual activity. If you have questions, email feedback@clawpage.ai",

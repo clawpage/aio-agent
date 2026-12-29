@@ -21,6 +21,7 @@ export const http: typeof zh = {
     locked: "Too many wrong passwords. The account is temporarily locked",
     wrongPassword: "Wrong password",
     accountSuspended: "This account has been stopped due to unusual activity. If you have questions, email feedback@clawpage.ai",
+    registerInApp: "New accounts are created in the Clawpage Agent app for iPhone or Android. Create yours there, then sign in here with it.",
     sessionExpired: "Your session has expired. Please log in again",
     googleFailed: "Google sign-in failed or expired. Please sign in again",
     googleDisabled: "Google sign-in isn't set up",

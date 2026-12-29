@@ -351,6 +351,9 @@ owner 在配置「用户支持」下的「回复反馈」看最近 200 条（账
 - **注册**：登录页切换到注册（或打开 `/register`），填邮箱和密码（至少 12 位；不足时输入框下即时提示还差几位，提交按钮不可点，服务端同样拒绝）；也可用 Google 首次认证，直接以 Google 邮箱为账号邮箱
   （该邮箱已被密码账号注册时拒绝，不自动关联）。近 30 天活跃账户不足 30 个时免邀请码，达到 30 个后必须填写邀请码（`activeAccounts`，`src/control/auth/invites.ts`）。活跃 = 近 30 天（滚动 30×24 小时）内注册，或有本人使用产品的事件（与运营报表同一口径：不含执行器自己的工具使用、定时任务、他人访问分享页等被动事件）；owner、管理员创建的成员与审核账户同样按是否活跃计入，30 天没人用的账户让出名额，停用的账户不占名额。人数检查、邀请码领用与建号在同一写事务内，跨密码/Google 的并发注册不能超出免邀请码名额。
   邀请码由 owner 在配置页生成，格式 `XXXX-XXXX-XXXX`，一次有效，可手动作废；领用与建号在同一事务中。注册结果是普通 member。
+- **只在手机 App 里注册**（`PA_REGISTER_IN_APP_ONLY=1`，现有部署已开；`src/control/auth/appOnly.ts`）：网页、PWA 与 Mac App 只能登录，注册页改为 App Store / Google Play / 官网下载链接；在网页用 Google 登录而还没有账号的，同样指到 App。
+  四个注册入口（邮箱注册、发验证码、Google、Apple 的 `register`）在服务器端统一拦截，回 403 `register_in_app`；`GET /api/auth/session` 以 `registerInApp` 告诉页面。判断依据是页面报告的平台（找到 App 的原生桥接）加上 WebView 的 User-Agent，
+  能挡住浏览器和普通脚本，挡不住同时伪造两者的程序；要更强需在 App 里接入 App Attest / Play Integrity。owner 建成员账号不受影响。
 - **通过 Apple 登录**（iOS App，App Store 准则 4.8）：登录页在 Google 按钮之上显示同样大小的「通过 Apple 登录」，只在带 `aioAppleSignIn` 桥接的 iOS 壳里出现（网页、Android 与旧版 App 不显示）。
   页面先 `POST /api/auth/apple/start` 取一次性 nonce（流程绑定 `pa_apple_client` cookie，10 分钟），壳用系统 `ASAuthorizationController`（只要邮箱）带上 nonce 请求，
   把 Apple 签名的 identity token 交回页面，`POST /api/auth/apple/verify` 按 Apple 公钥（`appleid.apple.com/auth/keys`，未知 kid 最多每分钟重取一次）核对 RS256 签名、

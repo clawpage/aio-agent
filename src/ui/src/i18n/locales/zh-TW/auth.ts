@@ -23,6 +23,8 @@ export const auth: typeof zh = {
     emailCodeHint: "6 位數字",
   },
   peopleOnly: "帳號僅供真人使用。AI 代理和自動化程式請勿自行註冊或大量註冊，這類帳號會被停用。",
+  /** Where registration is open in the phone apps only. */
+  inApp: { title: "在手機 App 裡註冊", body: "新帳號只能在一站的 iPhone 或 Android App 裡註冊。註冊好以後，用同一個帳號在這裡登入就行。", unknown: "這個帳號還沒有註冊過一站。", other: "其他下載方式" },
   passwordMismatch: "兩次輸入的密碼不一樣",
   emailCode: { send: "傳送驗證碼", sending: "傳送中…", resend: (seconds: number) => `${seconds} 秒後重新傳送`, sent: (email: string) => `驗證碼已寄到 ${email}，10 分鐘內有效。沒收到可以看看垃圾郵件。` },
   suspended: "帳號異常，已停止使用。如有疑問，請寄信至 feedback@clawpage.ai",

@@ -21,6 +21,7 @@ export const http: typeof zh = {
     locked: "密碼錯誤次數過多，帳號已暫時鎖定",
     wrongPassword: "密碼錯誤",
     accountSuspended: "帳號異常，已停止使用。如有疑問，請寄信至 feedback@clawpage.ai",
+    registerInApp: "新帳號請在一站的 iPhone 或 Android App 裡註冊，註冊後可以在這裡登入。",
     sessionExpired: "工作階段已過期，請重新登入",
     googleFailed: "Google 登入失敗或已過期，請重新登入",
     googleDisabled: "Google 登入尚未設定",

@@ -19,3 +19,4 @@ export * from "./seed/photoReferences.js";
 export * from "./seed/mail.js";
 export * from "./seed/taskKb.js";
 export * from "./seed/widgets.js";
+export * from "./seed/games.js";

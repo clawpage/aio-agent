@@ -220,3 +220,32 @@ test("the box being typed in moves above an iPhone keyboard", async ({ page }, i
   }
   await page.screenshot({ path: info.outputPath("login-ios-keyboard.png") });
 });
+
+test("where accounts are made in the phone apps, the register page points there and signing in stays", async ({ page }, info) => {
+  await signedOut(page);
+  await page.route("**/api/auth/session", (r) => r.fulfill({ json: { authenticated: false, username: null, registerInApp: true } }));
+  await page.goto("/register");
+  await expect(page.getByRole("heading", { name: "在手机 App 里注册" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "iPhone · App Store" })).toHaveAttribute("href", /apps\.apple\.com/);
+  await expect(page.getByRole("link", { name: "Android · Google Play" })).toHaveAttribute("href", /play\.google\.com/);
+  await expect(page.locator("input")).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath("register-in-app.png"), fullPage: true });
+  await page.getByRole("button", { name: "去登录" }).click();
+  await expect(page.getByLabel("密码", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "注册账号" }).click();
+  await expect(page.getByRole("link", { name: "iPhone · App Store" })).toBeVisible();
+});
+
+test("a Google sign-in without an account is sent to the app too", async ({ page }) => {
+  await signedOut(page);
+  await page.route("**/api/auth/session", (r) => r.fulfill({ json: { authenticated: false, username: null, registerInApp: true } }));
+  await page.route("**/api/auth/google/pending", (r) => r.fulfill({ json: { enabled: true, pending: { email: "dana@example.com" } } }));
+  let cancelled = false;
+  await page.route("**/api/auth/google/cancel", (r) => { cancelled = true; return r.fulfill({ json: { ok: true } }); });
+  await page.goto("/login?google=invite");
+  await expect(page.getByText("dana@example.com")).toBeVisible();
+  await page.getByRole("button", { name: "去登录" }).click();
+  await expect(page.getByLabel("密码", { exact: true })).toBeVisible();
+  expect(cancelled).toBe(true);
+});

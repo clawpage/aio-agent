@@ -23,6 +23,8 @@ export const auth = {
     emailCodeHint: "6 位数字",
   },
   peopleOnly: "账号仅供真人使用。AI 代理和自动化程序请勿自行注册或批量注册，这类账号会被停用。",
+  /** Where registration is open in the phone apps only. */
+  inApp: { title: "在手机 App 里注册", body: "新账号只能在一站的 iPhone 或 Android App 里注册。注册好以后，用同一个账号在这里登录就行。", unknown: "这个账号还没有注册过一站。", other: "其他下载方式" },
   passwordMismatch: "两次输入的密码不一样",
   /** The code emailed before a password registration, when the deployment sends one. */
   emailCode: { send: "发送验证码", sending: "发送中…", resend: (seconds: number) => `${seconds} 秒后重发`, sent: (email: string) => `验证码已发到 ${email}，10 分钟内有效。没收到可以看看垃圾邮件。` },

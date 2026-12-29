@@ -3,6 +3,7 @@ import { CLIENT_EVENTS } from "../../../common/analytics.js";
 import { MIN_PASSWORD } from "../../../common/password.js";
 import { consumeAccountCode, verifyAccountCode } from "../../auth/accountCode.js";
 import { appleRouter } from "../../auth/appleRoutes.js";
+import { refusedOutsideApp, registrationClosedHere } from "../../auth/appOnly.js";
 import { AUTOMATION_NOTICE } from "../../auth/automationNotice.js";
 import { emailTaken, normalizeEmail, visibleEmail } from "../../auth/email.js";
 import { googleRouter } from "../../auth/googleRoutes.js";
@@ -171,7 +172,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
       res.json({ ok: true, username: owner.username, role: owner.role, expiresAt: session.expiresAt });
     }),
   );
-  // Self-registration is open for the first 30 accounts, then requires an invite.
+  // Self-registration needs an invite once enough accounts are active; it may be open in the phone apps only.
   router.post(
     "/auth/register",
     requireKind("primary"),
@@ -181,6 +182,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
         res.status(403).json({ error: "origin_denied", message: t().http.common.originDenied });
         return;
       }
+      if (refusedOutsideApp(cfg, req, res)) return;
       const state = limiter.state(ctx.ip);
       if (state.locked) {
         res.status(429).json({ error: "rate_limited", message: t().http.auth.retryIn(Math.ceil(state.retryAfterMs / 60000)) });
@@ -223,6 +225,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
         res.status(403).json({ error: "origin_denied", message: t().http.common.originDenied });
         return;
       }
+      if (refusedOutsideApp(cfg, req, res)) return;
       if (!context.signupCodes) { res.status(404).json({ error: "not_found" }); return; }
       const email = normalizeEmail(typeof req.body?.email === "string" ? req.body.email : "");
       if (!email) { res.status(400).json({ error: "invalid_email", message: t().http.auth.invalidEmail }); return; }
@@ -279,6 +282,7 @@ export function accountRoutes(router: Router, context: AppContext): void {
       const owner = ctx.session ? getUser(db, ctx.session.ownerId) : null;
       if (!ctx.session) {
         res.json({ authenticated: false, kind: ctx.kind, username: owner?.username ?? null, inviteEmail: cfg.inviteEmail || null, registrationRequiresInvite: registrationRequiresInvite(db),
+          registerInApp: registrationClosedHere(cfg, req),
           // Whether a password registration needs the emailed code (a Resend key is configured).
           emailCode: Boolean(context.signupCodes), automationNotice: AUTOMATION_NOTICE });
         return;

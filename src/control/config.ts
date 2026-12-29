@@ -129,6 +129,8 @@ export function loadConfig(): {
   loginLockoutMs: number;
   /** Where the register form tells people to ask for an invite code; empty means "ask the administrator". */
   inviteEmail: string;
+  /** New accounts are made in the iOS and Android apps only (src/control/auth/appOnly.ts). */
+  registerInAppOnly: boolean;
   /** Resend API key for the code a password registration is sent (src/control/auth/signupCode.ts); empty: registration asks for no code. */
   resendApiKey: string;
   /** Private bucket attachments go through; undefined: everything passes through the control plane. */
@@ -537,6 +539,7 @@ export function loadConfig(): {
     loginWindowMs: envInt("PA_LOGIN_WINDOW_MINUTES", 15) * 60_000,
     loginLockoutMs: envInt("PA_LOGIN_LOCKOUT_MINUTES", 15) * 60_000,
     inviteEmail: /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(envStr("PA_INVITE_EMAIL").trim()) ? envStr("PA_INVITE_EMAIL").trim() : "",
+    registerInAppOnly: envStr("PA_REGISTER_IN_APP_ONLY") === "1",
     resendApiKey: (() => {
       if (envStr("PA_RESEND_API_KEY").trim()) return envStr("PA_RESEND_API_KEY").trim();
       // No file (or compose's /dev/null placeholder) leaves registration without an emailed code.

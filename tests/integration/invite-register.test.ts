@@ -181,8 +181,10 @@ it("asks automated programs not to register, and a suspended account gives its p
   expect(((await (await register({ email: "bad", password: "long-enough-pass" })).json()) as { automationNotice?: string }).automationNotice).toBe(session.automationNotice);
   // The page, robots.txt and llms.txt say the same.
   for (const file of ["index.html", "public/robots.txt", "public/llms.txt"]) expect(readFileSync(`src/ui/${file}`, "utf8")).toContain(session.automationNotice);
-  const before = activeAccounts(h.ctx.db);
   const { id } = h.ctx.db.prepare("SELECT id FROM owners WHERE username='alice'").get() as { id: string };
+  // Active whether or not her events have been written yet.
+  h.ctx.db.prepare("UPDATE owners SET created_at=? WHERE id=?").run(Date.now(), id);
+  const before = activeAccounts(h.ctx.db);
   h.ctx.db.prepare("INSERT INTO meta(key,value) VALUES(?,?)").run(suspensionKey(id), "1");
   expect(activeAccounts(h.ctx.db)).toBe(before - 1);
   h.ctx.db.prepare("DELETE FROM meta WHERE key=?").run(suspensionKey(id));

@@ -47,6 +47,11 @@ export function ForeignAccount({ owner, current, onSwitch, onHome }: { owner: st
   </div>;
 }
 
+const APP_STORE_URL = "https://apps.apple.com/app/id6830089706";
+const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=ai.clawpage.agent";
+/** The product site's downloads: the Android package too, for phones without Google Play. */
+const DOWNLOADS_URL = "https://clawpage.ai/";
+
 type Mode = "login" | "register";
 /** A Google or Apple sign-in verified by the server that has no account yet: it registers next. */
 type Pending = { provider: "google" | "apple"; email: string };
@@ -61,6 +66,8 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
   const [inviteCode, setInviteCode] = useState("");
   const [inviteEmail, setInviteEmail] = useState<string | null>(null);
   const [requiresInvite, setRequiresInvite] = useState(true);
+  // The server takes new accounts from the phone apps only, and this is not one of them.
+  const [inAppOnly, setInAppOnly] = useState(false);
   // The deployment emails a code a password registration must give back.
   const [emailCodeOn, setEmailCodeOn] = useState(false);
   const [emailCode, setEmailCode] = useState("");
@@ -106,6 +113,7 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
         setInviteEmail(session.inviteEmail ?? null);
         setRequiresInvite(session.registrationRequiresInvite !== false);
         setEmailCodeOn(session.emailCode === true);
+        setInAppOnly(session.registerInApp === true);
         if (session.authenticated) {
           setChecking(true);
           await onRestored.current();
@@ -304,6 +312,23 @@ export function Login({ onSuccess, notice, username: named }: { onSuccess: () =>
     </div>
   );
   if (checking) return <PageLoading label={t.auth.restoring}/>;
+  if (inAppOnly && (register || pendingEmail)) return (
+    <div className="login">
+      <div className="login-card">
+        <div className="login-brand"><BrandMark size={36}/><span>{t.auth.brand}</span></div>
+        <header className="login-heading"><h1>{t.auth.inApp.title}</h1><p>{t.auth.inApp.body}</p></header>
+        {pendingEmail && <p className="banner" role="status">{pendingEmail} · {t.auth.inApp.unknown}</p>}
+        <a className="btn primary block" href={APP_STORE_URL} target="_blank" rel="noreferrer">iPhone · App Store</a>
+        <a className="btn primary block" href={GOOGLE_PLAY_URL} target="_blank" rel="noreferrer">Android · Google Play</a>
+        <p className="login-policy tiny"><a href={DOWNLOADS_URL} target="_blank" rel="noreferrer">{t.auth.inApp.other}</a></p>
+        {error && <div className="banner error" role="alert">{error}</div>}
+        <p className="muted tiny login-switch">
+          {t.auth.switch.haveAccount}
+          <button type="button" className="link" disabled={busy} onClick={() => { if (pendingEmail) void cancelGoogle(); switchMode("login"); }}>{t.auth.switch.toLogin}</button>
+        </p>
+      </div>
+    </div>
+  );
 
   return (
     <div className="login">

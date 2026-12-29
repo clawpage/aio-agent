@@ -31,6 +31,7 @@
 | `PA_DB_PATH` / `PA_OWNER_SECRET_PATH` | `<数据目录>/personal-agent.sqlite` / `<数据目录>/owner-secret.txt` | 数据库与 owner 明文密码文件 |
 | `PA_OWNER_PASSWORD` | 空 | 设置则使用它，否则首次启动生成到 `owner-secret.txt` |
 | `PA_INVITE_EMAIL` | 空 | 注册页显示的邀请码申请邮箱 |
+| `PA_REGISTER_IN_APP_ONLY` | 空 | 设为 `1` 时只有 iOS / Android App 里能注册新账号，网页与 Mac App 只能登录（登录不受影响）。App 固定打开官方部署，自行部署不要设置 |
 | `PA_RESEND_SECRETS_FILE` | 空 | `PA_RESEND_API_KEY`（环境变量优先；Resend API key，只用于邮箱注册的验证码邮件）；缺失则邮箱注册不要验证码，启动日志警告一次。compose 中由 `AIO_SECRET_RESEND` 挂到 `/run/secrets/resend` |
 | `PA_FILES_SECRETS_FILE` | 空 | 附件直传直取：`PA_FILES_URL`（`deploy/files-worker` 的地址，如 `https://files.example.com/aio`）与 `PA_FILES_SIGNING_KEY`（与该 Worker 的 `SIGNING_KEY` 相同）；缺失则附件都经控制面。compose 中由 `AIO_SECRET_FILES` 挂到 `/run/secrets/files`，并把 `AIO_FILES_ORIGIN` 设为同一地址加结尾斜杠（控制台的 CSP）。部署见 `docs/RUNBOOK.md` 13c |
 | `PA_MAIL_FROM` | `noreply@clawpage.ai` | 验证码邮件的发件人：裸地址时按邮件语言加上产品名（中文「一站」，英文/西文/日文 Clawpage Agent，即默认 `一站 <noreply@clawpage.ai>`）；写成 `名字 <地址>` 则各语言都用它。域名须在 Resend 验证，**自行部署必须覆盖** |
