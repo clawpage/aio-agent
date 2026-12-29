@@ -1,0 +1,19 @@
+{
+  // The existing deployment's Worker (docs/RUNBOOK.md 13d). Only pages are routed here: never /api, never an account's workspace.
+  "name": "aio-site",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "agent.clawpage.ai/", "zone_name": "clawpage.ai" },
+    { "pattern": "agent.clawpage.ai/login*", "zone_name": "clawpage.ai" },
+    { "pattern": "agent.clawpage.ai/register*", "zone_name": "clawpage.ai" },
+    { "pattern": "agent.clawpage.ai/u/*", "zone_name": "clawpage.ai" },
+    { "pattern": "clawpage.ai/", "zone_name": "clawpage.ai" },
+    { "pattern": "clawpage.ai/docs*", "zone_name": "clawpage.ai" },
+    { "pattern": "clawpage.ai/use-cases/*", "zone_name": "clawpage.ai" }
+  ],
+  "vars": { "CONSOLE_HOST": "agent.clawpage.ai", "SITE_HOST": "clawpage.ai" },
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

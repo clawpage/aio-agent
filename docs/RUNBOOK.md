@@ -538,6 +538,15 @@ sqlite3 <库> "SELECT status,count(*) FROM kb_nodes GROUP BY 1"
 - 关闭：去掉 `AIO_SECRET_FILES` 并刷新 control，附件回到经控制面的老路，不影响已有文件（正本都在工作区）。
 - 沙箱推不上去时控制面日志有 `file copy not made`，取不下来时有 `upload not taken from object storage`；两种情况用户都会走老路。响应头 `x-aio-cache` 是 hit / miss。
 
+
+## 13d. 页面的边缘副本（Cloudflare Worker，现有部署）
+
+- Worker `aio-site`（`deploy/site-worker/`）只挂页面路由：控制台的 `/`、`/login*`、`/register*`、`/u/*`，官网的首页、`/docs*`、`/use-cases/*`（路由不能按查询参数匹配，`/?lang=` 的首页仍回源）。`/api` 与各账号工作区不经过它；脚本、样式、图标由 Cloudflare 按响应头缓存，本来就在边缘。
+- 就近节点先给保存的页面，超过 1 分钟的同时在后台取新的，最多保存一天；取页面时不带访客的 cookie 与地址。刷新、以及控制台查询已部署版本的请求（`no-cache` / `max-age=0`）总是问服务器，并顺带换掉该节点的副本。所以发版不需要额外步骤，也不用清缓存；某个节点发版后的第一位访客可能还看到旧页面，控制台会自己发现（`staleBuild.ts`）。
+- 部署：`npx wrangler login`（用户本人登录）后，在 `deploy/site-worker/` 运行 `npx wrangler deploy`。响应头 `x-aio-cache` 是 hit / miss。
+- 官网改了语言选择规则（clawpage `src/lib/lang.ts`）或某个页面开始按登录、cookie、其他参数变化时，要同步改 `worker.mjs` 或移除该路由。
+- 停用：在 Cloudflare 删除该 Worker 的路由，页面即直接回源。
+
 ## 14. 已知限制
 
 - 未实现自动滚动升级镜像；升级需人工按第 3 节执行。沙箱内 Codex CLI 是卷里的固定版本，
