@@ -27,7 +27,7 @@ const TAKE_UPLOAD = `set -e
 [ -z "$4" ] || mkdir -p -- "$(dirname -- "$2")"
 part="$2.part"
 trap 'rm -f -- "$part"' EXIT
-curl -fsS --retry 2 --max-time 60 -o "$part" -- "$1"
+curl -fsS -A aio-agent --retry 2 --max-time 60 -o "$part" -- "$1"
 [ "$(($(wc -c < "$part")))" = "$3" ]
 mv -- "$part" "$2"
 `;
@@ -318,7 +318,7 @@ export function filesRoutes(router: Router, context: AppContext): void {
     const key = `up/${objects.folder(owner)}/${id}`;
     incoming.set(id, { owner, key, path: target.path, own: target.own, name: target.name, mime: String(req.body?.mime ?? ""), size, at: Date.now() });
     // The browser sends no content type of its own, and exactly the size it announced.
-    res.json({ id, url: objects.sign("PUT", key, UPLOAD_LINK_SECONDS, { headers: { "content-length": String(size) } }) });
+    res.json({ id, url: objects.sign("PUT", key, UPLOAD_LINK_SECONDS, { size }) });
   }));
   router.post("/sandbox/uploads/:id", requireKind("primary"), requireSession, asyncHandler(async (req, res) => {
     const item = incoming.get(String(req.params.id));

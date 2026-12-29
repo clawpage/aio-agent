@@ -32,7 +32,7 @@ services:
       PA_GOOGLE_MAPS_SECRETS_FILE: /run/secrets/google-maps
       PA_OPENAI_SECRETS_FILE: /run/secrets/openai
       PA_RESEND_SECRETS_FILE: /run/secrets/resend
-      PA_R2_SECRETS_FILE: /run/secrets/r2
+      PA_FILES_SECRETS_FILE: /run/secrets/files
     volumes:
       - control-data:/data
     ports:
@@ -42,7 +42,7 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     # Nodes can be remote; the control layer checks their protocol and readiness itself.
-    secrets: [sandbox-node, claude-code, jev, kb-mcp, ha-mcp, keyboard-bridge, google-oauth, google-maps, openai, resend, r2]
+    secrets: [sandbox-node, claude-code, jev, kb-mcp, ha-mcp, keyboard-bridge, google-oauth, google-maps, openai, resend, files]
     networks: [aio]
 networks:
   aio:
@@ -72,5 +72,5 @@ secrets:
     file: ${AIO_SECRET_OPENAI:-/dev/null}
   resend:
     file: ${AIO_SECRET_RESEND:-/dev/null}
-  r2:
-    file: ${AIO_SECRET_R2:-/dev/null}
+  files:
+    file: ${AIO_SECRET_FILES:-/dev/null}

@@ -548,14 +548,14 @@ export function loadConfig(): {
     })(),
     objects: (() => {
       // No file (or compose's /dev/null placeholder) keeps attachments on the control plane's own routes.
-      const file = envStr("PA_R2_SECRETS_FILE");
+      const file = envStr("PA_FILES_SECRETS_FILE");
       if (!file || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return undefined;
       const read = (key: string) => {
         const secret = readSecretFile(file, key);
         if (!secret.ok) throw new Error(secret.reason);
         return secret.value;
       };
-      return { endpoint: read("PA_R2_ENDPOINT"), bucket: read("PA_R2_BUCKET"), accessKeyId: read("PA_R2_ACCESS_KEY_ID"), secretAccessKey: read("PA_R2_SECRET_ACCESS_KEY") };
+      return { url: read("PA_FILES_URL").replace(/\/+$/, ""), signingKey: read("PA_FILES_SIGNING_KEY") };
     })(),
     mailFrom: envStr("PA_MAIL_FROM").trim() || "noreply@clawpage.ai",
     googleClientId: envStr("PA_GOOGLE_CLIENT_ID").trim(),

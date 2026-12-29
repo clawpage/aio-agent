@@ -8,8 +8,8 @@ export interface CopySource { realPath: string; size: number; mtimeToken: string
 /** `fit`: the smaller picture a message shows; `whole`: the file as it is. */
 export type CopyForm = "fit" | "whole";
 
-/** Larger files keep streaming from the sandbox. */
-const MAX_COPY_BYTES = 200 * 1024 * 1024;
+/** Larger files keep streaming from the sandbox: a Worker takes at most 100 MB in one request. */
+const MAX_COPY_BYTES = 95 * 1024 * 1024;
 /** Copies expire from the bucket after 7 days; within this time one is taken to be there without asking. */
 const KNOWN_MS = 24 * 3600_000;
 
@@ -46,7 +46,7 @@ else:
     size = os.fstat(out.fileno()).st_size
 to = urlsplit(url)
 conn = (http.client.HTTPSConnection if to.scheme == "https" else http.client.HTTPConnection)(to.netloc, timeout=30)
-conn.request("PUT", to.path + "?" + to.query, body=out, headers={"content-type": mime, "content-length": str(size)})
+conn.request("PUT", to.path + "?" + to.query, body=out, headers={"content-type": mime, "content-length": str(size), "user-agent": "aio-agent"})
 status = conn.getresponse().status
 if status != 200:
     sys.stderr.write("status %d" % status)
@@ -86,11 +86,7 @@ export class FileCopies {
       if (type) this.#remember(key, type);
     }
     if (!type) return null;
-    return this.#store.sign("GET", key, 6 * 3600, { query: {
-      "response-content-type": as.type ?? type,
-      "response-cache-control": "private, max-age=21600",
-      "response-content-disposition": as.download === undefined ? "inline" : `attachment; filename*=UTF-8''${encodeURIComponent(as.download)}`,
-    } });
+    return this.#store.sign("GET", key, 6 * 3600, as.download === undefined ? { type: as.type ?? type } : { name: as.download });
   }
 
   /**

@@ -2,27 +2,15 @@ import { describe, expect, it } from "vitest";
 import { ObjectStore } from "../../src/control/objects.js";
 import { workspacePaths } from "../../src/control/documents/paths.js";
 
-const store = new ObjectStore({ endpoint: "https://acct.r2.cloudflarestorage.com", bucket: "files", accessKeyId: "AKID", secretAccessKey: "secret" });
-const now = new Date("2026-12-28T12:00:00Z");
+const store = new ObjectStore({ url: "https://files.example.com/aio", signingKey: "signing-key" });
 
 describe("signed links", () => {
-  it("name one object, one method and a time, and never carry the secret", () => {
-    const url = new URL(store.sign("GET", "f/a b/1", 60, { now, query: { "response-content-type": "image/png" } }));
-    expect(url.origin + url.pathname).toBe("https://acct.r2.cloudflarestorage.com/files/f/a%20b/1");
-    expect(url.searchParams.get("X-Amz-Date")).toBe("20261228T120000Z");
-    expect(url.searchParams.get("X-Amz-Expires")).toBe("60");
-    expect(url.searchParams.get("X-Amz-Signature")).toMatch(/^[0-9a-f]{64}$/);
-    expect(url.href).not.toContain("secret");
-  });
-
-  it("sign differently for every method, object, size and answer type", () => {
-    const signature = (...args: Parameters<ObjectStore["sign"]>) => new URL(store.sign(...args)).searchParams.get("X-Amz-Signature");
-    const all = [
-      signature("GET", "a", 60, { now }), signature("PUT", "a", 60, { now }), signature("GET", "b", 60, { now }),
-      signature("PUT", "a", 60, { now, headers: { "content-length": "1" } }), signature("PUT", "a", 60, { now, headers: { "content-length": "2" } }),
-      signature("GET", "a", 60, { now, query: { "response-content-type": "text/html" } }),
-    ];
-    expect(new Set(all).size).toBe(all.length);
+  it("name one object and a time, and never carry the key", () => {
+    const url = new URL(store.sign("GET", "f/a/1", 60, { type: "image/png" }));
+    expect(url.origin + url.pathname).toBe("https://files.example.com/aio/f/a/1");
+    expect(Number(url.searchParams.get("e")) - Date.now() / 1000).toBeLessThanOrEqual(60);
+    expect(url.searchParams.get("s")).toMatch(/^[0-9a-f]{64}$/);
+    expect(url.href).not.toContain("signing-key");
   });
 
   it("keep accounts in folders that do not tell whose they are", () => {

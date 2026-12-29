@@ -1,0 +1,13 @@
+{
+  // The existing deployment's Worker (docs/RUNBOOK.md 13c). Elsewhere: change the route, the bucket and the origins.
+  "name": "aio-agent-files",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-10-08",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "blob.clawpage.ai/aio/*", "zone_name": "clawpage.ai" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "aio-agent-files" }],
+  "vars": { "ALLOWED_ORIGINS": "https://agent.clawpage.ai" },
+  // Errors are logged; request addresses are not, since a link is good to whoever holds it.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}
